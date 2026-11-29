@@ -590,3 +590,60 @@ def test_presentation_link_delete_resets_show_risks(client, db_session, sample_t
     assert refreshed_team.presentation_show_risks is False
     assert refreshed_team.presentation_anonymized is False
 
+
+# 16. test_public_presentation_includes_ghost_members_with_talents
+def test_public_presentation_includes_ghost_members_with_talents(
+    client, db_session, test_organization, seed_talents, sample_team_setup
+):
+    """Ghost members (is_ghost=True, is_active=False) with talents are included; without talents or deactivated remain excluded."""
+    team = sample_team_setup["team"]
+    manager = sample_team_setup["manager"]
+    headers = _auth_header(manager)
+
+    ghost_with_talents = User(
+        email="ghost_with@example.com",
+        hashed_password=hash_password("pass123"),
+        full_name="Michał Kowalski",
+        role=UserRole.USER,
+        organization_id=test_organization.id,
+        is_active=False,
+        is_ghost=True,
+    )
+    ghost_without_talents = User(
+        email="ghost_without@example.com",
+        hashed_password=hash_password("pass123"),
+        full_name="Karol BezTalentu",
+        role=UserRole.USER,
+        organization_id=test_organization.id,
+        is_active=False,
+        is_ghost=True,
+    )
+    db_session.add_all([ghost_with_talents, ghost_without_talents])
+    db_session.commit()
+
+    team.members.extend([ghost_with_talents, ghost_without_talents])
+    db_session.add(UserTalent(user_id=ghost_with_talents.id, talent_id=seed_talents[0].id, rank=1))
+    db_session.commit()
+
+    res_post = client.post(
+        f"/api/teams/{team.id}/presentation-link",
+        json={"anonymized": False},
+        headers=headers,
+    )
+    assert res_post.status_code == 200
+    token = res_post.json()["token"]
+
+    res = client.get(f"/api/public/presentations/{token}")
+    assert res.status_code == 200
+    data = res.json()
+
+    display_names = [m["display_name"] for m in data["members"]]
+    assert "Michał Kowalski" in display_names
+    assert "Karol BezTalentu" not in display_names
+    assert "Ignacy Nieaktywny" not in display_names
+    assert len(display_names) == 4
+
+    assert "is_ghost" not in res.text
+    assert "@" not in res.text
+
+

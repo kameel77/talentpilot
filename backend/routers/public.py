@@ -168,10 +168,10 @@ def get_presentation(
     if response is not None:
         response.headers["X-Robots-Tag"] = "noindex, nofollow"
 
-    # Filter active members with talents
+    # Filter active or ghost members with talents
     active_members = [
         m for m in team.members
-        if m.is_active and len(m.user_talents) > 0
+        if (m.is_active or m.is_ghost) and len(m.user_talents) > 0
     ]
     # Sort strictly by member.id ascending to avoid leaking identity via alphabetical ordering
     active_members.sort(key=lambda m: m.id)
