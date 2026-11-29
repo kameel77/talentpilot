@@ -3,6 +3,79 @@
 > Dziennik decyzji i istotnych zmian. Wpisy od najnowszych.
 > Uwaga: docelowe miejsce devloga to vault (`/documents/vault/`) przez skill `/devlog-vault` — w tej sesji niedostępny (folder niepodmontowany), stąd wpis w repo. Do scalenia z vaultem przy okazji.
 
+## 2026-10-31 — „Mój profil coacha” i podpis coacha na materiałach klientów (Brief #4, A + B)
+
+### Decyzje
+1. **„Moje talenty” → „Mój profil coacha” (A).** Usunięto przekierowanie coacha z `/dashboard/my-talents` (bug: link w menu przywrócony 2026-08-10, przekierowanie z 2026-07-03 zostało). Coach widzi swoje talenty, instrukcję obsługi i kartę „Twój podpis na materiałach klientów”: podgląd 1:1 z tym, co widzi klient, lista braków (certyfikat, kontakt, zdjęcie, talenty) i przełącznik podpisu. Na liście „Pierwsze kroki” jest nowy krok 2 „Uzupełnij swój profil coacha” (`first_steps.coach_has_talents`).
+2. **Podpis coacha (B).** `services/coach_signature.py` wyznacza coacha klienta (właściciel workspace'u dla klientów indywidualnych, najwcześniej przypisany coach z `OrganizationAccess` dla firm). Podpis pojawia się w dwóch miejscach:
+   - `/aboutme/{token}` klienta: pełna karta „Profil przygotował(a)” z certyfikatem, kontaktem i linkiem do wizytówki coacha;
+   - `/presentation/{token}`: wersja minimalna (imię, certyfikat, link do wizytówki), bo endpoint prezentacji ma kontrakt zero-PII (test sprawdza brak „email”/„@”).
+3. **Prywatność:** podpis pokazuje tylko to, co coach odsłania na własnej wizytówce (`show_photo/email/phone/certification`). Przełącznik `public_profile_settings.show_coach_signature` jest domyślnie włączony, bez migracji (JSON). Coach nie podpisuje własnej wizytówki. Adresy placeholder nigdy nie wychodzą. Linki od użytkownika (LinkedIn, Gallup) renderowane są tylko jako http(s).
+4. **Domyślnie włączony i darmowy.** To decyzja produktowa do potwierdzenia: podpis jest kanałem dystrybucji, więc w planie Free warto rozważyć stopkę „powered by TalentPilot”, a w Pro pełny branding coacha (logo, kolory). Dziś bez ograniczeń planu.
+
+### Naprawione przy okazji (blokowało B i P2)
+- **Prezentacja zespołu była pusta dla zespołów zaimportowanych przez coacha.** Osoby dodane z PDF to profile ghost (`is_active=False`), a endpoint prezentacji przepuszczał tylko `is_active`. Teraz reguła jest taka jak dla wizytówek: `is_active OR is_ghost`; dezaktywowane konta nadal ukryte. Test regresji w `test_coach_signature.py`.
+- `/aboutme` pobiera dane z `cache: "no-store"`, żeby zmiany prywatności i podpisu były widoczne po odświeżeniu (wykryte w E2E).
+- Ustawienia wizytówki zachowują `show_coach_signature` przy zapisie innych przełączników.
+
+### Weryfikacja
+- Backend: `pytest tests` → 205 passed, 3 skipped (+6 testów w `test_coach_signature.py`: podpis dla klienta indywidualnego i firmowego, prywatność i opt-out, brak podpisu na własnej wizytówce i w organizacji bez coacha, prezentacja bez PII, profile ghost w prezentacji).
+- Frontend: lint (te same 7 ostrzeżeń co wcześniej), `tsc`, build, parytet PL/EN.
+- E2E (Chromium, lokalny backend): krok profilu na liście → „Mój profil coacha” bez przekierowania → braki 4 → 1 po uzupełnieniu → wizytówka klienta z podpisem, certyfikatem i telefonem → link do wizytówki coacha (200, bez autopodpisu) → prezentacja z podpisem i bez „@”/„email” w API → wyłączenie podpisu ukrywa go u klienta.
+
+### Następne
+- C (dopasowanie coach–klient w porównaniu i AI) odłożone na później, razem z dopracowaniem Asystenta AI.
+
+---
+
+## 2026-10-31 — „Pierwsze kroki” coacha (Brief #4, P2)
+
+### Decyzje
+1. **Lista kroków na pulpicie coacha, odhaczana z danych:** dodaj klienta → wyślij link do profilu → przygotuj prezentację zespołu. Znika po ukończeniu lub po „Ukryj”.
+   - **Asystent AI celowo poza onboardingiem** (decyzja Kamila): najpierw dopracujemy jego działanie. Backend nadal zwraca `qa_queries`, więc krok wróci bez zmian API.
+2. **Fakty z backendu zamiast deklaracji:** `coach-overview` zwraca `first_steps { presentation_links, qa_queries, suggested_team }`. Prezentacja = istniejący `presentation_token` na zespole klienta, AI = `UserQuery` coacha, `suggested_team` = największy zespół klienta (cel CTA). Bez migracji.
+3. **Sygnały tylko z przeglądarki (skopiowany link, ukrycie listy) w localStorage**, per użytkownik, przez `lib/firstSteps.ts` (`useSyncExternalStore`, odświeżanie na żywo). Świadomy dług: do zastąpienia zdarzeniami analitycznymi w P4. Ryzyko: inny komputer = krok „link” nieodhaczony.
+4. **Tryb prezentacji wyciągnięty na wierzch:** `?presentation=1` na stronie zespołu otwiera modal linku. Prowadzi tam lista i ekran „Co dalej?” w przepływie „Dodaj klienta” (dla firmy z osobami).
+5. **Krok „Twój profil” pominięty celowo.** `/dashboard/my-talents` przekierowuje coacha na pulpit (dodane 2026-07-03), mimo że link w menu przywrócono 2026-08-10 („restore coach access”). Naprawa była niepełna, czyli to bug. Decyzja o roli tej zakładki dla coacha czeka na Kamila.
+
+### Weryfikacja
+- Backend: `pytest tests` → 199 passed, 3 skipped (+2 nowe testy `first_steps`, w tym brak wycieku zespołów z cudzych organizacji).
+- Frontend: lint bez nowych ostrzeżeń, `tsc` czysty, `npm run build` OK, parytet kluczy PL/EN.
+- E2E (Chromium, lokalny backend SQLite, parsowanie PDF zamockowane): nowy coach 0/4 → firma z checklisty → „Co dalej?” → strona zespołu z otwartym modalem → link wygenerowany → 2/4 → osoba + skopiowany link → 3/4 na żywo → zapytanie AI → lista znika; „Ukryj” przetrwa przeładowanie; widok 390 px.
+
+---
+
+## 2026-10-31 — „Dodaj klienta” dla coacha (Brief #4, P1)
+
+### Problem
+Po pierwszym kliencie coach tracił prowadzenie: klienta indywidualnego nie dało się dodać poza kreatorem (brak przycisku w zakładce „Indywidualni”, kreator jednorazowy, `/dashboard/users` poza nawigacją coacha), a drugi klient firmowy wymagał 4 ekranów w 3 kontekstach. Szczegóły i P2–P4: `docs/BRIEF_COACH_CLIENT_FLOW.md`.
+
+### Decyzje
+1. **Jeden przepływ, dwie powłoki.** `components/clients/add-client/AddClientFlow.tsx` (osoba / firma) używany w dialogu (pulpit coacha, lista klientów, puste stany) i w kreatorze onboardingu (`CoachWizard` = nagłówek powitalny + ten sam przepływ + „Pomiń”). Zachowane wznawianie onboardingu (firma bez zespołu / pusty zespół).
+2. **Firma = nazwa + pierwszy zespół na jednym ekranie** (domyślnie „Zespół główny”). NIP i adres nie są pytane przy tworzeniu — coach fakturuje poza aplikacją; pola zostają w „Edytuj dane firmy”.
+3. **Stały licznik kroków** (osoba 3, firma 4), „Wstecz” do momentu zapisania czegokolwiek, potem tylko do przodu (bez duplikatów).
+4. **Prawdziwy drag & drop** wielu PDF z listą do przeglądu; błędy per wiersz, ponowienie nie duplikuje profilu (zapamiętany `userId` po udanym `createGhostInvite`). To samo dla pojedynczej osoby.
+5. **Limit planu sprawdzany przy wyborze typu klienta** (modal zanim coach cokolwiek wpisze) oraz z realnym N przy imporcie wielu PDF.
+6. **Kontekst organizacji zmieniany dopiero przy „Otwórz matrycę”** — wszystkie wywołania API w przepływie mają jawne `team_id` / `organization_id`.
+7. **Odświeżanie list bez spinnera** po każdej zmianie (spinner na poziomie strony odmontowałby otwarty dialog).
+
+### Poprawki przy okazji (uzasadnione zakresem)
+- Lista klientów indywidualnych pokazywała syntetyczne adresy `ghost+…@placeholder.talentpilot.local` — teraz ukryte (`isPlaceholderEmail`), także w wyszukiwaniu. Problem rósłby wraz z P1 (więcej klientów bez e-maila).
+- Nazwy talentów w podglądzie PDF: backendowe `translated_rankings` jest kluczowane nazwą, nie kodem, więc stary kreator nigdy z niego nie korzystał; teraz jawnie `GALLUP_TALENTS` (SSoT). Parsowanie PDF używa języka UI zamiast sztywnego `pl`.
+- Usunięto zdublowany baner „Dokończ konfigurację” z pulpitu (dla 0 klientów prowadził do tego samego przepływu co pusty stan) i 48 martwych kluczy `onboarding.coach.*` (PL/EN, parytet kluczy zachowany).
+
+### Weryfikacja
+- `npm run lint` — 0 błędów, 7 ostrzeżeń (wszystkie istniały wcześniej); `npm run build` — OK.
+- E2E w Chromium na lokalnym backendzie (SQLite + talenty z seeda, parse PDF zamockowany na poziomie przeglądarki — brak prawdziwego raportu Gallupa w sandboxie): rejestracja coacha → firma + 3 PDF (plik .txt odrzucony) → matryca z 3 osobami; pulpit → osoba z PDF → link → publiczna wizytówka 200; zakładka „Indywidualni” bez adresów placeholder; druga firma bez osób z listy klientów; dialog na 375 px.
+- Dodatkowo: wersja EN dialogu; plan Free z wygasłym trialem → modal limitu przy wyborze „Firma”, przepływ zostaje na kroku 1.
+- Nie sprawdzone: prawdziwy PDF Gallupa przez dialog (ta sama ścieżka API co wcześniej) — do weryfikacji na DEV.
+
+### Dług / następne kroki
+- Strona zespołu (`teams/[id]`) ma nadal własny import wielu PDF (dodaje od razu, bez przeglądu) — migracja do `PdfBatchImport` w P3.
+- Globalny przełącznik organizacji (P5) zostaje — po „Otwórz matrycę” nagłówek pokazuje klienta, co jest poprawne, ale model „przełączania organizacji” nadal wymaga rewizji.
+
+---
+
 ## 2026-08-10 — Trial produktowy, limity Free i UI płatności (Brief #3, faza 2c)
 
 ### Decyzje
