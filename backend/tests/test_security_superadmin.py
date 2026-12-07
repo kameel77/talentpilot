@@ -486,20 +486,22 @@ class TestBypass6PositiveRegressionsAndSuperadminSync:
         assert client.get("/api/admin/settings", headers=h2).status_code == 403
 
     def test_register_and_provision_unclaimed_superadmin_email_blocked(self, client, db_session, monkeypatch):
-        """PoC Scenario C: Public /register, /register-coach, and external provision block SUPERADMIN_EMAILS."""
+        """PoC Scenario C: Public /register, /register-coach return neutral 400 and external provision blocks SUPERADMIN_EMAILS."""
         monkeypatch.setattr(settings, "superadmin_emails", "unclaimed-founder@corp.pl")
 
         reg_res = client.post(
             "/api/auth/register",
             json={"email": "Unclaimed-Founder@corp.pl", "password": "password123", "full_name": "Attacker"},
         )
-        assert reg_res.status_code == 403, reg_res.text
+        assert reg_res.status_code == 400, reg_res.text
+        assert reg_res.json()["detail"] == "Email already registered"
 
         coach_res = client.post(
             "/api/auth/register-coach",
             json={"email": "Unclaimed-Founder@corp.pl", "password": "password123", "full_name": "Attacker Coach"},
         )
-        assert coach_res.status_code == 403, coach_res.text
+        assert coach_res.status_code == 400, coach_res.text
+        assert coach_res.json()["detail"] == "Email already registered"
 
         # External provisioning also rejects reserved superadmin email
         org = Organization(name="Ext Client Org")
@@ -692,6 +694,120 @@ class TestBypass6PositiveRegressionsAndSuperadminSync:
         # Idempotent when run again
         assert sync_superadmins_from_env(db_session) == 0
 
+    def test_org_admin_cannot_reactivate_or_resend_invite_for_reserved_superadmin_email(
+        self, client, db_session, auth_headers_admin, monkeypatch
+    ):
+        """Non-superadmin Org Admin cannot reactivate (S2) or resend-invite (S3) a reserved SUPERADMIN_EMAILS user."""
+        import hashlib
+        from auth import create_access_token
+
+        org_headers, org_admin_me = _register_self_serve_admin(client, email="org-owner-s2@example.com")
+        own_org_id = org_admin_me["organization_id"]
+
+        deactivated_reserved = User(
+            email="dormant-founder@corp.pl",
+            hashed_password=hash_password("password123"),
+            full_name="Dormant Founder",
+            role=UserRole.ADMIN,
+            is_superadmin=False,
+            is_active=False,
+            is_ghost=False,
+            organization_id=own_org_id,
+        )
+        ghost_reserved = User(
+            email="ghost-reserved-resend@corp.pl",
+            hashed_password=hash_password("temp-pass"),
+            full_name="Ghost Reserved",
+            role=UserRole.USER,
+            is_superadmin=False,
+            is_active=False,
+            is_ghost=True,
+            organization_id=own_org_id,
+        )
+        db_session.add_all([deactivated_reserved, ghost_reserved])
+        db_session.flush()
+
+        inv = TeamInvitation(
+            user_id=ghost_reserved.id,
+            team_id=None,
+            token_hash=hashlib.sha256(b"initial-token").hexdigest(),
+            status=InvitationStatus.ACTIVE,
+            expires_at=datetime.now(timezone.utc) + timedelta(days=7),
+            created_by=None,
+        )
+        db_session.add(inv)
+        db_session.commit()
+
+        monkeypatch.setattr(
+            settings,
+            "superadmin_emails",
+            "dormant-founder@corp.pl, ghost-reserved-resend@corp.pl",
+        )
+
+        # S2: Org Admin cannot reactivate dormant reserved email (403)
+        reactivate_res = client.patch(
+            f"/api/users/{deactivated_reserved.id}",
+            headers=org_headers,
+            json={"is_active": True},
+        )
+        assert reactivate_res.status_code == 403, reactivate_res.text
+
+        # S3: Org Admin cannot resend-invitation for reserved email (403)
+        resend_res = client.post(
+            f"/api/users/{ghost_reserved.id}/resend-invitation",
+            headers=org_headers,
+        )
+        assert resend_res.status_code == 403, resend_res.text
+
+        # Superadmin CAN reactivate and resend (and resend updates created_by to the superadmin)
+        sa_reactivate = client.patch(
+            f"/api/users/{deactivated_reserved.id}",
+            headers=auth_headers_admin,
+            json={"is_active": True},
+        )
+        assert sa_reactivate.status_code == 200, sa_reactivate.text
+        assert sa_reactivate.json()["is_active"] is True
+
+        from unittest.mock import patch as _patch
+        sa_id = db_session.query(User).filter(User.email == "admin@example.com").first().id
+        with _patch("routers.users.send_invitation_email") as mock_send:
+            sa_resend = client.post(
+                f"/api/users/{ghost_reserved.id}/resend-invitation",
+                headers=auth_headers_admin,
+            )
+            assert sa_resend.status_code == 200, sa_resend.text
+            assert mock_send.called
+
+        db_session.expire_all()
+        assert db_session.query(TeamInvitation).filter(TeamInvitation.id == inv.id).first().created_by == sa_id
+
+    def test_lifespan_startup_trims_whitespace_in_existing_email(self, db_session, test_organization, monkeypatch):
+        """Startup sync normalizes whitespace via trim(email) for legacy rows."""
+        padded_user = User(
+            email=" Padded.Founder@Corp.pl ",
+            hashed_password=hash_password("password123"),
+            full_name="Padded Founder",
+            role=UserRole.ADMIN,
+            is_active=True,
+            is_ghost=False,
+            organization_id=test_organization.id,
+        )
+        db_session.add(padded_user)
+        db_session.commit()
+
+        monkeypatch.setattr(settings, "superadmin_emails", "padded.founder@corp.pl")
+        test_session_factory = sessionmaker(autocommit=False, autoflush=False, bind=db_session.get_bind())
+        monkeypatch.setattr(database, "SessionLocal", test_session_factory)
+
+        async def _run_lifespan():
+            async with lifespan(app):
+                pass
+
+        asyncio.run(_run_lifespan())
+
+        db_session.expire_all()
+        assert db_session.query(User).filter(User.id == padded_user.id).first().is_superadmin is True
+
 
 def test_alembic_is_superadmin_migration_upgrade_and_downgrade(tmp_path, monkeypatch):
     """Migration d4e5f6a7b8c9 defaults all existing ADMINs to False, promotes only SUPERADMIN_EMAILS, adds lower(email) unique index, and downgrades cleanly."""
@@ -720,13 +836,14 @@ def test_alembic_is_superadmin_migration_upgrade_and_downgrade(tmp_path, monkeyp
                 "(2, 'random-signup@example.com', 'ADMIN', 1, 0), "
                 "(3, 'ghost-owner@example.com', 'USER', 0, 1), "
                 "(4, 'inactive-owner@example.com', 'ADMIN', 0, 0), "
-                "(5, 'active-ghost-owner@example.com', 'USER', 1, 1)"
+                "(5, 'active-ghost-owner@example.com', 'USER', 1, 1), "
+                "(6, ' PaddedOwner@Example.com ', 'ADMIN', 1, 0)"
             )
         )
 
     monkeypatch.setenv(
         "SUPERADMIN_EMAILS",
-        "realowner@example.com, ghost-owner@example.com, inactive-owner@example.com, active-ghost-owner@example.com",
+        "realowner@example.com, ghost-owner@example.com, inactive-owner@example.com, active-ghost-owner@example.com, paddedowner@example.com",
     )
     monkeypatch.setenv("DATABASE_URL", db_url)
 
@@ -743,6 +860,7 @@ def test_alembic_is_superadmin_migration_upgrade_and_downgrade(tmp_path, monkeyp
     with engine.connect() as conn:
         rows = dict(conn.execute(sa.text("SELECT email, is_superadmin FROM users")).fetchall())
         assert bool(rows["RealOwner@Example.com"]) is True
+        assert bool(rows[" PaddedOwner@Example.com "]) is True
         assert bool(rows["random-signup@example.com"]) is False
         assert bool(rows["ghost-owner@example.com"]) is False
         assert bool(rows["inactive-owner@example.com"]) is False
@@ -753,7 +871,7 @@ def test_alembic_is_superadmin_migration_upgrade_and_downgrade(tmp_path, monkeyp
         # Functional unique index prevents case-variant duplicates at DB level
         with pytest.raises(IntegrityError):
             conn.execute(
-                sa.text("INSERT INTO users (id, email, role) VALUES (6, 'realowner@example.com', 'ADMIN')")
+                sa.text("INSERT INTO users (id, email, role) VALUES (7, 'realowner@example.com', 'ADMIN')")
             )
 
     command.downgrade(cfg, "c3d4e5f6a7b8")

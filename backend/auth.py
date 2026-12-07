@@ -178,7 +178,7 @@ def sync_superadmins_from_env(db: Session) -> int:
     matching = (
         db.query(User)
         .filter(
-            func.lower(User.email).in_(emails),
+            func.lower(func.trim(User.email)).in_(emails),
             User.is_superadmin.is_(False),
             User.is_active.is_(True),
             User.is_ghost.is_(False),

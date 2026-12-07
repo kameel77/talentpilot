@@ -247,10 +247,19 @@ def update_user(
         user.gallup_profile_url = data.gallup_profile_url
     if data.is_active is not None:
         # Only admins can toggle is_active
-        if current_user.role != UserRole.ADMIN:
+        if current_user.role != UserRole.ADMIN and not current_user.is_superadmin:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Only admins can activate/deactivate users",
+            )
+        if (
+            data.is_active is True
+            and normalize_email(user.email) in settings.superadmin_emails_set
+            and not current_user.is_superadmin
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Cannot reactivate a reserved superadmin email",
             )
         # Prevent self-deactivation
         if user.id == current_user.id and data.is_active is False:
@@ -724,6 +733,16 @@ def resend_invitation(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="User is not a pending ghost invite")
     if not check_org_access(db, current_user, ghost.organization_id):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
+    if ghost.is_superadmin and not current_user.is_superadmin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cannot resend invitation for a superadmin account",
+        )
+    if normalize_email(ghost.email) in settings.superadmin_emails_set and not current_user.is_superadmin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cannot resend invitation for a reserved superadmin email",
+        )
 
     invitation = (
         db.query(TeamInvitation)
@@ -742,6 +761,7 @@ def resend_invitation(
     new_token = secrets.token_urlsafe(32)
     invitation.token_hash = hashlib.sha256(new_token.encode("utf-8")).hexdigest()
     invitation.expires_at = datetime.now(timezone.utc) + timedelta(days=7)
+    invitation.created_by = current_user.id
 
     ghost.invited_at = datetime.now(timezone.utc)
     db.commit()

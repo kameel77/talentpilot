@@ -44,17 +44,12 @@ def register(
     - Returns JWT token
     """
     normalized_email = normalize_email(data.email)
-    # Check if email already exists (case-insensitive)
+    # Check if email already exists (case-insensitive) or is reserved (neutral 400 to avoid email enumeration)
     existing_user = db.query(User).filter(func.lower(User.email) == normalized_email).first()
-    if existing_user:
+    if existing_user or normalized_email in settings.superadmin_emails_set:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Email already registered"
-        )
-    if normalized_email in settings.superadmin_emails_set:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Cannot register with a reserved superadmin email",
         )
     
     # Create organization or personal workspace
@@ -109,15 +104,10 @@ def register_coach(
     """
     normalized_email = normalize_email(data.email)
     existing_user = db.query(User).filter(func.lower(User.email) == normalized_email).first()
-    if existing_user:
+    if existing_user or normalized_email in settings.superadmin_emails_set:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Email already registered"
-        )
-    if normalized_email in settings.superadmin_emails_set:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Cannot register with a reserved superadmin email",
         )
 
     workspace = Organization(name=f"{data.full_name} — Coaching", is_workspace=True, name_confirmed=True)

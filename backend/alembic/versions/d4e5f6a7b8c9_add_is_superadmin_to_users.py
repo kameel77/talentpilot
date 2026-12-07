@@ -60,7 +60,7 @@ def upgrade() -> None:
         )
         op.execute(
             users_table.update()
-            .where(sa.func.lower(users_table.c.email).in_(emails))
+            .where(sa.func.lower(sa.func.trim(users_table.c.email)).in_(emails))
             .where(users_table.c.is_active.is_(True))
             .where(users_table.c.is_ghost.is_(False))
             .values(is_superadmin=True)
