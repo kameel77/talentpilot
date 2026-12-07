@@ -27,7 +27,7 @@ import {
 } from "lucide-react";
 
 import { useTranslations } from "next-intl";
-import { isPlaceholderEmail } from "@/lib/utils";
+import { isPlaceholderEmail, getApiErrorMessage } from "@/lib/utils";
 import { getLocaleFromCookie } from "@/lib/locale";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -882,7 +882,7 @@ export default function UserProfilePage() {
                                         window.location.href = `/dashboard/users/${result.user.id}`;
                                     } catch (err) {
                                         console.error(err);
-                                        alert(t('swapError'));
+                                        alert(getApiErrorMessage(err, t('swapError')));
                                     } finally {
                                         setReplacingUser(false);
                                     }

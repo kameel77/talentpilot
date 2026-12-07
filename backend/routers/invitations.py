@@ -143,6 +143,11 @@ def create_ghost_invite(
         )
 
     if existing_user:
+        if not existing_user.is_ghost or existing_user.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="User with this email already exists and is active",
+            )
         user = existing_user
     else:
         # A new profile is about to be created — enforce the plan limit
@@ -257,6 +262,12 @@ def accept_invitation(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="User not found.",
+        )
+
+    if not user.is_ghost or user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Account is already active.",
         )
 
     if normalize_email(user.email) in settings.superadmin_emails_set:

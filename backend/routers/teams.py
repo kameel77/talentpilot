@@ -20,7 +20,7 @@ from schemas import (
     TeamPresentationLinkCreate,
     TeamPresentationLinkUpdate
 )
-from auth import get_current_user, require_role, get_current_active_org_id, check_user_access
+from auth import get_current_user, require_role, get_current_active_org_id, check_user_access, check_org_access
 from utils import compute_invitation_status
 from config import settings
 import httpx
@@ -183,8 +183,17 @@ def get_team(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Access denied to this team"
         )
+    if (
+        current_user.role == UserRole.USER
+        and not current_user.is_superadmin
+        and not any(m.id == current_user.id for m in team.members)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied to this team"
+        )
     
-    return team
+    return _serialize_team(team)
 
 
 @router.patch("/{team_id}", response_model=TeamResponse)
@@ -227,7 +236,7 @@ def update_team(
     db.commit()
     db.refresh(team)
     
-    return team
+    return _serialize_team(team)
 
 
 @router.delete("/{team_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -283,6 +292,15 @@ def get_team_matrix(
     # Check organization access
     accessible = _accessible_org_ids(db, current_user)
     if team.organization_id not in accessible:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied to this team"
+        )
+    if (
+        current_user.role == UserRole.USER
+        and not current_user.is_superadmin
+        and not any(m.id == current_user.id for m in team.members)
+    ):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Access denied to this team"
@@ -637,6 +655,8 @@ def replace_member(
     
     if ghost_user not in team.members:
         raise HTTPException(status_code=400, detail="Ghost user is not a member of this team")
+    if not check_org_access(db, current_user, ghost_user.organization_id):
+        raise HTTPException(status_code=403, detail="Access denied")
     if not check_user_access(db, current_user, existing_user):
         raise HTTPException(status_code=403, detail="Access denied to target user")
     if existing_user.is_superadmin or ghost_user.is_superadmin:
