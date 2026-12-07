@@ -14,6 +14,7 @@ from schemas import (
 )
 from rate_limiter import public_rate_limiter
 from services.coach_signature import build_coach_signature, build_presentation_signature
+from utils import is_placeholder_email
 
 import sqlalchemy as sa
 
@@ -122,7 +123,7 @@ def get_public_profile(slug_or_token: str, db: Session = Depends(get_db)):
         full_name=user.full_name,
         job_title=user.job_title,
         job_title_en=user.job_title_en,
-        email=user.email if s.get("show_email", True) else None,
+        email=user.email if (s.get("show_email", True) and not is_placeholder_email(user.email)) else None,
         phone=user.phone if s.get("show_phone", True) else None,
         avatar_url=user.avatar_url if s.get("show_photo", True) else None,
         linkedin_url=user.linkedin_url,

@@ -229,7 +229,7 @@ export default function TeamDetailPage() {
             await loadTeamData();
         } catch (err) {
             console.error(err);
-            alert(tCommon('error'));
+            alert(getApiErrorMessage(err, tCommon('error')));
         } finally {
             setReplacingMember(false);
         }

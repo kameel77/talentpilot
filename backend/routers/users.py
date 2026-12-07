@@ -98,6 +98,16 @@ def list_users(
         query = query.filter(User.id.in_(teammate_ids))
     
     if team_id is not None:
+        if current_user.role == UserRole.USER and not current_user.is_superadmin:
+            is_member = db.query(user_teams).filter(
+                user_teams.c.team_id == team_id,
+                user_teams.c.user_id == current_user.id,
+            ).first()
+            if not is_member:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Access denied to this team",
+                )
         query = query.join(user_teams).filter(user_teams.c.team_id == team_id)
     
     users = query.all()
@@ -168,8 +178,12 @@ def update_user(
             detail="Cannot modify a superadmin account"
         )
     
-    # Users can only edit their own profile; admins, coaches, and managers can edit anyone in the org
-    if current_user.role not in (UserRole.ADMIN, UserRole.COACH, UserRole.MANAGER) and user.id != current_user.id:
+    # Users can only edit their own profile; admins, coaches, managers, and superadmins can edit anyone in the org
+    if (
+        not current_user.is_superadmin
+        and current_user.role not in (UserRole.ADMIN, UserRole.COACH, UserRole.MANAGER)
+        and user.id != current_user.id
+    ):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You can only edit your own profile"
@@ -191,17 +205,19 @@ def update_user(
             )
         existing = db.query(User).filter(func.lower(User.email) == normalized_email, User.id != user.id).first()
         if existing:
+            detail: dict = {
+                "code": "EMAIL_CONFLICT",
+                "message": "Email already in use",
+            }
+            if check_user_access(db, current_user, existing):
+                detail["existing_user"] = {
+                    "id": existing.id,
+                    "full_name": existing.full_name,
+                    "email": existing.email,
+                }
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail={
-                    "code": "EMAIL_CONFLICT",
-                    "message": "Email already in use",
-                    "existing_user": {
-                        "id": existing.id,
-                        "full_name": existing.full_name,
-                        "email": existing.email,
-                    }
-                }
+                detail=detail,
             )
         user.email = normalized_email
     if data.phone is not None:
@@ -292,7 +308,10 @@ def generate_user_manual(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
 
     if current_user.id != user_id and (
-        current_user.role not in (UserRole.ADMIN, UserRole.COACH)
+        (
+            not current_user.is_superadmin
+            and current_user.role not in (UserRole.ADMIN, UserRole.COACH, UserRole.MANAGER)
+        )
         or not check_user_access(db, current_user, target_user)
     ):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
@@ -377,7 +396,7 @@ Wygeneruj DOKŁADNIE 4 sekcje w formacie JSON:
 
     try:
         import json
-        model = get_setting(db, "openrouter_model") or "openai/gpt-4o-mini"
+        model = get_setting(db, "openrouter_chat_model") or "openai/gpt-4o-mini"
         client = get_openrouter_client()
         response = client.chat.completions.create(
             model=model,
@@ -468,7 +487,7 @@ Return exactly 5 fields in JSON:
 }}"""
 
     try:
-        model = get_setting(db, "openrouter_model") or "openai/gpt-4o-mini"
+        model = get_setting(db, "openrouter_chat_model") or "openai/gpt-4o-mini"
         client = get_openrouter_client()
         response = client.chat.completions.create(
             model=model,
