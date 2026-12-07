@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     debug: bool = True
     cors_origins: str = "http://localhost:3000"
     frontend_url: str = "http://localhost:3000"
+    superadmin_emails: str = ""
     
     # Email / SMTP
     smtp_server: str = "smtp.gmail.com"
@@ -105,6 +106,12 @@ class Settings(BaseSettings):
         """Parse CORS origins string into list."""
         clean_origins = self.cors_origins.strip().strip('"').strip("'")
         return [origin.strip().rstrip("/") for origin in clean_origins.split(",") if origin.strip()]
+
+    @property
+    def superadmin_emails_set(self) -> set[str]:
+        """Normalized lowercase emails granted Platform Superadmin privileges."""
+        cleaned = (self.superadmin_emails or "").strip().strip('"').strip("'")
+        return {email.strip().lower() for email in cleaned.split(",") if email.strip()}
 
     @field_validator("billing_provider")
     @classmethod

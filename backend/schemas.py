@@ -225,6 +225,7 @@ class UserResponse(BaseModel):
     job_title: Optional[str] = None
     job_title_en: Optional[str] = None
     role: UserRole
+    is_superadmin: bool = False
     is_active: bool
     is_ghost: bool
     avatar_url: Optional[str] = None

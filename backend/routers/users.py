@@ -35,11 +35,16 @@ def create_user(
             detail="Email already registered"
         )
     
-    # Only admins can create admin or coach users
-    if data.role in (UserRole.ADMIN, UserRole.COACH) and current_user.role != UserRole.ADMIN:
+    # Only platform superadmins can create coach users; org admins can create admins in own org
+    if data.role == UserRole.COACH and not current_user.is_superadmin:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only admins can create admin or coach users"
+            detail="Only superadmins can create coach users"
+        )
+    if data.role == UserRole.ADMIN and current_user.role != UserRole.ADMIN and not current_user.is_superadmin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only admins can create admin users"
         )
     
     user = User(
@@ -148,6 +153,11 @@ def update_user(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Access denied to this user"
         )
+    if user.is_superadmin and not current_user.is_superadmin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cannot modify a superadmin account"
+        )
     
     # Users can only edit their own profile; admins, coaches, and managers can edit anyone in the org
     if current_user.role not in (UserRole.ADMIN, UserRole.COACH, UserRole.MANAGER) and user.id != current_user.id:
@@ -249,7 +259,14 @@ def generate_user_manual(
     using LLM based on the user's top Gallup talents.
     Returns generated text — does NOT save automatically.
     """
-    if current_user.id != user_id and current_user.role not in (UserRole.ADMIN, UserRole.COACH):
+    target_user = db.query(User).filter(User.id == user_id).first()
+    if not target_user:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+
+    if current_user.id != user_id and (
+        current_user.role not in (UserRole.ADMIN, UserRole.COACH)
+        or not check_user_access(db, current_user, target_user)
+    ):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
 
     from services.assistant_service import get_openrouter_client, get_user_talents
@@ -488,6 +505,11 @@ def delete_user(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Access denied to this user"
         )
+    if user.is_superadmin and not current_user.is_superadmin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cannot delete a superadmin account"
+        )
     
     # Prevent self-deletion
     if user.id == current_user.id:
@@ -528,6 +550,16 @@ def update_user_role(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Access denied to this user",
+        )
+    if user.is_superadmin and not current_user.is_superadmin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cannot change role of a superadmin account",
+        )
+    if payload.role == UserRole.COACH and not current_user.is_superadmin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only superadmins can assign COACH role",
         )
 
     # Coach can only set USER or MANAGER roles
@@ -576,9 +608,19 @@ def replace_user(
     if not ghost_user or not existing_user:
         raise HTTPException(status_code=404, detail="User not found")
 
-    # Permission check
+    # Permission & anti-escalation checks (Claude KAM-501 §3 + S0.1a superadmin protection)
     if not check_org_access(db, current_user, ghost_user.organization_id):
         raise HTTPException(status_code=403, detail="Access denied")
+    if not check_user_access(db, current_user, existing_user):
+        raise HTTPException(status_code=403, detail="Access denied to target user")
+    if existing_user.is_superadmin or ghost_user.is_superadmin:
+        raise HTTPException(status_code=403, detail="Cannot replace or overwrite a superadmin account")
+    if (
+        existing_user.id == current_user.id
+        or ghost_user.id == current_user.id
+        or ghost_user.id == existing_user.id
+    ):
+        raise HTTPException(status_code=400, detail="Invalid replacement target")
 
     # 1. Transfer talents from ghost → existing (overwrite — ghost's are newer)
     ghost_talents = db.query(UserTalent).filter(UserTalent.user_id == ghost_user.id).all()

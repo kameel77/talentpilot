@@ -2,9 +2,9 @@
 
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { api } from "@/lib/api";
+import { api, tokenManager } from "@/lib/api";
 import { Building, Plus, Loader2, Save, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import IndividualClientsTab from "@/components/clients/IndividualClientsTab";
@@ -45,6 +45,7 @@ export default function OrganizationsPage() {
 function OrganizationsPageContent() {
     const t = useTranslations('organizations');
     const tClients = useTranslations('clients');
+    const router = useRouter();
     const { isCoach, orgsLabel } = useRoleLabels();
     // Deep link from the dashboard card: /dashboard/organizations?tab=individuals
     const initialTab = useSearchParams().get("tab") === "individuals" ? "individuals" : "orgs";
@@ -77,20 +78,38 @@ function OrganizationsPageContent() {
     const [createError, setCreateError] = useState<string | null>(null);
 
     useEffect(() => {
-        loadAll();
-    }, []);
-
-    const loadAll = async () => {
-        try {
-            setLoading(true);
-            const orgsData = await api.organizations.list();
-            setOrganizations(orgsData as Organization[]);
-        } catch {
-            setError(t('fetchError'));
-        } finally {
-            setLoading(false);
-        }
-    };
+        let active = true;
+        const init = async () => {
+            let currentUser = tokenManager.getUser();
+            if (!currentUser) {
+                try {
+                    currentUser = await api.auth.getCurrentUser();
+                    tokenManager.setUser(currentUser);
+                } catch {
+                    if (active) router.replace("/login");
+                    return;
+                }
+            }
+            if (!active) return;
+            if (currentUser.role !== "coach" && !currentUser.is_superadmin) {
+                router.replace("/dashboard/settings/organization");
+                return;
+            }
+            try {
+                setLoading(true);
+                const orgsData = await api.organizations.list();
+                if (active) setOrganizations(orgsData as Organization[]);
+            } catch {
+                if (active) setError(t('fetchError'));
+            } finally {
+                if (active) setLoading(false);
+            }
+        };
+        init();
+        return () => {
+            active = false;
+        };
+    }, [router, t]);
 
     // Silent refresh after the add-client flow persists something — must not
     // toggle the page-level spinner, which would unmount the open dialog.

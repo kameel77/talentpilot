@@ -5,6 +5,7 @@ from jose import JWTError, jwt
 from passlib.context import CryptContext
 from fastapi import Depends, HTTPException, status, Header
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials, APIKeyHeader
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from config import settings
@@ -149,6 +150,42 @@ def require_role(allowed_roles: list):
     return role_checker
 
 
+def require_superadmin(current_user: User = Depends(get_current_user)) -> User:
+    """Dependency requiring Platform Superadmin (`User.is_superadmin == True`)."""
+    if not getattr(current_user, "is_superadmin", False):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied. Superadmin privileges required.",
+        )
+    return current_user
+
+
+def sync_superadmins_from_env(db: Session) -> int:
+    """Idempotently promote accounts listed in `SUPERADMIN_EMAILS`.
+
+    Safe to call at startup and login so adding `SUPERADMIN_EMAILS` in Coolify
+    after the Alembic migration has already run never leaves the deployment
+    without a superadmin. Never promotes `UserRole.ADMIN` rows wholesale.
+    """
+    emails = settings.superadmin_emails_set
+    if not emails:
+        return 0
+    matching = (
+        db.query(User)
+        .filter(
+            func.lower(User.email).in_(emails),
+            User.is_superadmin.is_(False),
+        )
+        .all()
+    )
+    if not matching:
+        return 0
+    for user in matching:
+        user.is_superadmin = True
+    db.commit()
+    return len(matching)
+
+
 def verify_api_key(
     api_key: str = Depends(api_key_header),
     db: Session = Depends(get_db)
@@ -185,9 +222,20 @@ def get_current_active_org_id(
         
     if x_organization_id == current_user.organization_id:
         return x_organization_id
+
+    # Platform superadmin can switch into any existing organization context
+    if getattr(current_user, "is_superadmin", False):
+        from models import Organization
+        exists = db.query(Organization.id).filter(Organization.id == x_organization_id).first()
+        if not exists:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Organization not found",
+            )
+        return x_organization_id
         
-    # Check if coach/admin has cross-org access
-    if current_user.role.value in ["coach", "admin"]:
+    # Check if coach has cross-org access via OrganizationAccess
+    if current_user.role.value == "coach":
         from models import OrganizationAccess
         access = db.query(OrganizationAccess).filter(
             OrganizationAccess.user_id == current_user.id,
@@ -196,7 +244,7 @@ def get_current_active_org_id(
         if access:
             return x_organization_id
             
-    # Deny access
+    # Deny access (including non-superadmin Org ADMINs trying to cross into another org)
     raise HTTPException(
         status_code=status.HTTP_403_FORBIDDEN,
         detail="You do not have access to this organization context"
@@ -208,7 +256,7 @@ def check_org_access(db: Session, user: User, organization_id: int) -> bool:
     Check if a user has access to the given organization.
 
     Returns True if:
-    - User is ADMIN (full access)
+    - User is Platform Superadmin (`user.is_superadmin == True`)
     - organization_id matches user's home organization
     - User is COACH with OrganizationAccess record for that org
 
@@ -216,7 +264,7 @@ def check_org_access(db: Session, user: User, organization_id: int) -> bool:
     """
     from models import UserRole, OrganizationAccess
 
-    if user.role == UserRole.ADMIN:
+    if getattr(user, "is_superadmin", False):
         return True
     if user.organization_id == organization_id:
         return True
@@ -257,7 +305,7 @@ def check_user_access(db: Session, current_user: User, target_user: User) -> boo
     Check if current_user can access target_user's profile.
 
     Returns True if:
-    - current_user is ADMIN
+    - current_user is Platform Superadmin (`is_superadmin == True`)
     - target_user is current_user (self)
     - current_user is a USER: only self or a teammate (shared team) is visible.
       This prevents strangers sharing a coach workspace organization from
@@ -269,7 +317,7 @@ def check_user_access(db: Session, current_user: User, target_user: User) -> boo
     """
     from models import UserRole, OrganizationAccess, Team, user_teams
 
-    if current_user.role == UserRole.ADMIN:
+    if getattr(current_user, "is_superadmin", False):
         return True
 
     if current_user.id == target_user.id:

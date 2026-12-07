@@ -16,6 +16,7 @@ export interface User {
     job_title?: string;
     job_title_en?: string;
     role: 'admin' | 'manager' | 'coach' | 'user';
+    is_superadmin?: boolean;
     is_active: boolean;
     is_ghost: boolean;
     avatar_url?: string;

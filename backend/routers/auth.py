@@ -5,6 +5,7 @@ import uuid
 import hashlib
 from datetime import datetime, timezone, timedelta
 
+from config import settings
 from database import get_db
 from models import User, Organization, UserRole, PasswordResetToken
 from schemas import (
@@ -169,9 +170,15 @@ async def login(
             detail="User account is inactive"
         )
 
-    # Lazily assign public_token for users who don't have one yet
+    # Lazily assign public_token and idempotently sync SUPERADMIN_EMAILS
+    dirty = False
     if not user.public_token:
         user.public_token = str(uuid.uuid4()).replace("-", "")
+        dirty = True
+    if not user.is_superadmin and user.email.lower() in settings.superadmin_emails_set:
+        user.is_superadmin = True
+        dirty = True
+    if dirty:
         db.commit()
         db.refresh(user)
 
@@ -199,11 +206,11 @@ def get_my_organizations(
 ):
     """
     Get all organizations accessible by the current user.
-    - Admin: all organizations in the system
+    - Superadmin: all organizations in the system
     - Coach: client organizations granted via OrganizationAccess (home workspace excluded)
-    - Manager/User: home organization only
+    - Org Admin / Manager / User: home organization only
     """
-    if current_user.role.value == "admin":
+    if current_user.is_superadmin:
         all_orgs = db.query(Organization).order_by(Organization.name).all()
         return [{"id": o.id, "name": o.name} for o in all_orgs]
 

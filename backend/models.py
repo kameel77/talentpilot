@@ -137,6 +137,7 @@ class User(Base):
     job_title = Column(String(255), nullable=True)
     job_title_en = Column(String(255), nullable=True)
     role = Column(SQLEnum(UserRole), nullable=False, default=UserRole.USER)
+    is_superadmin = Column(Boolean, nullable=False, default=False, server_default='false')
     is_active = Column(Boolean, default=True)
     is_ghost = Column(Boolean, default=False)
     avatar_url = Column(Text, nullable=True)
