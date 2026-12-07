@@ -90,6 +90,7 @@ def prepare_daily_tip(
     user: User,
     context: str = "general",
     language: str = "pl",
+    organization_id: int | None = None,
 ) -> dict:
     """Build everything needed to generate a daily tip (shared by sync and SSE paths).
 
@@ -111,10 +112,11 @@ def prepare_daily_tip(
 
     # Get knowledge items via RAG for richer context
     tip_query = f"Wskazówka na dziś dla osoby z talentami CliftonStrengths: {context_label}"
+    org_id = organization_id or user.organization_id
     try:
         query_embedding = get_embedding(db, tip_query)
         knowledge_items = retrieve_knowledge(
-            db, user.organization_id, query_embedding, language, top_k=3
+            db, org_id, query_embedding, language, top_k=3
         )
         knowledge_section = "\n".join(f"- {item.content}" for item in knowledge_items) if knowledge_items else ""
     except Exception:
@@ -146,9 +148,16 @@ def generate_daily_tip(
     user: User,
     context: str = "general",
     language: str = "pl",
+    organization_id: int | None = None,
 ) -> dict:
     """Generate an AI-powered daily tip based on user's talents and context."""
-    prep = prepare_daily_tip(db, user, context=context, language=language)
+    prep = prepare_daily_tip(
+        db,
+        user,
+        context=context,
+        language=language,
+        organization_id=organization_id,
+    )
     if not prep["ready"]:
         return {"content": prep["content"], "talent_focus": "", "context": context}
 

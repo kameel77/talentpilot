@@ -1,23 +1,21 @@
 """Assistant routes for LLM-powered tips and answers."""
-from datetime import datetime, timedelta
-
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from auth import get_current_user
+from auth import get_current_active_org_id, get_current_user
 from database import get_db
 from models import AnswerReview, GeneratedAnswer, ReviewStatus, UserQuery
 from schemas import AssistantQueryRequest, AssistantQueryResponse
 from services.assistant_service import (
     compute_question_hash,
+    enforce_daily_query_limit,
     find_similar_query,
     generate_answer,
+    get_accessible_user,
     get_embedding,
-    get_user_in_organization,
     get_user_talents,
     retrieve_knowledge,
 )
-from services.settings_service import get_setting
 
 router = APIRouter()
 
@@ -38,37 +36,19 @@ def query_assistant(
     request: AssistantQueryRequest,
     db: Session = Depends(get_db),
     current_user=Depends(get_current_user),
+    active_org_id: int = Depends(get_current_active_org_id),
 ):
     language = request.language or "pl"
     target_user_id = request.target_user_id or current_user.id
-    target_user = get_user_in_organization(db, target_user_id, current_user.organization_id)
-    if not target_user:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
-
-    daily_limit_raw = get_setting(db, "daily_query_limit")
-    if daily_limit_raw:
-        daily_limit = int(daily_limit_raw)
-        if daily_limit > 0:
-            since = datetime.utcnow() - timedelta(hours=24)
-            usage_count = (
-                db.query(UserQuery)
-                .filter(
-                    UserQuery.user_id == current_user.id,
-                    UserQuery.created_at >= since,
-                )
-                .count()
-            )
-            if usage_count >= daily_limit:
-                raise HTTPException(
-                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                    detail="Daily query limit exceeded.",
-                )
+    target_user = get_accessible_user(db, current_user, target_user_id, active_org_id=active_org_id)
+    enforce_daily_query_limit(db, current_user.id)
 
     question_hash = compute_question_hash(request.question)
     existing_query = (
         db.query(UserQuery)
         .filter(
-            UserQuery.organization_id == current_user.organization_id,
+            UserQuery.organization_id == active_org_id,
+            UserQuery.target_user_id == target_user.id,
             UserQuery.question_hash == question_hash,
             UserQuery.language == language,
         )
@@ -93,16 +73,17 @@ def query_assistant(
     query_embedding = get_embedding(db, request.question)
     similar_query = find_similar_query(
         db,
-        current_user.organization_id,
+        active_org_id,
         query_embedding,
         language,
+        target_user_id=target_user.id,
         threshold=0.9,
     )
 
     user_query = UserQuery(
         user_id=current_user.id,
         target_user_id=target_user.id,
-        organization_id=current_user.organization_id,
+        organization_id=active_org_id,
         question=request.question,
         question_hash=question_hash,
         embedding=query_embedding,
@@ -132,7 +113,7 @@ def query_assistant(
     talents = get_user_talents(db, target_user.id, language)
     knowledge_items = retrieve_knowledge(
         db,
-        current_user.organization_id,
+        active_org_id,
         query_embedding,
         language,
     )

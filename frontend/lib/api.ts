@@ -433,12 +433,17 @@ async function sseRequest(
     onEvent: (event: string, payload: any) => void,
 ): Promise<void> {
     const token = tokenManager.getToken();
+    const activeOrgId = tokenManager.getActiveOrgId();
+    const headers = new Headers(init.headers);
+    if (token) {
+        headers.set('Authorization', `Bearer ${token}`);
+    }
+    if (activeOrgId && !headers.has('X-Organization-Id')) {
+        headers.set('X-Organization-Id', activeOrgId.toString());
+    }
     const response = await fetch(`${API_BASE_URL}${path}`, {
         ...init,
-        headers: {
-            ...(init.headers || {}),
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
+        headers,
     });
 
     if (!response.ok || !response.body) {

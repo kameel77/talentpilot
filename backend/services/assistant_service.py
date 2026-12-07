@@ -1,6 +1,7 @@
 """Assistant service for embeddings, retrieval, and prompt building."""
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 import hashlib
 import logging
 import re
@@ -346,15 +347,17 @@ def find_similar_query(
     organization_id: int,
     embedding: list[float],
     language: str,
+    target_user_id: int,
     threshold: float = 0.9,
 ) -> UserQuery | None:
-    """Find a semantically similar query based on cosine similarity."""
+    """Find a semantically similar query scoped to organization, language, and target_user."""
     max_distance = 1 - threshold
     return (
         db.query(UserQuery)
         .filter(
             UserQuery.organization_id == organization_id,
             UserQuery.language == language,
+            UserQuery.target_user_id == target_user_id,
             UserQuery.embedding.cosine_distance(embedding) <= max_distance,
         )
         .order_by(UserQuery.embedding.cosine_distance(embedding))
@@ -362,13 +365,67 @@ def find_similar_query(
     )
 
 
-def get_user_in_organization(db: Session, user_id: int, organization_id: int) -> User | None:
-    """Fetch a user belonging to the specified organization.
-    
-    Returns None if user doesn't exist or belongs to a different organization.
-    """
-    return (
-        db.query(User)
-        .filter(User.id == user_id, User.organization_id == organization_id)
-        .first()
+def get_accessible_user(
+    db: Session,
+    current_user: User,
+    target_user_id: int,
+    active_org_id: int | None = None,
+) -> User:
+    """Fetch a user by ID, enforce check_user_access, and verify active_org_id scope for other users."""
+    from auth import check_user_access
+    from models import Team, user_teams
+
+    target_user = db.query(User).filter(User.id == target_user_id).first()
+    if not target_user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found",
+        )
+    if not check_user_access(db, current_user, target_user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied to this user",
+        )
+    if active_org_id is not None and target_user.id != current_user.id:
+        in_active_org = target_user.organization_id == active_org_id
+        if not in_active_org:
+            in_active_org = (
+                db.query(Team.id)
+                .join(user_teams, Team.id == user_teams.c.team_id)
+                .filter(
+                    user_teams.c.user_id == target_user.id,
+                    Team.organization_id == active_org_id,
+                )
+                .first()
+                is not None
+            )
+        if not in_active_org:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Target user does not belong to the active organization context",
+            )
+    return target_user
+
+
+def enforce_daily_query_limit(db: Session, user_id: int) -> None:
+    """Enforce per-user 24h query limit configured via AppSetting."""
+    daily_limit_raw = get_setting(db, "daily_query_limit")
+    if not daily_limit_raw:
+        return
+    daily_limit = int(daily_limit_raw)
+    if daily_limit <= 0:
+        return
+    since = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=24)
+    usage_count = (
+        db.query(UserQuery)
+        .filter(
+            UserQuery.user_id == user_id,
+            UserQuery.created_at >= since,
+        )
+        .count()
     )
+    if usage_count >= daily_limit:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Daily query limit exceeded.",
+        )

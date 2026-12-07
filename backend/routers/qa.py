@@ -2,16 +2,15 @@
 import json
 import logging
 import re
-from datetime import datetime, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from openai import OpenAIError
 from sqlalchemy.orm import Session
 
-from auth import get_current_user
+from auth import get_current_active_org_id, get_current_user
 from database import SessionLocal, get_db
-from models import GeneratedAnswer, UserFeedback, UserQuery, ReviewStatus
+from models import GeneratedAnswer, UserFeedback, UserQuery
 from schemas import (
     QAAnswer,
     QAFeedbackRequest,
@@ -22,10 +21,10 @@ from schemas import (
 from services.assistant_service import (
     build_prompt,
     compute_question_hash,
-    find_similar_query,
+    enforce_daily_query_limit,
     generate_answer,
+    get_accessible_user,
     get_embedding,
-    get_user_in_organization,
     get_user_talents,
     retrieve_instruction,
     retrieve_knowledge,
@@ -129,14 +128,14 @@ def query_qa(
     request: QAQueryRequest,
     db: Session = Depends(get_db),
     current_user=Depends(get_current_user),
+    active_org_id: int = Depends(get_current_active_org_id),
 ):
     logger.info(f"--- QA QUERY START --- User: {current_user.email}, Q: {request.question}, Context: {request.context}")
 
     language = request.language or current_user.language or "pl"
     target_user_id = request.target_user_id or current_user.id
-    target_user = get_user_in_organization(db, target_user_id, current_user.organization_id)
-    if not target_user:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    target_user = get_accessible_user(db, current_user, target_user_id, active_org_id=active_org_id)
+    enforce_daily_query_limit(db, current_user.id)
 
     # Reuse logic for history/caching if needed
     question_hash = compute_question_hash(request.question)
@@ -173,7 +172,7 @@ def query_qa(
     user_query = UserQuery(
         user_id=current_user.id,
         target_user_id=target_user.id,
-        organization_id=current_user.organization_id,
+        organization_id=active_org_id,
         question=request.question,
         question_hash=question_hash,
         embedding=query_embedding,
@@ -184,7 +183,7 @@ def query_qa(
     db.flush()
 
     talents = get_user_talents(db, target_user.id, language)
-    knowledge_items = retrieve_knowledge(db, current_user.organization_id, query_embedding, language)
+    knowledge_items = retrieve_knowledge(db, active_org_id, query_embedding, language)
 
     # Intent classification: classify question → retrieve matching instruction
     intent = classify_intent(db, request.question, language)
@@ -239,6 +238,7 @@ def query_qa_stream(
     request: QAQueryRequest,
     db: Session = Depends(get_db),
     current_user=Depends(get_current_user),
+    active_org_id: int = Depends(get_current_active_org_id),
 ):
     """SSE streaming variant of /query.
 
@@ -256,9 +256,8 @@ def query_qa_stream(
 
     language = request.language or current_user.language or "pl"
     target_user_id = request.target_user_id or current_user.id
-    target_user = get_user_in_organization(db, target_user_id, current_user.organization_id)
-    if not target_user:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    target_user = get_accessible_user(db, current_user, target_user_id, active_org_id=active_org_id)
+    enforce_daily_query_limit(db, current_user.id)
 
     # --- All DB pre-work happens here, inside the request-scoped session ---
     question_hash = compute_question_hash(request.question)
@@ -267,7 +266,7 @@ def query_qa_stream(
     user_query = UserQuery(
         user_id=current_user.id,
         target_user_id=target_user.id,
-        organization_id=current_user.organization_id,
+        organization_id=active_org_id,
         question=request.question,
         question_hash=question_hash,
         embedding=query_embedding,
@@ -280,7 +279,7 @@ def query_qa_stream(
     query_id = user_query.id
 
     talents = get_user_talents(db, target_user.id, language)
-    knowledge_items = retrieve_knowledge(db, current_user.organization_id, query_embedding, language)
+    knowledge_items = retrieve_knowledge(db, active_org_id, query_embedding, language)
     sources = [item.id for item in knowledge_items]
 
     intent = classify_intent(db, request.question, language)
@@ -373,14 +372,23 @@ def save_feedback(
     request: QAFeedbackRequest,
     db: Session = Depends(get_db),
     current_user=Depends(get_current_user),
+    active_org_id: int = Depends(get_current_active_org_id),
 ):
-    # Verify ownership/access
+    # Verify ownership/access within the active organization context
     query = db.query(UserQuery).filter(
         UserQuery.id == request.query_id,
-        UserQuery.organization_id == current_user.organization_id
+        UserQuery.organization_id == active_org_id,
+        UserQuery.user_id == current_user.id,
     ).first()
     if not query:
         raise HTTPException(status_code=404, detail="Query not found")
+
+    answer = db.query(GeneratedAnswer).filter(
+        GeneratedAnswer.id == request.answer_id,
+        GeneratedAnswer.query_id == query.id,
+    ).first()
+    if not answer:
+        raise HTTPException(status_code=404, detail="Answer not found")
 
     feedback = UserFeedback(
         query_id=request.query_id,
