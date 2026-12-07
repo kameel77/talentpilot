@@ -10,6 +10,19 @@ const nextConfig: NextConfig = {
   output: "standalone",
   serverExternalPackages: [],
   allowedDevOrigins: ["app.talentpilot.io", "localhost:3000"],
+  async headers() {
+    return [
+      {
+        source: "/sw.js",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "no-cache, no-store, must-revalidate",
+          },
+        ],
+      },
+    ];
+  },
   async redirects() {
     return [
       {
