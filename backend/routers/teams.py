@@ -20,7 +20,14 @@ from schemas import (
     TeamPresentationLinkCreate,
     TeamPresentationLinkUpdate
 )
-from auth import get_current_user, require_role, get_current_active_org_id, check_user_access, check_org_access
+from auth import (
+    get_current_user,
+    require_role,
+    get_current_active_org_id,
+    check_user_access,
+    require_smart_replace_role,
+    validate_smart_replace_targets,
+)
 from utils import compute_invitation_status
 from config import settings
 import httpx
@@ -629,12 +636,12 @@ def replace_member(
     team_id: int,
     data: ReplaceMemberRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_role(["admin", "coach"])),
+    current_user: User = Depends(require_smart_replace_role),
 ):
-    """Replace a ghost user with an existing user in a team.
+    """Replace a pending ghost user with an existing user in a team.
     
-    Transfers talents from the ghost to the existing user (if existing has none),
-    adds the existing user to the team, removes/archives the ghost, and sends
+    Transfers talents from the ghost to the existing user,
+    adds the existing user to the team, deletes the ghost, and sends
     an email notification to the existing user.
     """
     # 1. Validate team access
@@ -653,20 +660,9 @@ def replace_member(
     if not ghost_user or not existing_user:
         raise HTTPException(status_code=404, detail="User not found")
     
+    validate_smart_replace_targets(db, current_user, ghost_user, existing_user)
     if ghost_user not in team.members:
         raise HTTPException(status_code=400, detail="Ghost user is not a member of this team")
-    if not check_org_access(db, current_user, ghost_user.organization_id):
-        raise HTTPException(status_code=403, detail="Access denied")
-    if not check_user_access(db, current_user, existing_user):
-        raise HTTPException(status_code=403, detail="Access denied to target user")
-    if existing_user.is_superadmin or ghost_user.is_superadmin:
-        raise HTTPException(status_code=403, detail="Cannot replace or overwrite a superadmin account")
-    if (
-        existing_user.id == current_user.id
-        or ghost_user.id == current_user.id
-        or ghost_user.id == existing_user.id
-    ):
-        raise HTTPException(status_code=400, detail="Invalid replacement target")
 
     # 3. Transfer talents from ghost → existing (overwrite)
     ghost_talents = db.query(UserTalent).filter(UserTalent.user_id == ghost_user.id).all()
@@ -695,16 +691,11 @@ def replace_member(
     if team.manager_id == ghost_user.id:
         team.manager_id = existing_user.id
 
-    # 7. Remove ghost from team and archive
+    # 7. Remove ghost from team and delete pending ghost
     if ghost_user in team.members:
         team.members.remove(ghost_user)
-    
-    if ghost_user.is_ghost:
-        # Permanently delete ghost users
-        db.delete(ghost_user)
-    else:
-        # Archive real users
-        ghost_user.is_active = False
+
+    db.delete(ghost_user)
 
     db.commit()
 

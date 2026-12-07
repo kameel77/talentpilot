@@ -10,7 +10,17 @@ from database import get_db
 from models import User, UserRole, user_teams, Team, UserTalent
 from services.email_service import send_team_added_email, send_invitation_email
 from schemas import UserCreate, UserUpdate, UserResponse, UserDetailResponse, PasswordChangeRequest, AdminRoleUpdate, MoveOrganizationRequest
-from auth import get_current_user, require_role, hash_password, verify_password, get_current_active_org_id, check_org_access, check_user_access
+from auth import (
+    get_current_user,
+    require_role,
+    hash_password,
+    verify_password,
+    get_current_active_org_id,
+    check_org_access,
+    check_user_access,
+    require_smart_replace_role,
+    validate_smart_replace_targets,
+)
 from utils import is_placeholder_email, normalize_email
 
 router = APIRouter()
@@ -209,7 +219,18 @@ def update_user(
                 "code": "EMAIL_CONFLICT",
                 "message": "Email already in use",
             }
-            if check_user_access(db, current_user, existing):
+            can_smart_replace_target = (
+                bool(user.is_ghost and not user.is_active)
+                and user.id != current_user.id
+                and existing.id != current_user.id
+                and not user.is_superadmin
+                and not existing.is_superadmin
+                and (
+                    current_user.is_superadmin
+                    or current_user.role in (UserRole.ADMIN, UserRole.COACH)
+                )
+            )
+            if can_smart_replace_target and check_user_access(db, current_user, existing):
                 detail["existing_user"] = {
                     "id": existing.id,
                     "full_name": existing.full_name,
@@ -642,9 +663,9 @@ def replace_user(
     ghost_id: int,
     data: ReplaceUserRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_role(["admin", "coach"])),
+    current_user: User = Depends(require_smart_replace_role),
 ):
-    """Replace a ghost user with an existing user across ALL teams.
+    """Replace a pending ghost user with an existing user across ALL teams.
 
     Transfers talents (ghost's are always treated as newer),
     adds existing user to all ghost's teams, and deletes the ghost.
@@ -655,19 +676,7 @@ def replace_user(
     if not ghost_user or not existing_user:
         raise HTTPException(status_code=404, detail="User not found")
 
-    # Permission & anti-escalation checks (Claude KAM-501 §3 + S0.1a superadmin protection)
-    if not check_org_access(db, current_user, ghost_user.organization_id):
-        raise HTTPException(status_code=403, detail="Access denied")
-    if not check_user_access(db, current_user, existing_user):
-        raise HTTPException(status_code=403, detail="Access denied to target user")
-    if existing_user.is_superadmin or ghost_user.is_superadmin:
-        raise HTTPException(status_code=403, detail="Cannot replace or overwrite a superadmin account")
-    if (
-        existing_user.id == current_user.id
-        or ghost_user.id == current_user.id
-        or ghost_user.id == existing_user.id
-    ):
-        raise HTTPException(status_code=400, detail="Invalid replacement target")
+    validate_smart_replace_targets(db, current_user, ghost_user, existing_user)
 
     # 1. Transfer talents from ghost → existing (overwrite — ghost's are newer)
     ghost_talents = db.query(UserTalent).filter(UserTalent.user_id == ghost_user.id).all()
@@ -698,11 +707,8 @@ def replace_user(
             team.members.remove(ghost_user)
         team_names.append(team.name)
 
-    # 4. Delete ghost user
-    if ghost_user.is_ghost:
-        db.delete(ghost_user)
-    else:
-        ghost_user.is_active = False
+    # 4. Delete pending ghost user
+    db.delete(ghost_user)
 
     db.commit()
 

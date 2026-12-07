@@ -368,3 +368,44 @@ def check_user_access(db: Session, current_user: User, target_user: User) -> boo
 
     return False
 
+
+def require_smart_replace_role(current_user: User = Depends(get_current_user)) -> User:
+    """Allow Platform Superadmin or ADMIN/COACH roles to perform Smart Replace."""
+    from models import UserRole
+
+    if not getattr(current_user, "is_superadmin", False) and current_user.role not in (
+        UserRole.ADMIN,
+        UserRole.COACH,
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied. Required roles: ['admin', 'coach']",
+        )
+    return current_user
+
+
+def validate_smart_replace_targets(
+    db: Session, current_user: User, ghost_user: User, existing_user: User
+) -> None:
+    """Enforce tenant, superadmin, self, and pending-ghost invariants for Smart Replace."""
+    if not check_org_access(db, current_user, ghost_user.organization_id):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
+    if not check_user_access(db, current_user, existing_user):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied to target user")
+    if existing_user.is_superadmin or ghost_user.is_superadmin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cannot replace or overwrite a superadmin account",
+        )
+    if (
+        existing_user.id == current_user.id
+        or ghost_user.id == current_user.id
+        or ghost_user.id == existing_user.id
+    ):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid replacement target")
+    if not ghost_user.is_ghost or ghost_user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Only pending ghost accounts can be replaced",
+        )
+
