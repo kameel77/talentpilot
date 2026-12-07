@@ -48,17 +48,21 @@ def upgrade() -> None:
 
     # Deliberately NO wholesale promotion of UserRole.ADMIN rows — public
     # `/api/auth/register` created accounts with role=ADMIN for personal/org
-    # workspaces. Only explicit emails from SUPERADMIN_EMAILS are promoted.
+    # workspaces. Only explicit active non-ghost emails from SUPERADMIN_EMAILS are promoted.
     emails = sorted(parse_superadmin_emails(os.getenv("SUPERADMIN_EMAILS", "")))
     if emails:
         users_table = sa.table(
             "users",
             sa.column("email", sa.String()),
+            sa.column("is_active", sa.Boolean()),
+            sa.column("is_ghost", sa.Boolean()),
             sa.column("is_superadmin", sa.Boolean()),
         )
         op.execute(
             users_table.update()
             .where(sa.func.lower(users_table.c.email).in_(emails))
+            .where(users_table.c.is_active.is_(True))
+            .where(users_table.c.is_ghost.is_(False))
             .values(is_superadmin=True)
         )
 

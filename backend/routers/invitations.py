@@ -241,7 +241,10 @@ def accept_invitation(
             detail="Invalid or expired invitation link.",
         )
 
-    if invitation.expires_at < datetime.now(timezone.utc):
+    expires_at = invitation.expires_at
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    if expires_at < datetime.now(timezone.utc):
         invitation.status = InvitationStatus.EXPIRED
         db.commit()
         raise HTTPException(
@@ -255,6 +258,18 @@ def accept_invitation(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="User not found.",
         )
+
+    if normalize_email(user.email) in settings.superadmin_emails_set:
+        inviter = (
+            db.query(User).filter(User.id == invitation.created_by).first()
+            if invitation.created_by is not None
+            else None
+        )
+        if not inviter or not inviter.is_superadmin:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Cannot activate a reserved superadmin email from a non-superadmin invitation.",
+            )
 
     # Activate user
     user.hashed_password = hash_password(data.password)

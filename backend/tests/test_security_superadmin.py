@@ -19,7 +19,7 @@ from auth import hash_password, sync_superadmins_from_env
 from config import settings
 import database
 from main import app, lifespan
-from models import ApiKey, GallupDomain, Organization, Talent, Team, User, UserRole, UserTalent
+from models import ApiKey, GallupDomain, InvitationStatus, Organization, Talent, Team, TeamInvitation, User, UserRole, UserTalent
 
 
 def _register_self_serve_admin(client, email="stranger@example.com", full_name="Jan Kowalski"):
@@ -542,7 +542,7 @@ class TestBypass6PositiveRegressionsAndSuperadminSync:
             is_ghost=False,
             organization_id=test_organization.id,
         )
-        ghost_user = User(
+        ghost_inactive_user = User(
             email="ghost-founder@corp.pl",
             hashed_password=hash_password("password123"),
             full_name="Ghost Founder",
@@ -551,13 +551,22 @@ class TestBypass6PositiveRegressionsAndSuperadminSync:
             is_ghost=True,
             organization_id=test_organization.id,
         )
-        db_session.add_all([inactive_user, ghost_user])
+        ghost_active_user = User(
+            email="active-ghost-founder@corp.pl",
+            hashed_password=hash_password("password123"),
+            full_name="Active Ghost Founder",
+            role=UserRole.USER,
+            is_active=True,
+            is_ghost=True,
+            organization_id=test_organization.id,
+        )
+        db_session.add_all([inactive_user, ghost_inactive_user, ghost_active_user])
         db_session.commit()
 
         monkeypatch.setattr(
             settings,
             "superadmin_emails",
-            "inactive-founder@corp.pl, ghost-founder@corp.pl",
+            "inactive-founder@corp.pl, ghost-founder@corp.pl, active-ghost-founder@corp.pl",
         )
         test_session_factory = sessionmaker(autocommit=False, autoflush=False, bind=db_session.get_bind())
         monkeypatch.setattr(database, "SessionLocal", test_session_factory)
@@ -570,7 +579,58 @@ class TestBypass6PositiveRegressionsAndSuperadminSync:
 
         db_session.expire_all()
         assert db_session.query(User).filter(User.id == inactive_user.id).first().is_superadmin is False
-        assert db_session.query(User).filter(User.id == ghost_user.id).first().is_superadmin is False
+        assert db_session.query(User).filter(User.id == ghost_inactive_user.id).first().is_superadmin is False
+        assert db_session.query(User).filter(User.id == ghost_active_user.id).first().is_superadmin is False
+
+    def test_accept_invitation_blocks_reserved_superadmin_email_from_non_superadmin(
+        self, client, db_session, test_organization, monkeypatch
+    ):
+        """Pre-existing ghost invitation for a reserved SUPERADMIN_EMAILS address cannot be activated unless invited by a superadmin."""
+        import hashlib
+        inviter = User(
+            email="non-sa-inviter@example.com",
+            hashed_password=hash_password("password123"),
+            full_name="Org Admin",
+            role=UserRole.ADMIN,
+            is_superadmin=False,
+            organization_id=test_organization.id,
+        )
+        ghost = User(
+            email="pre-existing-ghost-sa@corp.pl",
+            hashed_password=hash_password("random-temp-pw"),
+            full_name="Ghost SA",
+            role=UserRole.USER,
+            is_active=False,
+            is_ghost=True,
+            organization_id=test_organization.id,
+        )
+        db_session.add_all([inviter, ghost])
+        db_session.flush()
+
+        raw_token = "preexisting-ghost-token-123"
+        inv = TeamInvitation(
+            user_id=ghost.id,
+            team_id=None,
+            token_hash=hashlib.sha256(raw_token.encode("utf-8")).hexdigest(),
+            status=InvitationStatus.ACTIVE,
+            expires_at=datetime.now(timezone.utc) + timedelta(days=7),
+            created_by=inviter.id,
+        )
+        db_session.add(inv)
+        db_session.commit()
+
+        monkeypatch.setattr(settings, "superadmin_emails", "pre-existing-ghost-sa@corp.pl")
+        res = client.post(
+            "/api/invitations/accept",
+            json={"token": raw_token, "password": "attackerpassword123"},
+        )
+        assert res.status_code == 403, res.text
+
+        db_session.expire_all()
+        refreshed = db_session.query(User).filter(User.id == ghost.id).first()
+        assert refreshed.is_active is False
+        assert refreshed.is_ghost is True
+        assert refreshed.is_superadmin is False
 
     def test_superadmin_emails_env_sync_runs_at_lifespan_startup_only(self, client, db_session, monkeypatch):
         """App lifespan startup promotes pre-existing accounts in SUPERADMIN_EMAILS idempotently without wholesale ADMIN promotion."""
@@ -614,19 +674,26 @@ def test_alembic_is_superadmin_migration_upgrade_and_downgrade(tmp_path, monkeyp
                 "CREATE TABLE users ("
                 "id INTEGER PRIMARY KEY, "
                 "email VARCHAR(255) NOT NULL, "
-                "role VARCHAR(32) NOT NULL"
+                "role VARCHAR(32) NOT NULL, "
+                "is_active BOOLEAN NOT NULL DEFAULT 1, "
+                "is_ghost BOOLEAN NOT NULL DEFAULT 0"
                 ")"
             )
         )
         conn.execute(
             sa.text(
-                "INSERT INTO users (id, email, role) VALUES "
-                "(1, 'RealOwner@Example.com', 'ADMIN'), "
-                "(2, 'random-signup@example.com', 'ADMIN')"
+                "INSERT INTO users (id, email, role, is_active, is_ghost) VALUES "
+                "(1, 'RealOwner@Example.com', 'ADMIN', 1, 0), "
+                "(2, 'random-signup@example.com', 'ADMIN', 1, 0), "
+                "(3, 'ghost-owner@example.com', 'USER', 0, 1), "
+                "(4, 'inactive-owner@example.com', 'ADMIN', 0, 0)"
             )
         )
 
-    monkeypatch.setenv("SUPERADMIN_EMAILS", "realowner@example.com")
+    monkeypatch.setenv(
+        "SUPERADMIN_EMAILS",
+        "realowner@example.com, ghost-owner@example.com, inactive-owner@example.com",
+    )
     monkeypatch.setenv("DATABASE_URL", db_url)
 
     backend_dir = Path(__file__).resolve().parents[1]
@@ -643,13 +710,15 @@ def test_alembic_is_superadmin_migration_upgrade_and_downgrade(tmp_path, monkeyp
         rows = dict(conn.execute(sa.text("SELECT email, is_superadmin FROM users")).fetchall())
         assert bool(rows["RealOwner@Example.com"]) is True
         assert bool(rows["random-signup@example.com"]) is False
+        assert bool(rows["ghost-owner@example.com"]) is False
+        assert bool(rows["inactive-owner@example.com"]) is False
         idx_names = [row[1] for row in conn.execute(sa.text("PRAGMA index_list(users)")).fetchall()]
         assert "uq_users_email_lower" in idx_names
 
         # Functional unique index prevents case-variant duplicates at DB level
         with pytest.raises(IntegrityError):
             conn.execute(
-                sa.text("INSERT INTO users (id, email, role) VALUES (3, 'realowner@example.com', 'ADMIN')")
+                sa.text("INSERT INTO users (id, email, role) VALUES (5, 'realowner@example.com', 'ADMIN')")
             )
 
     command.downgrade(cfg, "c3d4e5f6a7b8")
