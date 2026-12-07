@@ -4,9 +4,11 @@ import os
 # Add the backend directory to the path so we can import our modules
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from sqlalchemy import func
 from database import SessionLocal
 from models import User, Organization, UserRole
 from auth import hash_password
+from utils import normalize_email
 
 def seed_user():
     db = SessionLocal()
@@ -22,12 +24,12 @@ def seed_user():
             print(f"Created organization: {org_name}")
         
         # User details
-        email = "kamil.tonkowicz@izzylease.pl"
+        email = normalize_email("kamil.tonkowicz@izzylease.pl")
         full_name = "Kamil Tonkowicz"
         password = "sukces123"
         
         # Check if user exists
-        user = db.query(User).filter(User.email == email).first()
+        user = db.query(User).filter(func.lower(User.email) == email).first()
         if user:
             print(f"User {email} already exists. Updating password.")
             user.hashed_password = hash_password(password)

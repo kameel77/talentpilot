@@ -161,12 +161,13 @@ def require_superadmin(current_user: User = Depends(get_current_user)) -> User:
 
 
 def sync_superadmins_from_env(db: Session) -> int:
-    """Idempotently promote pre-existing accounts listed in `SUPERADMIN_EMAILS`.
+    """Idempotently promote pre-existing active non-ghost accounts in `SUPERADMIN_EMAILS`.
 
     Called exclusively at application startup (`main.py` lifespan), never at
     `login()`, so newly self-registered accounts cannot claim superadmin during
-    a running session. Adding `SUPERADMIN_EMAILS` in Coolify + restarting the
-    container promotes pre-existing founder accounts without lockout.
+    a running session. Ghost and inactive accounts are skipped. Adding
+    `SUPERADMIN_EMAILS` in Coolify + restarting the container promotes
+    pre-existing founder accounts without lockout.
 
     To demote a superadmin: remove their email from `SUPERADMIN_EMAILS` and run
     `UPDATE users SET is_superadmin = false WHERE lower(email) = '<email>';`.
@@ -179,6 +180,8 @@ def sync_superadmins_from_env(db: Session) -> int:
         .filter(
             func.lower(User.email).in_(emails),
             User.is_superadmin.is_(False),
+            User.is_active.is_(True),
+            User.is_ghost.is_(False),
         )
         .all()
     )

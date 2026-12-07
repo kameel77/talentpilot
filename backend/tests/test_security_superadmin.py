@@ -19,7 +19,7 @@ from auth import hash_password, sync_superadmins_from_env
 from config import settings
 import database
 from main import app, lifespan
-from models import GallupDomain, Organization, Talent, Team, User, UserRole, UserTalent
+from models import ApiKey, GallupDomain, Organization, Talent, Team, User, UserRole, UserTalent
 
 
 def _register_self_serve_admin(client, email="stranger@example.com", full_name="Jan Kowalski"):
@@ -455,9 +455,17 @@ class TestBypass6PositiveRegressionsAndSuperadminSync:
 
     def test_self_email_change_to_superadmin_email_blocked(self, client, monkeypatch):
         """PoC Scenario B: Non-superadmin cannot change email to a SUPERADMIN_EMAILS entry to escalate."""
-        monkeypatch.setattr(settings, "superadmin_emails", "kamil@corp.pl")
         _register_self_serve_admin(client, email="kamil@corp.pl")
+        monkeypatch.setattr(settings, "superadmin_emails", "kamil@corp.pl")
         attacker_headers, attacker_me = _register_self_serve_admin(client, email="attacker@evil.com")
+
+        # Unchanged email in PATCH payload succeeds (200)
+        same_email_res = client.patch(
+            f"/api/users/{attacker_me['id']}",
+            headers=attacker_headers,
+            json={"email": "attacker@evil.com", "full_name": "Attacker Updated"},
+        )
+        assert same_email_res.status_code == 200, same_email_res.text
 
         patch_res = client.patch(
             f"/api/users/{attacker_me['id']}",
@@ -477,23 +485,92 @@ class TestBypass6PositiveRegressionsAndSuperadminSync:
         assert client.get("/api/auth/me", headers=h2).json()["is_superadmin"] is False
         assert client.get("/api/admin/settings", headers=h2).status_code == 403
 
-    def test_register_unclaimed_superadmin_email_never_promotes_at_register_or_login(self, client, monkeypatch):
-        """PoC Scenario C: Registering an unclaimed email from SUPERADMIN_EMAILS stays non-superadmin on register & login."""
+    def test_register_and_provision_unclaimed_superadmin_email_blocked(self, client, db_session, monkeypatch):
+        """PoC Scenario C: Public /register, /register-coach, and external provision block SUPERADMIN_EMAILS."""
         monkeypatch.setattr(settings, "superadmin_emails", "unclaimed-founder@corp.pl")
 
-        reg_headers, reg_me = _register_self_serve_admin(client, email="Unclaimed-Founder@corp.pl")
-        assert reg_me["email"] == "unclaimed-founder@corp.pl"
-        assert reg_me["is_superadmin"] is False
-        assert client.get("/api/admin/users", headers=reg_headers).status_code == 403
-
-        login_res = client.post(
-            "/api/auth/login",
-            json={"email": "Unclaimed-Founder@corp.pl", "password": "password123"},
+        reg_res = client.post(
+            "/api/auth/register",
+            json={"email": "Unclaimed-Founder@corp.pl", "password": "password123", "full_name": "Attacker"},
         )
-        assert login_res.status_code == 200
-        login_headers = {"Authorization": f"Bearer {login_res.json()['access_token']}"}
-        assert client.get("/api/auth/me", headers=login_headers).json()["is_superadmin"] is False
-        assert client.get("/api/admin/users", headers=login_headers).status_code == 403
+        assert reg_res.status_code == 403, reg_res.text
+
+        coach_res = client.post(
+            "/api/auth/register-coach",
+            json={"email": "Unclaimed-Founder@corp.pl", "password": "password123", "full_name": "Attacker Coach"},
+        )
+        assert coach_res.status_code == 403, coach_res.text
+
+        # External provisioning also rejects reserved superadmin email
+        org = Organization(name="Ext Client Org")
+        db_session.add(org)
+        db_session.flush()
+        team = Team(name="Ext Team", organization_id=org.id)
+        key = ApiKey(key="sec-test-ext-key", name="Sec Test", is_active=True)
+        db_session.add_all([team, key])
+        db_session.commit()
+
+        prov_res = client.post(
+            "/api/external/v1/provision/users",
+            headers={"X-API-Key": key.key},
+            json={
+                "org_id": org.id,
+                "team_id": team.id,
+                "users": [{"email": "Unclaimed-Founder@corp.pl", "full_name": "Attacker"}],
+            },
+        )
+        assert prov_res.status_code == 200, prov_res.text
+        body = prov_res.json()
+        assert body["results"][0]["status"] == "error"
+        assert body["results"][0]["email"] == "unclaimed-founder@corp.pl"
+
+        assert (
+            db_session.query(User)
+            .filter(sa.func.lower(User.email) == "unclaimed-founder@corp.pl")
+            .first()
+            is None
+        )
+
+    def test_lifespan_startup_skips_ghost_and_inactive_accounts(self, db_session, test_organization, monkeypatch):
+        """Startup sync must skip ghost and inactive accounts even when email matches SUPERADMIN_EMAILS."""
+        inactive_user = User(
+            email="inactive-founder@corp.pl",
+            hashed_password=hash_password("password123"),
+            full_name="Inactive Founder",
+            role=UserRole.ADMIN,
+            is_active=False,
+            is_ghost=False,
+            organization_id=test_organization.id,
+        )
+        ghost_user = User(
+            email="ghost-founder@corp.pl",
+            hashed_password=hash_password("password123"),
+            full_name="Ghost Founder",
+            role=UserRole.USER,
+            is_active=False,
+            is_ghost=True,
+            organization_id=test_organization.id,
+        )
+        db_session.add_all([inactive_user, ghost_user])
+        db_session.commit()
+
+        monkeypatch.setattr(
+            settings,
+            "superadmin_emails",
+            "inactive-founder@corp.pl, ghost-founder@corp.pl",
+        )
+        test_session_factory = sessionmaker(autocommit=False, autoflush=False, bind=db_session.get_bind())
+        monkeypatch.setattr(database, "SessionLocal", test_session_factory)
+
+        async def _run_lifespan():
+            async with lifespan(app):
+                pass
+
+        asyncio.run(_run_lifespan())
+
+        db_session.expire_all()
+        assert db_session.query(User).filter(User.id == inactive_user.id).first().is_superadmin is False
+        assert db_session.query(User).filter(User.id == ghost_user.id).first().is_superadmin is False
 
     def test_superadmin_emails_env_sync_runs_at_lifespan_startup_only(self, client, db_session, monkeypatch):
         """App lifespan startup promotes pre-existing accounts in SUPERADMIN_EMAILS idempotently without wholesale ADMIN promotion."""
@@ -581,3 +658,40 @@ def test_alembic_is_superadmin_migration_upgrade_and_downgrade(tmp_path, monkeyp
         assert "is_superadmin" not in cols
         idx_names = [row[1] for row in conn.execute(sa.text("PRAGMA index_list(users)")).fetchall()]
         assert "uq_users_email_lower" not in idx_names
+
+
+def test_alembic_is_superadmin_migration_aborts_on_case_duplicates(tmp_path, monkeypatch):
+    """Migration d4e5f6a7b8c9 fails fast with a clear error if case-variant duplicate emails exist."""
+    db_file = tmp_path / "mig_dupes.sqlite"
+    db_url = f"sqlite:///{db_file}"
+    engine = sa.create_engine(db_url)
+
+    with engine.begin() as conn:
+        conn.execute(sa.text("CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL)"))
+        conn.execute(sa.text("INSERT INTO alembic_version (version_num) VALUES ('c3d4e5f6a7b8')"))
+        conn.execute(
+            sa.text(
+                "CREATE TABLE users ("
+                "id INTEGER PRIMARY KEY, "
+                "email VARCHAR(255) NOT NULL, "
+                "role VARCHAR(32) NOT NULL"
+                ")"
+            )
+        )
+        conn.execute(
+            sa.text(
+                "INSERT INTO users (id, email, role) VALUES "
+                "(1, 'Dup@Example.com', 'ADMIN'), "
+                "(2, 'dup@example.com', 'ADMIN')"
+            )
+        )
+
+    monkeypatch.setenv("DATABASE_URL", db_url)
+    backend_dir = Path(__file__).resolve().parents[1]
+    cfg = Config(str(backend_dir / "alembic.ini"))
+    cfg.set_main_option("script_location", str(backend_dir / "alembic"))
+    cfg.set_main_option("sqlalchemy.url", db_url)
+    monkeypatch.setattr(settings, "database_url", db_url)
+
+    with pytest.raises(RuntimeError, match="dup@example\\.com"):
+        command.upgrade(cfg, "d4e5f6a7b8c9")

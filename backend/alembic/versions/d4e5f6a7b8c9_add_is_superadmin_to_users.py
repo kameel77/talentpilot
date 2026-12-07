@@ -21,6 +21,20 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
+    bind = op.get_bind()
+    dupes = bind.execute(
+        sa.text(
+            "SELECT lower(email) AS norm_email, count(*) AS cnt "
+            "FROM users GROUP BY lower(email) HAVING count(*) > 1"
+        )
+    ).fetchall()
+    if dupes:
+        formatted = ", ".join(f"{row[0]} ({row[1]}x)" for row in dupes[:10])
+        raise RuntimeError(
+            "Cannot create uq_users_email_lower: case-insensitive duplicate emails exist in users: "
+            f"{formatted}. Deduplicate or merge these rows before re-running migration."
+        )
+
     op.add_column(
         "users",
         sa.Column("is_superadmin", sa.Boolean(), nullable=False, server_default=sa.text("false")),

@@ -6,6 +6,7 @@ import uuid
 import hashlib
 from datetime import datetime, timezone, timedelta
 
+from config import settings
 from database import get_db
 from models import User, Organization, UserRole, PasswordResetToken
 from schemas import (
@@ -49,6 +50,11 @@ def register(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Email already registered"
+        )
+    if normalized_email in settings.superadmin_emails_set:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cannot register with a reserved superadmin email",
         )
     
     # Create organization or personal workspace
@@ -107,6 +113,11 @@ def register_coach(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Email already registered"
+        )
+    if normalized_email in settings.superadmin_emails_set:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cannot register with a reserved superadmin email",
         )
 
     workspace = Organization(name=f"{data.full_name} — Coaching", is_workspace=True, name_confirmed=True)

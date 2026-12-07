@@ -180,7 +180,11 @@ def update_user(
         user.full_name = data.full_name
     if data.email is not None:
         normalized_email = normalize_email(data.email)
-        if normalized_email in settings.superadmin_emails_set and not current_user.is_superadmin:
+        if (
+            normalized_email != normalize_email(user.email)
+            and normalized_email in settings.superadmin_emails_set
+            and not current_user.is_superadmin
+        ):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Cannot assign a reserved superadmin email",
