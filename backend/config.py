@@ -1,7 +1,9 @@
 """Application configuration using Pydantic Settings."""
+from typing import List
 from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from typing import List
+
+from utils import parse_superadmin_emails
 
 _ALLOWED_BILLING_PROVIDERS = {"disabled", "fake", "stripe"}
 
@@ -110,8 +112,7 @@ class Settings(BaseSettings):
     @property
     def superadmin_emails_set(self) -> set[str]:
         """Normalized lowercase emails granted Platform Superadmin privileges."""
-        cleaned = (self.superadmin_emails or "").strip().strip('"').strip("'")
-        return {email.strip().lower() for email in cleaned.split(",") if email.strip()}
+        return parse_superadmin_emails(self.superadmin_emails)
 
     @field_validator("billing_provider")
     @classmethod

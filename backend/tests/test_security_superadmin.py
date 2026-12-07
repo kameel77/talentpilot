@@ -4,6 +4,7 @@ Verifies strict separation between Platform Superadmin (`User.is_superadmin == T
 and Organization Admin (`UserRole.ADMIN` with `is_superadmin == False` assigned via
 public `/api/auth/register`).
 """
+import asyncio
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -11,9 +12,13 @@ from alembic import command
 from alembic.config import Config
 import pytest
 import sqlalchemy as sa
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import sessionmaker
 
 from auth import hash_password, sync_superadmins_from_env
 from config import settings
+import database
+from main import app, lifespan
 from models import GallupDomain, Organization, Talent, Team, User, UserRole, UserTalent
 
 
@@ -363,8 +368,9 @@ class TestBypass5WorkspaceSelfDeleteBlocked:
 class TestBypass6PositiveRegressionsAndSuperadminSync:
     """Bypass #6: Org Admin keeps full rights in own org; Superadmin has global X-Organization-Id access & env sync."""
 
-    def test_org_admin_can_upgrade_own_workspace_and_manage_teams(self, client):
-        headers, me = _register_self_serve_admin(client, email="legit-founder@example.com")
+    def test_org_admin_can_upgrade_own_workspace_manage_teams_and_invite(self, client, db_session):
+        headers, me = _register_self_serve_admin(client, email="Legit-Founder@Example.com")
+        assert me["email"] == "legit-founder@example.com"
         own_org_id = me["organization_id"]
 
         up = client.post(
@@ -377,6 +383,36 @@ class TestBypass6PositiveRegressionsAndSuperadminSync:
 
         team_res = client.post("/api/teams", headers=headers, json={"name": "Product Team"})
         assert team_res.status_code == 201, team_res.text
+        team_id = team_res.json()["id"]
+
+        # Invite a member via ghost invitation (email normalized to lowercase)
+        invite_res = client.post(
+            "/api/invitations/ghost",
+            headers=headers,
+            json={
+                "full_name": "Invited Member",
+                "email": "Invited.Member@Example.com",
+                "team_id": team_id,
+            },
+        )
+        assert invite_res.status_code == 201, invite_res.text
+        invited_user = db_session.query(User).filter(User.id == invite_res.json()["user_id"]).first()
+        assert invited_user is not None
+        assert invited_user.email == "invited.member@example.com"
+
+        # Add a member directly via POST /api/users (email normalized to lowercase)
+        member_res = client.post(
+            "/api/users",
+            headers=headers,
+            json={
+                "email": "Direct.User@Example.com",
+                "password": "password123",
+                "full_name": "Direct User",
+                "role": "user",
+            },
+        )
+        assert member_res.status_code == 201, member_res.text
+        assert member_res.json()["email"] == "direct.user@example.com"
 
     def test_superadmin_cross_org_context_without_organization_access_row(
         self, client, db_session, auth_headers_admin
@@ -396,33 +432,99 @@ class TestBypass6PositiveRegressionsAndSuperadminSync:
         missing_headers = {**auth_headers_admin, "X-Organization-Id": "999999"}
         assert client.get("/api/users", headers=missing_headers).status_code == 404
 
-    def test_superadmin_emails_env_sync_on_startup_and_login(self, client, db_session, monkeypatch):
-        _, me = _register_self_serve_admin(client, email="Founder@company.pl")
-        assert me["is_superadmin"] is False
+    def test_case_variant_register_blocked_and_never_escalates(self, client, monkeypatch):
+        """PoC Scenario A: Registering a case-variant of an existing superadmin email is blocked and cannot escalate."""
+        _register_self_serve_admin(client, email="kamil@corp.pl")
+        monkeypatch.setattr(settings, "superadmin_emails", "kamil@corp.pl")
 
-        # Configure SUPERADMIN_EMAILS (case-insensitive) after account already exists
-        monkeypatch.setattr(settings, "superadmin_emails", "FOUNDER@COMPANY.PL, second@company.pl")
+        dup_res = client.post(
+            "/api/auth/register",
+            json={"email": "KAMIL@corp.pl", "password": "password123", "full_name": "Attacker"},
+        )
+        assert dup_res.status_code == 400, dup_res.text
 
-        # Login promotes matching user idempotently without wholesale promoting other ADMINs
-        _register_self_serve_admin(client, email="other-admin@example.com")
+        # Even logging in with mixed-case email as the non-superadmin user must NOT promote at login
         login_res = client.post(
             "/api/auth/login",
-            json={"email": "Founder@company.pl", "password": "password123"},
+            json={"email": "KAMIL@corp.pl", "password": "password123"},
         )
         assert login_res.status_code == 200
-        founder_headers = {"Authorization": f"Bearer {login_res.json()['access_token']}"}
-        founder_me = client.get("/api/auth/me", headers=founder_headers).json()
-        assert founder_me["is_superadmin"] is True
+        h = {"Authorization": f"Bearer {login_res.json()['access_token']}"}
+        assert client.get("/api/auth/me", headers=h).json()["is_superadmin"] is False
+        assert client.get("/api/admin/users", headers=h).status_code == 403
 
-        other_user = db_session.query(User).filter(User.email == "other-admin@example.com").first()
+    def test_self_email_change_to_superadmin_email_blocked(self, client, monkeypatch):
+        """PoC Scenario B: Non-superadmin cannot change email to a SUPERADMIN_EMAILS entry to escalate."""
+        monkeypatch.setattr(settings, "superadmin_emails", "kamil@corp.pl")
+        _register_self_serve_admin(client, email="kamil@corp.pl")
+        attacker_headers, attacker_me = _register_self_serve_admin(client, email="attacker@evil.com")
+
+        patch_res = client.patch(
+            f"/api/users/{attacker_me['id']}",
+            headers=attacker_headers,
+            json={"email": "Kamil@corp.pl"},
+        )
+        assert patch_res.status_code == 403, patch_res.text
+
+        # Email unchanged, no superadmin promotion on re-login
+        assert client.get("/api/auth/me", headers=attacker_headers).json()["email"] == "attacker@evil.com"
+        relogin = client.post(
+            "/api/auth/login",
+            json={"email": "attacker@evil.com", "password": "password123"},
+        )
+        assert relogin.status_code == 200
+        h2 = {"Authorization": f"Bearer {relogin.json()['access_token']}"}
+        assert client.get("/api/auth/me", headers=h2).json()["is_superadmin"] is False
+        assert client.get("/api/admin/settings", headers=h2).status_code == 403
+
+    def test_register_unclaimed_superadmin_email_never_promotes_at_register_or_login(self, client, monkeypatch):
+        """PoC Scenario C: Registering an unclaimed email from SUPERADMIN_EMAILS stays non-superadmin on register & login."""
+        monkeypatch.setattr(settings, "superadmin_emails", "unclaimed-founder@corp.pl")
+
+        reg_headers, reg_me = _register_self_serve_admin(client, email="Unclaimed-Founder@corp.pl")
+        assert reg_me["email"] == "unclaimed-founder@corp.pl"
+        assert reg_me["is_superadmin"] is False
+        assert client.get("/api/admin/users", headers=reg_headers).status_code == 403
+
+        login_res = client.post(
+            "/api/auth/login",
+            json={"email": "Unclaimed-Founder@corp.pl", "password": "password123"},
+        )
+        assert login_res.status_code == 200
+        login_headers = {"Authorization": f"Bearer {login_res.json()['access_token']}"}
+        assert client.get("/api/auth/me", headers=login_headers).json()["is_superadmin"] is False
+        assert client.get("/api/admin/users", headers=login_headers).status_code == 403
+
+    def test_superadmin_emails_env_sync_runs_at_lifespan_startup_only(self, client, db_session, monkeypatch):
+        """App lifespan startup promotes pre-existing accounts in SUPERADMIN_EMAILS idempotently without wholesale ADMIN promotion."""
+        _, founder_me = _register_self_serve_admin(client, email="Founder@company.pl")
+        _, other_me = _register_self_serve_admin(client, email="other-admin@example.com")
+        assert founder_me["is_superadmin"] is False
+        assert other_me["is_superadmin"] is False
+
+        # Configure SUPERADMIN_EMAILS (case-insensitive) after accounts already exist, then run app lifespan
+        monkeypatch.setattr(settings, "superadmin_emails", "FOUNDER@COMPANY.PL, second@company.pl")
+        test_session_factory = sessionmaker(autocommit=False, autoflush=False, bind=db_session.get_bind())
+        monkeypatch.setattr(database, "SessionLocal", test_session_factory)
+
+        async def _run_lifespan():
+            async with lifespan(app):
+                pass
+
+        asyncio.run(_run_lifespan())
+
+        db_session.expire_all()
+        founder_user = db_session.query(User).filter(User.id == founder_me["id"]).first()
+        other_user = db_session.query(User).filter(User.id == other_me["id"]).first()
+        assert founder_user.is_superadmin is True
         assert other_user.is_superadmin is False
 
-        # Startup sync helper is also idempotent
+        # Idempotent when run again
         assert sync_superadmins_from_env(db_session) == 0
 
 
 def test_alembic_is_superadmin_migration_upgrade_and_downgrade(tmp_path, monkeypatch):
-    """Migration d4e5f6a7b8c9 defaults all existing ADMINs to False, promotes only SUPERADMIN_EMAILS, and downgrades cleanly."""
+    """Migration d4e5f6a7b8c9 defaults all existing ADMINs to False, promotes only SUPERADMIN_EMAILS, adds lower(email) unique index, and downgrades cleanly."""
     db_file = tmp_path / "mig_superadmin.sqlite"
     db_url = f"sqlite:///{db_file}"
     engine = sa.create_engine(db_url)
@@ -464,8 +566,18 @@ def test_alembic_is_superadmin_migration_upgrade_and_downgrade(tmp_path, monkeyp
         rows = dict(conn.execute(sa.text("SELECT email, is_superadmin FROM users")).fetchall())
         assert bool(rows["RealOwner@Example.com"]) is True
         assert bool(rows["random-signup@example.com"]) is False
+        idx_names = [row[1] for row in conn.execute(sa.text("PRAGMA index_list(users)")).fetchall()]
+        assert "uq_users_email_lower" in idx_names
+
+        # Functional unique index prevents case-variant duplicates at DB level
+        with pytest.raises(IntegrityError):
+            conn.execute(
+                sa.text("INSERT INTO users (id, email, role) VALUES (3, 'realowner@example.com', 'ADMIN')")
+            )
 
     command.downgrade(cfg, "c3d4e5f6a7b8")
     with engine.connect() as conn:
         cols = [row[1] for row in conn.execute(sa.text("PRAGMA table_info(users)")).fetchall()]
         assert "is_superadmin" not in cols
+        idx_names = [row[1] for row in conn.execute(sa.text("PRAGMA index_list(users)")).fetchall()]
+        assert "uq_users_email_lower" not in idx_names

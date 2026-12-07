@@ -161,11 +161,15 @@ def require_superadmin(current_user: User = Depends(get_current_user)) -> User:
 
 
 def sync_superadmins_from_env(db: Session) -> int:
-    """Idempotently promote accounts listed in `SUPERADMIN_EMAILS`.
+    """Idempotently promote pre-existing accounts listed in `SUPERADMIN_EMAILS`.
 
-    Safe to call at startup and login so adding `SUPERADMIN_EMAILS` in Coolify
-    after the Alembic migration has already run never leaves the deployment
-    without a superadmin. Never promotes `UserRole.ADMIN` rows wholesale.
+    Called exclusively at application startup (`main.py` lifespan), never at
+    `login()`, so newly self-registered accounts cannot claim superadmin during
+    a running session. Adding `SUPERADMIN_EMAILS` in Coolify + restarting the
+    container promotes pre-existing founder accounts without lockout.
+
+    To demote a superadmin: remove their email from `SUPERADMIN_EMAILS` and run
+    `UPDATE users SET is_superadmin = false WHERE lower(email) = '<email>';`.
     """
     emails = settings.superadmin_emails_set
     if not emails:

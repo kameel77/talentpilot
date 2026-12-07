@@ -1,11 +1,11 @@
 """Authentication router with register, login, and user info endpoints."""
 from fastapi import APIRouter, Depends, HTTPException, Request, status, BackgroundTasks
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 import uuid
 import hashlib
 from datetime import datetime, timezone, timedelta
 
-from config import settings
 from database import get_db
 from models import User, Organization, UserRole, PasswordResetToken
 from schemas import (
@@ -25,6 +25,7 @@ from auth import (
 )
 from services.billing.trial import start_trial
 from services.email_service import send_password_reset_email
+from utils import normalize_email
 
 router = APIRouter()
 
@@ -41,8 +42,9 @@ def register(
     - Creates admin user
     - Returns JWT token
     """
-    # Check if email already exists
-    existing_user = db.query(User).filter(User.email == data.email).first()
+    normalized_email = normalize_email(data.email)
+    # Check if email already exists (case-insensitive)
+    existing_user = db.query(User).filter(func.lower(User.email) == normalized_email).first()
     if existing_user:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -70,7 +72,7 @@ def register(
     
     # Create admin user
     user = User(
-        email=data.email,
+        email=normalized_email,
         hashed_password=hash_password(data.password),
         full_name=data.full_name,
         role=UserRole.ADMIN,
@@ -99,7 +101,8 @@ def register_coach(
     - Creates the coach user inside that workspace
     - Returns JWT token
     """
-    existing_user = db.query(User).filter(User.email == data.email).first()
+    normalized_email = normalize_email(data.email)
+    existing_user = db.query(User).filter(func.lower(User.email) == normalized_email).first()
     if existing_user:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -114,7 +117,7 @@ def register_coach(
     db.flush()  # get workspace.id
 
     user = User(
-        email=data.email,
+        email=normalized_email,
         hashed_password=hash_password(data.password),
         full_name=data.full_name,
         role=UserRole.COACH,
@@ -154,8 +157,9 @@ async def login(
             detail="Email and password are required",
         )
 
-    # Find user by email
-    user = db.query(User).filter(User.email == email).first()
+    normalized_email = normalize_email(email)
+    # Find user by email (case-insensitive)
+    user = db.query(User).filter(func.lower(User.email) == normalized_email).first()
     
     if not user or not verify_password(password, user.hashed_password):
         raise HTTPException(
@@ -170,15 +174,10 @@ async def login(
             detail="User account is inactive"
         )
 
-    # Lazily assign public_token and idempotently sync SUPERADMIN_EMAILS
-    dirty = False
+    # Lazily assign public_token for users who don't have one yet.
+    # Never promote `is_superadmin` at login (only migration / startup sync).
     if not user.public_token:
         user.public_token = str(uuid.uuid4()).replace("-", "")
-        dirty = True
-    if not user.is_superadmin and user.email.lower() in settings.superadmin_emails_set:
-        user.is_superadmin = True
-        dirty = True
-    if dirty:
         db.commit()
         db.refresh(user)
 
@@ -240,7 +239,8 @@ def forgot_password(
     Zgłoszenie prośby o reset hasła. Zwraca zawsze 200 z tym samym komunikatem.
     Wysyła email w tle za pomocą EmailService.
     """
-    user = db.query(User).filter(User.email == data.email).first()
+    normalized_email = normalize_email(data.email)
+    user = db.query(User).filter(func.lower(User.email) == normalized_email).first()
     
     # We return the same response regardless if user exists, for security (prevent enumeration)
     response_msg = {"message": "Jeśli podany e-mail istnieje w bazie, wysłaliśmy na niego link do resetu hasła."}

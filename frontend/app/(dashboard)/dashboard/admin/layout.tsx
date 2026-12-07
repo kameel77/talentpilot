@@ -15,11 +15,6 @@ export default function AdminSectionLayout({
     useEffect(() => {
         let active = true;
         const verify = async () => {
-            const cached = tokenManager.getUser();
-            if (cached?.is_superadmin === true) {
-                if (active) setAllowed(true);
-                return;
-            }
             try {
                 const fresh = await api.auth.getCurrentUser();
                 tokenManager.setUser(fresh);

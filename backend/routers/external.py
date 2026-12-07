@@ -6,6 +6,7 @@ import hashlib
 import tempfile
 from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, File, HTTPException, UploadFile, status, Depends, Query
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from typing import List, Literal
 
@@ -19,6 +20,7 @@ from services.email_service import send_invitation_email
 from services.plan_limits import assert_within_limit
 from auth import verify_api_key, hash_password
 from database import get_db
+from utils import normalize_email
 from models import (
     Talent, TalentTranslation, ApiKey,
     Organization, Team, User, UserRole, UserTalent, TeamInvitation, InvitationStatus,
@@ -288,8 +290,9 @@ def provision_users(
 
     for user_data in data.users:
         try:
+            normalized_email = normalize_email(user_data.email)
             existing = db.query(User).filter(
-                User.email == user_data.email,
+                func.lower(User.email) == normalized_email,
                 User.organization_id == org.id,
             ).first()
 
@@ -302,7 +305,7 @@ def provision_users(
 
                 random_pw = secrets.token_urlsafe(24)
                 user = User(
-                    email=user_data.email,
+                    email=normalized_email,
                     hashed_password=hash_password(random_pw),
                     full_name=user_data.full_name,
                     role=UserRole.USER,

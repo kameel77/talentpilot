@@ -2,6 +2,7 @@
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 import uuid
@@ -31,6 +32,7 @@ from schemas import (
 )
 from services.assistant_service import get_embedding
 from services.settings_service import get_all_settings, upsert_setting
+from utils import normalize_email
 
 router = APIRouter(dependencies=[Depends(require_superadmin)])
 
@@ -67,7 +69,8 @@ def create_user(
     For non-admin roles, organization_id is required. For admin role, it falls
     back to the creating admin's organization_id when omitted.
     """
-    if db.query(User).filter(User.email == payload.email).first():
+    normalized_email = normalize_email(payload.email)
+    if db.query(User).filter(func.lower(User.email) == normalized_email).first():
         raise HTTPException(status_code=400, detail="Email already registered")
 
     role = UserRole(payload.role.value)
@@ -85,7 +88,7 @@ def create_user(
         raise HTTPException(status_code=404, detail="Organization not found")
 
     user = User(
-        email=payload.email,
+        email=normalized_email,
         hashed_password=hash_password(payload.password),
         full_name=payload.full_name,
         role=role,
@@ -143,7 +146,19 @@ def update_user_profile(
 
     allowed_fields = {"full_name", "email", "is_active", "job_title"}
     for key, value in payload.items():
-        if key in allowed_fields:
+        if key not in allowed_fields:
+            continue
+        if key == "email" and value is not None:
+            normalized_email = normalize_email(str(value))
+            conflict = (
+                db.query(User)
+                .filter(func.lower(User.email) == normalized_email, User.id != user.id)
+                .first()
+            )
+            if conflict:
+                raise HTTPException(status_code=409, detail="Email already in use")
+            user.email = normalized_email
+        else:
             setattr(user, key, value)
 
     db.commit()

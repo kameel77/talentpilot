@@ -5,9 +5,11 @@ import secrets
 from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from auth import hash_password, require_role, create_access_token, check_org_access
+from config import settings
 from database import get_db
 from models import (
     InvitationStatus,
@@ -28,7 +30,7 @@ from schemas import (
 )
 
 import uuid
-from utils import PLACEHOLDER_EMAIL_DOMAIN, is_placeholder_email, compute_invitation_status, INVITE_TTL_DAYS
+from utils import PLACEHOLDER_EMAIL_DOMAIN, is_placeholder_email, compute_invitation_status, INVITE_TTL_DAYS, normalize_email
 from services.plan_limits import assert_within_limit
 
 router = APIRouter()
@@ -115,13 +117,24 @@ def create_ghost_invite(
             detail="Access denied to this organization",
         )
 
-    raw_email = (data.email or "").strip()
+    raw_email = normalize_email(data.email)
     if not raw_email:
         user_email = f"ghost+{uuid.uuid4().hex}@{PLACEHOLDER_EMAIL_DOMAIN}"
         existing_user = None
     else:
+        if raw_email in settings.superadmin_emails_set and not current_user.is_superadmin:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Cannot invite a reserved superadmin email",
+            )
         user_email = raw_email
-        existing_user = db.query(User).filter(User.email == user_email).first()
+        existing_user = db.query(User).filter(func.lower(User.email) == user_email).first()
+
+    if existing_user and existing_user.is_superadmin and not current_user.is_superadmin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cannot invite or modify a superadmin account",
+        )
 
     if existing_user and existing_user.organization_id != target_org_id:
         raise HTTPException(

@@ -1,15 +1,17 @@
 """Users router for CRUD operations."""
 import uuid
 from fastapi import APIRouter, Depends, HTTPException, status, Query
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from typing import List, Optional
 
+from config import settings
 from database import get_db
 from models import User, UserRole, user_teams, Team, UserTalent
 from services.email_service import send_team_added_email, send_invitation_email
 from schemas import UserCreate, UserUpdate, UserResponse, UserDetailResponse, PasswordChangeRequest, AdminRoleUpdate, MoveOrganizationRequest
 from auth import get_current_user, require_role, hash_password, verify_password, get_current_active_org_id, check_org_access, check_user_access
-from utils import is_placeholder_email
+from utils import is_placeholder_email, normalize_email
 
 router = APIRouter()
 
@@ -27,8 +29,15 @@ def create_user(
     - User belongs to the active organization context
     - Only admins can create admin or coach users
     """
-    # Check if email already exists
-    existing_user = db.query(User).filter(User.email == data.email).first()
+    normalized_email = normalize_email(data.email)
+    if normalized_email in settings.superadmin_emails_set and not current_user.is_superadmin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cannot assign a reserved superadmin email",
+        )
+
+    # Check if email already exists (case-insensitive)
+    existing_user = db.query(User).filter(func.lower(User.email) == normalized_email).first()
     if existing_user:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -48,7 +57,7 @@ def create_user(
         )
     
     user = User(
-        email=data.email,
+        email=normalized_email,
         hashed_password=hash_password(data.password),
         full_name=data.full_name,
         role=data.role,
@@ -170,7 +179,13 @@ def update_user(
     if data.full_name is not None:
         user.full_name = data.full_name
     if data.email is not None:
-        existing = db.query(User).filter(User.email == data.email, User.id != user.id).first()
+        normalized_email = normalize_email(data.email)
+        if normalized_email in settings.superadmin_emails_set and not current_user.is_superadmin:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Cannot assign a reserved superadmin email",
+            )
+        existing = db.query(User).filter(func.lower(User.email) == normalized_email, User.id != user.id).first()
         if existing:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
@@ -184,7 +199,7 @@ def update_user(
                     }
                 }
             )
-        user.email = data.email
+        user.email = normalized_email
     if data.phone is not None:
         user.phone = data.phone
     if data.linkedin_url is not None:
