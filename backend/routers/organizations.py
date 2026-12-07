@@ -19,11 +19,11 @@ def list_organizations(
 ):
     """
     List organizations visible to the current user.
-    - Admin: all organizations
-    - Coach: home organization + accessed organizations
-    - Manager/User: only their home organization
+    - Superadmin: all organizations
+    - Coach: accessed client organizations (excluding private workspaces)
+    - Org Admin / Manager / User: only their home organization
     """
-    if current_user.role == UserRole.ADMIN:
+    if current_user.is_superadmin:
         organizations = db.query(Organization).all()
     elif current_user.role == UserRole.COACH:
         org_ids = {current_user.organization_id}
@@ -51,11 +51,16 @@ def list_organizations(
 def create_organization(
     data: OrganizationCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_role(["admin", "coach"])),
+    current_user: User = Depends(get_current_user),
 ):
-    """Create a new organization (admin or coach)."""
+    """Create a new organization (superadmin or coach)."""
+    if not current_user.is_superadmin and current_user.role != UserRole.COACH:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only superadmins or coaches can create additional organizations",
+        )
     # Plan limits are only meaningful for coaches — they are the billing
-    # entity (see docs/BRIEF_BILLING_TRIAL.md §4). Admins bypass.
+    # entity (see docs/BRIEF_BILLING_TRIAL.md §4). Superadmins bypass.
     if current_user.role == UserRole.COACH and current_user.organization is not None:
         assert_within_limit(db, current_user.organization, "client_orgs")
 
@@ -92,29 +97,11 @@ def get_organization(
     """
     Get organization details.
     
-    - Admin: can access any
+    - Superadmin: can access any
     - Coach: can access home org or via OrganizationAccess
-    - Others: only home org
+    - Others (incl. Org Admin): only home org
     """
-    has_access = False
-    
-    if current_user.role == UserRole.ADMIN:
-        has_access = True
-    elif current_user.role == UserRole.COACH:
-        if current_user.organization_id == organization_id:
-            has_access = True
-        else:
-            access = db.query(OrganizationAccess).filter(
-                OrganizationAccess.user_id == current_user.id,
-                OrganizationAccess.organization_id == organization_id
-            ).first()
-            if access:
-                has_access = True
-    else:
-        if current_user.organization_id == organization_id:
-            has_access = True
-
-    if not has_access:
+    if not check_org_access(db, current_user, organization_id):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Access denied to this organization"
@@ -139,25 +126,7 @@ def update_organization(
     current_user: User = Depends(require_role(["admin", "manager", "coach"])),
 ):
     """Update organization details. Admin, manager (own org), or coach (accessible orgs)."""
-    has_access = False
-
-    if current_user.role == UserRole.ADMIN:
-        has_access = True
-    elif current_user.role == UserRole.COACH:
-        if current_user.organization_id == organization_id:
-            has_access = True
-        else:
-            access = db.query(OrganizationAccess).filter(
-                OrganizationAccess.user_id == current_user.id,
-                OrganizationAccess.organization_id == organization_id
-            ).first()
-            if access:
-                has_access = True
-    elif current_user.role == UserRole.MANAGER:
-        if current_user.organization_id == organization_id:
-            has_access = True
-
-    if not has_access:
+    if not check_org_access(db, current_user, organization_id):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Access denied to this organization"
@@ -186,14 +155,20 @@ def update_organization(
 def delete_organization(
     organization_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_role(["admin", "coach"])),
+    current_user: User = Depends(get_current_user),
 ):
     """Delete an organization.
 
-    - Admin: can delete any organization
-    - Coach: can delete organizations they have access to, but only if
-      no users with MANAGER role are assigned to the organization.
+    - Superadmin: can delete any organization (except their own active home org)
+    - Coach: can delete client organizations they have access to (never their own
+      private workspace), and only if no users with MANAGER role are assigned.
     """
+    if not current_user.is_superadmin and current_user.role != UserRole.COACH:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied. Only superadmins or coaches can delete organizations.",
+        )
+
     organization = db.query(Organization).filter(Organization.id == organization_id).first()
     if not organization:
         raise HTTPException(
@@ -201,17 +176,20 @@ def delete_organization(
             detail="Organization not found"
         )
 
-    if current_user.role == UserRole.COACH:
-        # Check coach has access to this org
-        has_access = (current_user.organization_id == organization_id)
-        if not has_access:
-            access = db.query(OrganizationAccess).filter(
-                OrganizationAccess.user_id == current_user.id,
-                OrganizationAccess.organization_id == organization_id
-            ).first()
-            has_access = access is not None
+    if organization_id == current_user.organization_id or (
+        not current_user.is_superadmin and organization.is_workspace
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cannot delete your own home organization or workspace.",
+        )
 
-        if not has_access:
+    if not current_user.is_superadmin and current_user.role == UserRole.COACH:
+        access = db.query(OrganizationAccess).filter(
+            OrganizationAccess.user_id == current_user.id,
+            OrganizationAccess.organization_id == organization_id
+        ).first()
+        if access is None:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Access denied to this organization"

@@ -96,18 +96,36 @@ def test_user(db_session, test_organization):
 
 @pytest.fixture
 def test_admin(db_session, test_organization):
-    """Create a test admin user."""
+    """Create a platform superadmin test user."""
     admin = User(
         email="admin@example.com",
         hashed_password=hash_password("adminpassword123"),
         full_name="Admin User",
         role=UserRole.ADMIN,
+        is_superadmin=True,
         organization_id=test_organization.id,
     )
     db_session.add(admin)
     db_session.commit()
     db_session.refresh(admin)
     return admin
+
+
+@pytest.fixture
+def test_org_admin(db_session, test_organization):
+    """Create a self-registered organization admin (`is_superadmin=False`)."""
+    org_admin = User(
+        email="orgadmin@example.com",
+        hashed_password=hash_password("orgadminpassword123"),
+        full_name="Org Admin User",
+        role=UserRole.ADMIN,
+        is_superadmin=False,
+        organization_id=test_organization.id,
+    )
+    db_session.add(org_admin)
+    db_session.commit()
+    db_session.refresh(org_admin)
+    return org_admin
 
 
 @pytest.fixture
@@ -119,8 +137,15 @@ def auth_headers_user(test_user):
 
 @pytest.fixture
 def auth_headers_admin(test_admin):
-    """Get auth headers for admin user."""
+    """Get auth headers for platform superadmin user."""
     token = create_access_token({"sub": str(test_admin.id)})
+    return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture
+def auth_headers_org_admin(test_org_admin):
+    """Get auth headers for self-registered organization admin (`is_superadmin=False`)."""
+    token = create_access_token({"sub": str(test_org_admin.id)})
     return {"Authorization": f"Bearer {token}"}
 
 

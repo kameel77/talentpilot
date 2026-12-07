@@ -2,11 +2,12 @@
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 import uuid
 
-from auth import hash_password, require_role
+from auth import get_current_active_org_id, hash_password, require_superadmin
 from database import get_db
 from models import AnswerReview, GeneratedAnswer, KnowledgeItem, ReviewStatus, SubscriptionStatus, UserQuery, User, UserRole, Organization, OrganizationAccess, Talent, TalentTranslation
 from schemas import (
@@ -31,8 +32,9 @@ from schemas import (
 )
 from services.assistant_service import get_embedding
 from services.settings_service import get_all_settings, upsert_setting
+from utils import normalize_email
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(require_superadmin)])
 
 
 # -------- User Management --------
@@ -40,7 +42,7 @@ router = APIRouter()
 @router.get("/users", response_model=list[UserResponse])
 def list_all_users(
     db: Session = Depends(get_db),
-    current_user=Depends(require_role(["admin"])),
+    current_user=Depends(require_superadmin),
 ):
     """List all users in the system (Superadmin only)."""
     users = db.query(User).order_by(User.created_at.desc()).all()
@@ -60,14 +62,15 @@ def list_all_users(
 def create_user(
     payload: AdminUserCreate,
     db: Session = Depends(get_db),
-    current_user=Depends(require_role(["admin"])),
+    current_user=Depends(require_superadmin),
 ):
     """Create a new user (Superadmin only).
 
     For non-admin roles, organization_id is required. For admin role, it falls
     back to the creating admin's organization_id when omitted.
     """
-    if db.query(User).filter(User.email == payload.email).first():
+    normalized_email = normalize_email(payload.email)
+    if db.query(User).filter(func.lower(User.email) == normalized_email).first():
         raise HTTPException(status_code=400, detail="Email already registered")
 
     role = UserRole(payload.role.value)
@@ -85,7 +88,7 @@ def create_user(
         raise HTTPException(status_code=404, detail="Organization not found")
 
     user = User(
-        email=payload.email,
+        email=normalized_email,
         hashed_password=hash_password(payload.password),
         full_name=payload.full_name,
         role=role,
@@ -105,7 +108,7 @@ def update_user_role(
     user_id: int,
     payload: AdminRoleUpdate,
     db: Session = Depends(get_db),
-    current_user=Depends(require_role(["admin"])),
+    current_user=Depends(require_superadmin),
 ):
     """Change user role (Superadmin only)."""
     user = db.query(User).filter(User.id == user_id).first()
@@ -131,7 +134,7 @@ def update_user_profile(
     user_id: int,
     payload: dict,
     db: Session = Depends(get_db),
-    current_user=Depends(require_role(["admin"])),
+    current_user=Depends(require_superadmin),
 ):
     """Update user profile fields (Superadmin only).
 
@@ -143,7 +146,19 @@ def update_user_profile(
 
     allowed_fields = {"full_name", "email", "is_active", "job_title"}
     for key, value in payload.items():
-        if key in allowed_fields:
+        if key not in allowed_fields:
+            continue
+        if key == "email" and value is not None:
+            normalized_email = normalize_email(str(value))
+            conflict = (
+                db.query(User)
+                .filter(func.lower(User.email) == normalized_email, User.id != user.id)
+                .first()
+            )
+            if conflict:
+                raise HTTPException(status_code=409, detail="Email already in use")
+            user.email = normalized_email
+        else:
             setattr(user, key, value)
 
     db.commit()
@@ -162,7 +177,7 @@ def update_user_profile(
 def delete_user(
     user_id: int,
     db: Session = Depends(get_db),
-    current_user=Depends(require_role(["admin"])),
+    current_user=Depends(require_superadmin),
 ):
     """Delete a user permanently (Superadmin only)."""
     user = db.query(User).filter(User.id == user_id).first()
@@ -183,7 +198,7 @@ def delete_user(
 @router.get("/organizations", response_model=list[OrganizationResponse])
 def list_all_organizations(
     db: Session = Depends(get_db),
-    current_user=Depends(require_role(["admin"])),
+    current_user=Depends(require_superadmin),
 ):
     """List all organizations in the system."""
     return db.query(Organization).order_by(Organization.name).all()
@@ -194,7 +209,7 @@ def override_organization_billing(
     organization_id: int,
     payload: AdminBillingOverride,
     db: Session = Depends(get_db),
-    current_user=Depends(require_role(["admin"])),
+    current_user=Depends(require_superadmin),
 ):
     """Manually override an organization's plan and/or trial end date.
 
@@ -229,7 +244,7 @@ def toggle_organization_access(
     user_id: int,
     payload: AdminOrgAccessToggle,
     db: Session = Depends(get_db),
-    current_user=Depends(require_role(["admin"])),
+    current_user=Depends(require_superadmin),
 ):
     """Grant or revoke access to an organization for a coach."""
     user = db.query(User).filter(User.id == user_id).first()
@@ -276,7 +291,7 @@ def toggle_organization_access(
 @router.get("/talents", response_model=list[AdminTalentResponse])
 def list_talents_admin(
     db: Session = Depends(get_db),
-    current_user=Depends(require_role(["admin"])),
+    current_user=Depends(require_superadmin),
 ):
     """List all talents with translations in every language (admin CMS)."""
     return db.query(Talent).order_by(Talent.id).all()
@@ -291,7 +306,7 @@ def update_talent_translation(
     language: str,
     payload: AdminTalentTranslationUpdate,
     db: Session = Depends(get_db),
-    current_user=Depends(require_role(["admin"])),
+    current_user=Depends(require_superadmin),
 ):
     """Update (or create) a talent translation for the given language."""
     talent = db.query(Talent).filter(Talent.id == talent_id).first()
@@ -357,14 +372,15 @@ def _build_metadata(explicit_meta: dict, category: str, tags: list[str]) -> dict
 @router.get("/queries", response_model=list[QueryReviewResponse])
 def list_pending_queries(
     db: Session = Depends(get_db),
-    current_user=Depends(require_role(["admin"])),
+    current_user=Depends(require_superadmin),
+    active_org_id: int = Depends(get_current_active_org_id),
 ):
     results = (
         db.query(UserQuery, GeneratedAnswer, AnswerReview)
         .join(GeneratedAnswer, GeneratedAnswer.query_id == UserQuery.id)
         .join(AnswerReview, AnswerReview.generated_answer_id == GeneratedAnswer.id)
         .filter(
-            UserQuery.organization_id == current_user.organization_id,
+            UserQuery.organization_id == active_org_id,
             AnswerReview.status == ReviewStatus.PENDING,
         )
         .order_by(UserQuery.created_at.desc())
@@ -393,15 +409,16 @@ def review_answer(
     answer_id: int,
     payload: ReviewUpdate,
     db: Session = Depends(get_db),
-    current_user=Depends(require_role(["admin"])),
+    current_user=Depends(require_superadmin),
+    active_org_id: int = Depends(get_current_active_org_id),
 ):
-    # Join with UserQuery to verify organization ownership
+    # Join with UserQuery to verify active organization scope
     result = (
         db.query(GeneratedAnswer, UserQuery)
         .join(UserQuery, GeneratedAnswer.query_id == UserQuery.id)
         .filter(
             GeneratedAnswer.id == answer_id,
-            UserQuery.organization_id == current_user.organization_id,
+            UserQuery.organization_id == active_org_id,
         )
         .first()
     )
@@ -451,7 +468,7 @@ def review_answer(
 def create_knowledge(
     payload: KnowledgeItemCreate,
     db: Session = Depends(get_db),
-    current_user=Depends(require_role(["admin"])),
+    current_user=Depends(require_superadmin),
 ):
     embedding = get_embedding(db, payload.content)
     metadata = _build_metadata(payload.metadata_json, payload.category, payload.tags)
@@ -477,7 +494,7 @@ def create_knowledge(
 def create_knowledge_bulk(
     payload: KnowledgeItemBulkCreate,
     db: Session = Depends(get_db),
-    current_user=Depends(require_role(["admin"])),
+    current_user=Depends(require_superadmin),
 ):
     """Bulk import multiple knowledge items in a single request.
     Processes all items and returns created items + any per-item errors.
@@ -523,7 +540,7 @@ def create_knowledge_bulk(
 def list_knowledge(
     section: str | None = None,
     db: Session = Depends(get_db),
-    current_user=Depends(require_role(["admin"])),
+    current_user=Depends(require_superadmin),
 ):
     query = db.query(KnowledgeItem).filter(KnowledgeItem.organization_id.is_(None))
     if section:
@@ -536,7 +553,7 @@ def update_knowledge(
     knowledge_id: int,
     payload: KnowledgeItemUpdate,
     db: Session = Depends(get_db),
-    current_user=Depends(require_role(["admin"])),
+    current_user=Depends(require_superadmin),
 ):
     knowledge_item = (
         db.query(KnowledgeItem)
@@ -576,7 +593,7 @@ def update_knowledge(
 @router.get("/settings", response_model=AdminSettingsResponse)
 def get_settings(
     db: Session = Depends(get_db),
-    current_user=Depends(require_role(["admin"])),
+    current_user=Depends(require_superadmin),
 ):
     return AdminSettingsResponse(settings=get_all_settings(db))
 
@@ -585,7 +602,7 @@ def get_settings(
 def update_settings(
     payload: list[AdminSettingUpdate],
     db: Session = Depends(get_db),
-    current_user=Depends(require_role(["admin"])),
+    current_user=Depends(require_superadmin),
 ):
     for item in payload:
         upsert_setting(db, item.key, item.value, updated_by=current_user.id)

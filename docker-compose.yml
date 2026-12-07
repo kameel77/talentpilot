@@ -44,6 +44,7 @@ services:
       ENVIRONMENT: development
       DEBUG: "true"
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+      SUPERADMIN_EMAILS: ${SUPERADMIN_EMAILS:-}
       REDIS_URL: redis://redis:6379/0
     ports:
       - "${BACKEND_PORT:-8000}:8000"

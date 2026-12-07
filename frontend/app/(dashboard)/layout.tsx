@@ -68,12 +68,21 @@ export default function DashboardLayout({
                 return;
             }
 
-            const currentUser = tokenManager.getUser();
+            let currentUser = tokenManager.getUser();
             setUser(currentUser);
+
+            try {
+                const freshUser = await api.auth.getCurrentUser();
+                tokenManager.setUser(freshUser);
+                currentUser = freshUser;
+                setUser(freshUser);
+            } catch {
+                // Keep cached user; 401 is handled centrally by the API interceptor.
+            }
             
             try {
                 let orgs: Array<{id: number, name: string}> = [];
-                if (currentUser && (currentUser.role === 'coach' || currentUser.role === 'admin')) {
+                if (currentUser && (currentUser.role === 'coach' || currentUser.is_superadmin)) {
                     orgs = await api.auth.getMyOrganizations();
                     setOrganizations(orgs);
                 } else if (currentUser) {
@@ -219,13 +228,13 @@ export default function DashboardLayout({
                     })}
                 </div>
 
-                {(user?.role === 'admin' || user?.role === 'coach') && (
+                {(user?.is_superadmin || user?.role === 'coach') && (
                     <div className="mt-8">
                         <h3 className={cn("px-4 text-[10px] font-bold uppercase tracking-widest text-slate-500 mb-2", collapsed && "lg:hidden")}>
                             {t('administration')}
                         </h3>
                         <div className="space-y-3">
-                            {user?.role === 'admin' && (
+                            {user?.is_superadmin && (
                                 <div className="space-y-1">
                                     <Link
                                         href="/dashboard/admin/knowledge"
@@ -269,8 +278,8 @@ export default function DashboardLayout({
                             )}
                             <div className="space-y-1">
                                 {adminNavigation.map((item) => {
-                                    // Coach only sees Organizations
-                                    if (user?.role === 'coach' && item.href !== '/dashboard/organizations') return null;
+                                    // Coach only sees Organizations; non-superadmin never reaches here
+                                    if (!user?.is_superadmin && item.href !== '/dashboard/organizations') return null;
                                     
                                     const isActive = pathname === item.href || pathname.startsWith(item.href + '/');
                                     return (

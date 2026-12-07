@@ -91,7 +91,7 @@ export default function OrganizationSettingsPage() {
 
     const canEdit =
         currentUser?.role === "admin" || currentUser?.role === "manager" || currentUser?.role === "coach";
-    const canCreate = currentUser?.role === "admin" || currentUser?.role === "coach";
+    const canCreate = Boolean(currentUser?.is_superadmin) || currentUser?.role === "coach";
     const canSeeBilling = canEdit;
 
     const handleSave = async () => {

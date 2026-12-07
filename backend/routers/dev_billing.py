@@ -18,7 +18,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from auth import require_role
+from auth import require_superadmin
 from database import get_db
 from models import Organization
 from schemas import DevBillingActionRequest
@@ -26,7 +26,7 @@ from services.billing.base import BillingEventType
 from services.billing.provider import get_billing_provider
 from services.billing.webhook_handler import InvalidWebhookSignature, apply_webhook
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(require_superadmin)])
 
 
 def _get_org_or_404(db: Session, organization_id: int) -> Organization:
@@ -56,7 +56,7 @@ def _emit(db: Session, event_type: BillingEventType, organization: Organization,
 def advance_trial(
     payload: DevBillingActionRequest,
     db: Session = Depends(get_db),
-    current_user=Depends(require_role(["admin"])),
+    current_user=Depends(require_superadmin),
 ):
     """Move `trial_ends_at` into the past so plan limits re-apply immediately.
 
@@ -80,7 +80,7 @@ def advance_trial(
 def simulate_payment_failure(
     payload: DevBillingActionRequest,
     db: Session = Depends(get_db),
-    current_user=Depends(require_role(["admin"])),
+    current_user=Depends(require_superadmin),
 ):
     """Emit PAYMENT_FAILED — mirrors a real `invoice.payment_failed` event."""
     organization = _get_org_or_404(db, payload.organization_id)
@@ -91,7 +91,7 @@ def simulate_payment_failure(
 def expire_subscription(
     payload: DevBillingActionRequest,
     db: Session = Depends(get_db),
-    current_user=Depends(require_role(["admin"])),
+    current_user=Depends(require_superadmin),
 ):
     """Emit SUBSCRIPTION_DELETED — mirrors dunning exhausting its retries."""
     organization = _get_org_or_404(db, payload.organization_id)
@@ -102,7 +102,7 @@ def expire_subscription(
 def reset_to_free(
     payload: DevBillingActionRequest,
     db: Session = Depends(get_db),
-    current_user=Depends(require_role(["admin"])),
+    current_user=Depends(require_superadmin),
 ):
     """Emit SUBSCRIPTION_DELETED — explicit admin reset for test fixtures.
 

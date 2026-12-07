@@ -10,7 +10,9 @@ from sqlalchemy import (
     JSON,
     DateTime,
     Enum as SQLEnum,
+    Index,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
@@ -137,6 +139,7 @@ class User(Base):
     job_title = Column(String(255), nullable=True)
     job_title_en = Column(String(255), nullable=True)
     role = Column(SQLEnum(UserRole), nullable=False, default=UserRole.USER)
+    is_superadmin = Column(Boolean, nullable=False, default=False, server_default=text("false"))
     is_active = Column(Boolean, default=True)
     is_ghost = Column(Boolean, default=False)
     avatar_url = Column(Text, nullable=True)
@@ -184,6 +187,10 @@ class User(Base):
         back_populates="user",
         cascade="all, delete-orphan",
         foreign_keys="TeamInvitation.user_id",
+    )
+
+    __table_args__ = (
+        Index("uq_users_email_lower", func.lower(email), unique=True),
     )
 
 

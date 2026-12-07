@@ -1,14 +1,38 @@
 """Main FastAPI application."""
+from contextlib import asynccontextmanager
+import logging
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from config import settings
+
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Idempotently sync SUPERADMIN_EMAILS at process boot when configured."""
+    if settings.superadmin_emails_set:
+        from database import SessionLocal
+        from auth import sync_superadmins_from_env
+        session = SessionLocal()
+        try:
+            sync_superadmins_from_env(session)
+        except Exception as exc:
+            session.rollback()
+            logger.warning("Skipping startup superadmin sync: %s", exc)
+        finally:
+            session.close()
+    yield
+
 
 # Create FastAPI app
 app = FastAPI(
     title="TalentPilot API",
     description="Manager Copilot powered by CliftonStrengths",
     version="0.1.0",
-    debug=settings.debug
+    debug=settings.debug,
+    lifespan=lifespan,
 )
 
 # CORS middleware
