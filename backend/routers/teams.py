@@ -638,10 +638,10 @@ def replace_member(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_smart_replace_role),
 ):
-    """Replace a pending ghost user with an existing user in a team.
+    """Replace a pending ghost user (or merge a duplicate real account as org ADMIN/superadmin) in a team.
     
     Transfers talents from the ghost to the existing user,
-    adds the existing user to the team, deletes the ghost, and sends
+    adds the existing user to the team, removes/archives the ghost, and sends
     an email notification to the existing user.
     """
     # 1. Validate team access
@@ -660,7 +660,7 @@ def replace_member(
     if not ghost_user or not existing_user:
         raise HTTPException(status_code=404, detail="User not found")
     
-    validate_smart_replace_targets(db, current_user, ghost_user, existing_user)
+    is_pending_ghost = validate_smart_replace_targets(db, current_user, ghost_user, existing_user)
     if ghost_user not in team.members:
         raise HTTPException(status_code=400, detail="Ghost user is not a member of this team")
 
@@ -691,11 +691,14 @@ def replace_member(
     if team.manager_id == ghost_user.id:
         team.manager_id = existing_user.id
 
-    # 7. Remove ghost from team and delete pending ghost
+    # 7. Remove ghost from team and delete pending ghost (or soft-archive merged account)
     if ghost_user in team.members:
         team.members.remove(ghost_user)
 
-    db.delete(ghost_user)
+    if is_pending_ghost:
+        db.delete(ghost_user)
+    else:
+        ghost_user.is_active = False
 
     db.commit()
 

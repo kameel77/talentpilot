@@ -778,18 +778,16 @@ class TestKam502ReviewRegressions:
 
 
 class TestKam515SmartReplaceAndIdorGaps:
-    """S0.1d (KAM-515): Smart Replace rejects non-ghost/active accounts + IDOR test coverage."""
+    """S0.1d (KAM-515): Smart Replace non-ghost restriction for COACH (ADMIN exception) + IDOR test coverage."""
 
-    def test_smart_replace_rejects_non_ghost_or_active_accounts_for_all_roles(
+    def test_coach_cannot_replace_non_ghost_or_active_user_via_users_or_teams_endpoints(
         self, client, db_session
     ):
         talent_admin = _seed_talent(db_session, "strategic")
         talent_member = _seed_talent(db_session, "achiever")
         talent_inactive = _seed_talent(db_session, "consistency")
         talent_active_ghost = _seed_talent(db_session, "focus")
-        talent_pending_ghost_1 = _seed_talent(db_session, "learner")
-        talent_pending_ghost_2 = _seed_talent(db_session, "ideation")
-        talent_pending_ghost_3 = _seed_talent(db_session, "relator")
+        talent_pending_ghost = _seed_talent(db_session, "learner")
 
         coach_headers, coach_me = _register_coach(client, "coach-s01d@example.com", "Coach S01d")
         coach = db_session.query(User).filter(User.id == coach_me["id"]).first()
@@ -818,15 +816,6 @@ class TestKam515SmartReplaceAndIdorGaps:
             is_ghost=False,
             organization_id=client_org.id,
         )
-        org_member_2 = User(
-            email="real-member-2@client-s01d.pl",
-            hashed_password=hash_password("password123"),
-            full_name="Real Member Two",
-            role=UserRole.USER,
-            is_active=True,
-            is_ghost=False,
-            organization_id=client_org.id,
-        )
         inactive_real = User(
             email="inactive-real@client-s01d.pl",
             hashed_password=hash_password("password123"),
@@ -846,74 +835,23 @@ class TestKam515SmartReplaceAndIdorGaps:
             is_ghost=True,
             organization_id=client_org.id,
         )
-        pending_ghost_1 = User(
-            email="ghost_pending_1_s01d@placeholder.talentpilot.local",
+        pending_ghost = User(
+            email="ghost_pending_s01d@placeholder.talentpilot.local",
             hashed_password=hash_password("unused"),
-            full_name="Pending Ghost 1",
+            full_name="Pending Ghost",
             role=UserRole.USER,
             is_active=False,
             is_ghost=True,
             organization_id=client_org.id,
         )
-        pending_ghost_2 = User(
-            email="ghost_pending_2_s01d@placeholder.talentpilot.local",
-            hashed_password=hash_password("unused"),
-            full_name="Pending Ghost 2",
-            role=UserRole.USER,
-            is_active=False,
-            is_ghost=True,
-            organization_id=client_org.id,
-        )
-        pending_ghost_3 = User(
-            email="ghost_pending_3_s01d@placeholder.talentpilot.local",
-            hashed_password=hash_password("unused"),
-            full_name="Pending Ghost 3",
-            role=UserRole.USER,
-            is_active=False,
-            is_ghost=True,
-            organization_id=client_org.id,
-        )
-        sa_home_org = Organization(name="SA Home Org S01d")
-        db_session.add(sa_home_org)
-        db_session.flush()
-        sa_user = User(
-            email="sa-user-replace@platform.pl",
-            hashed_password=hash_password("password123"),
-            full_name="SA With User Role",
-            role=UserRole.USER,
-            is_superadmin=True,
-            is_active=True,
-            organization_id=sa_home_org.id,
-        )
-        db_session.add_all(
-            [
-                org_admin,
-                org_member,
-                org_member_2,
-                inactive_real,
-                active_ghost,
-                pending_ghost_1,
-                pending_ghost_2,
-                pending_ghost_3,
-                sa_user,
-            ]
-        )
+        db_session.add_all([org_admin, org_member, inactive_real, active_ghost, pending_ghost])
         db_session.flush()
 
         team = Team(
             name="Leadership Team",
             organization_id=client_org.id,
             manager_id=org_admin.id,
-            members=[
-                org_admin,
-                org_member,
-                org_member_2,
-                inactive_real,
-                active_ghost,
-                pending_ghost_1,
-                pending_ghost_2,
-                pending_ghost_3,
-            ],
+            members=[org_admin, org_member, inactive_real, active_ghost, pending_ghost],
         )
         db_session.add(team)
         db_session.commit()
@@ -922,48 +860,31 @@ class TestKam515SmartReplaceAndIdorGaps:
         _assign_talent(db_session, org_member, talent_member, rank=1)
         _assign_talent(db_session, inactive_real, talent_inactive, rank=1)
         _assign_talent(db_session, active_ghost, talent_active_ghost, rank=1)
-        _assign_talent(db_session, pending_ghost_1, talent_pending_ghost_1, rank=1)
-        _assign_talent(db_session, pending_ghost_2, talent_pending_ghost_2, rank=1)
-        _assign_talent(db_session, pending_ghost_3, talent_pending_ghost_3, rank=1)
+        _assign_talent(db_session, pending_ghost, talent_pending_ghost, rank=1)
 
-        admin_headers = _auth_headers(org_admin)
-        sa_headers = _auth_headers(sa_user)
-
-        # 1. Coach, Org ADMIN, and Superadmin all get 400 when target is not a pending ghost
-        for caller_headers, non_ghost_target in [
-            (coach_headers, org_admin),
-            (coach_headers, org_member_2),
-            (coach_headers, inactive_real),
-            (coach_headers, active_ghost),
-            (admin_headers, org_member_2),
-            (admin_headers, inactive_real),
-            (admin_headers, active_ghost),
-            (sa_headers, org_admin),
-            (sa_headers, org_member_2),
-            (sa_headers, inactive_real),
-            (sa_headers, active_ghost),
-        ]:
+        # 1. Coach trying to replace non-ghost or active user -> 403 on both endpoints
+        for non_ghost_target in (org_admin, inactive_real, active_ghost):
             res_u = client.post(
                 f"/api/users/{non_ghost_target.id}/replace",
-                headers=caller_headers,
+                headers=coach_headers,
                 json={"existing_user_id": org_member.id},
             )
-            assert res_u.status_code == 400, f"{non_ghost_target.email}: {res_u.status_code} {res_u.text}"
-            assert res_u.json()["detail"] == "Only pending ghost accounts can be replaced"
+            assert res_u.status_code == 403, f"{non_ghost_target.email}: {res_u.status_code} {res_u.text}"
+            assert res_u.json()["detail"] == "Only organization admins can replace or deactivate non-ghost accounts"
 
             res_t = client.post(
                 f"/api/teams/{team.id}/replace-member",
-                headers=caller_headers,
+                headers=coach_headers,
                 json={"ghost_user_id": non_ghost_target.id, "existing_user_id": org_member.id},
             )
-            assert res_t.status_code == 400, f"{non_ghost_target.email}: {res_t.status_code} {res_t.text}"
-            assert res_t.json()["detail"] == "Only pending ghost accounts can be replaced"
+            assert res_t.status_code == 403, f"{non_ghost_target.email}: {res_t.status_code} {res_t.text}"
+            assert res_t.json()["detail"] == "Only organization admins can replace or deactivate non-ghost accounts"
 
-        # 2. PATCH email conflict on a real user omits existing_user for both COACH and ADMIN
-        for caller_headers, target_user in [(coach_headers, org_admin), (admin_headers, inactive_real)]:
+        # 2. PATCH email conflict by coach on real user or active ghost omits existing_user
+        for target_user in (org_admin, inactive_real, active_ghost):
             patch_real = client.patch(
                 f"/api/users/{target_user.id}",
-                headers=caller_headers,
+                headers=coach_headers,
                 json={"email": org_member.email},
             )
             assert patch_real.status_code == 409, patch_real.text
@@ -996,53 +917,216 @@ class TestKam515SmartReplaceAndIdorGaps:
             talent_member.id
         ]
 
-        # 4. Regular USER cannot replace even a pending ghost -> 403
-        assert (
-            client.post(
-                f"/api/users/{pending_ghost_1.id}/replace",
-                headers=_auth_headers(org_member),
-                json={"existing_user_id": org_admin.id},
-            ).status_code
-            == 403
-        )
-        assert (
-            client.post(
-                f"/api/teams/{team.id}/replace-member",
-                headers=_auth_headers(org_member),
-                json={"ghost_user_id": pending_ghost_1.id, "existing_user_id": org_admin.id},
-            ).status_code
-            == 403
-        )
-
-        # 5. Positive controls: COACH, ADMIN, and Superadmin (even with role=USER) CAN replace pending ghosts -> 200
+        # 4. Positive control: Coach CAN still Smart Replace a pending ghost (is_ghost=True, is_active=False) -> deleted
         patch_ghost = client.patch(
-            f"/api/users/{pending_ghost_1.id}",
+            f"/api/users/{pending_ghost.id}",
             headers=coach_headers,
             json={"email": org_member.email},
         )
         assert patch_ghost.status_code == 409
         assert patch_ghost.json()["detail"]["existing_user"]["id"] == org_member.id
 
-        ok_coach = client.post(
-            f"/api/users/{pending_ghost_1.id}/replace",
+        ok_ghost = client.post(
+            f"/api/users/{pending_ghost.id}/replace",
             headers=coach_headers,
             json={"existing_user_id": org_member.id},
         )
-        assert ok_coach.status_code == 200, ok_coach.text
+        assert ok_ghost.status_code == 200, ok_ghost.text
+        db_session.expire_all()
+        assert db_session.query(User).filter(User.id == pending_ghost.id).first() is None
 
-        ok_admin = client.post(
-            f"/api/teams/{team.id}/replace-member",
+    def test_admin_exception_merges_duplicate_real_accounts_in_own_org_and_superadmin_user_role_works(
+        self, client, db_session
+    ):
+        talent_dup1 = _seed_talent(db_session, "ideation")
+        talent_dup2 = _seed_talent(db_session, "empathy")
+        talent_sa_ghost = _seed_talent(db_session, "relator")
+        talent_sa_real = _seed_talent(db_session, "deliberative")
+
+        admin_headers, admin_me = _register_admin(client, "admin-merge@own-org.pl", "Own Org Admin")
+        org_id = admin_me["organization_id"]
+        assert (
+            client.post(
+                f"/api/organizations/{org_id}/upgrade",
+                headers=admin_headers,
+                json={"name": "Admin Merge Co"},
+            ).status_code
+            == 200
+        )
+
+        dup1 = User(
+            email="dup1@own-org.pl",
+            hashed_password=hash_password("password123"),
+            full_name="Duplicate One",
+            role=UserRole.USER,
+            is_active=True,
+            is_ghost=False,
+            organization_id=org_id,
+        )
+        dup2 = User(
+            email="dup2@own-org.pl",
+            hashed_password=hash_password("password123"),
+            full_name="Duplicate Two",
+            role=UserRole.USER,
+            is_active=True,
+            is_ghost=False,
+            organization_id=org_id,
+        )
+        dup_sa_real = User(
+            email="dup-sa-real@own-org.pl",
+            hashed_password=hash_password("password123"),
+            full_name="Duplicate SA Real",
+            role=UserRole.USER,
+            is_active=True,
+            is_ghost=False,
+            organization_id=org_id,
+        )
+        canonical = User(
+            email="canonical@own-org.pl",
+            hashed_password=hash_password("password123"),
+            full_name="Canonical User",
+            role=UserRole.USER,
+            is_active=True,
+            is_ghost=False,
+            organization_id=org_id,
+        )
+        ghost_for_sa = User(
+            email="ghost_sa_s01d@placeholder.talentpilot.local",
+            hashed_password=hash_password("unused"),
+            full_name="Ghost For SA",
+            role=UserRole.USER,
+            is_active=False,
+            is_ghost=True,
+            organization_id=org_id,
+        )
+        ghost_for_sa_2 = User(
+            email="ghost_sa2_s01d@placeholder.talentpilot.local",
+            hashed_password=hash_password("unused"),
+            full_name="Ghost For SA 2",
+            role=UserRole.USER,
+            is_active=False,
+            is_ghost=True,
+            organization_id=org_id,
+        )
+        db_session.add_all([dup1, dup2, dup_sa_real, canonical, ghost_for_sa, ghost_for_sa_2])
+        db_session.flush()
+
+        team1 = Team(name="Team One", organization_id=org_id, manager_id=dup1.id, members=[dup1])
+        team2 = Team(name="Team Two", organization_id=org_id, members=[dup2, dup_sa_real, ghost_for_sa])
+        db_session.add_all([team1, team2])
+        db_session.commit()
+
+        _assign_talent(db_session, dup1, talent_dup1, rank=1)
+        _assign_talent(db_session, dup2, talent_dup2, rank=1)
+        _assign_talent(db_session, ghost_for_sa, talent_sa_ghost, rank=1)
+        _assign_talent(db_session, dup_sa_real, talent_sa_real, rank=1)
+
+        # Foreign ADMIN cannot abuse the ADMIN exception across organizations -> 403
+        foreign_admin_headers, _ = _register_admin(client, "foreign-admin-s01d@other.pl", "Foreign Admin")
+        assert (
+            client.post(
+                f"/api/users/{dup1.id}/replace",
+                headers=foreign_admin_headers,
+                json={"existing_user_id": canonical.id},
+            ).status_code
+            == 403
+        )
+        assert (
+            client.post(
+                f"/api/teams/{team1.id}/replace-member",
+                headers=foreign_admin_headers,
+                json={"ghost_user_id": dup1.id, "existing_user_id": canonical.id},
+            ).status_code
+            == 403
+        )
+
+        # Same-org ADMIN gets existing_user on PATCH conflict even for real user
+        patch_dup = client.patch(
+            f"/api/users/{dup1.id}",
             headers=admin_headers,
-            json={"ghost_user_id": pending_ghost_2.id, "existing_user_id": org_member.id},
+            json={"email": canonical.email},
         )
-        assert ok_admin.status_code == 200, ok_admin.text
+        assert patch_dup.status_code == 409
+        assert patch_dup.json()["detail"]["existing_user"]["id"] == canonical.id
 
-        ok_sa = client.post(
-            f"/api/users/{pending_ghost_3.id}/replace",
-            headers=sa_headers,
-            json={"existing_user_id": org_member.id},
+        # Same-org ADMIN merges dup1 -> canonical via /api/users/{id}/replace -> 200, dup1 soft-archived (is_active=False)
+        res1 = client.post(
+            f"/api/users/{dup1.id}/replace",
+            headers=admin_headers,
+            json={"existing_user_id": canonical.id},
         )
-        assert ok_sa.status_code == 200, ok_sa.text
+        assert res1.status_code == 200, res1.text
+
+        # Same-org ADMIN merges dup2 -> canonical via /api/teams/{id}/replace-member -> 200, dup2 soft-archived
+        res2 = client.post(
+            f"/api/teams/{team2.id}/replace-member",
+            headers=admin_headers,
+            json={"ghost_user_id": dup2.id, "existing_user_id": canonical.id},
+        )
+        assert res2.status_code == 200, res2.text
+
+        db_session.expire_all()
+        archived_1 = db_session.query(User).filter(User.id == dup1.id).first()
+        archived_2 = db_session.query(User).filter(User.id == dup2.id).first()
+        assert archived_1 is not None and archived_1.is_active is False
+        assert archived_2 is not None and archived_2.is_active is False
+        assert db_session.query(Team).filter(Team.id == team1.id).first().manager_id == canonical.id
+        canonical_talents = db_session.query(UserTalent).filter(UserTalent.user_id == canonical.id).all()
+        assert [ut.talent_id for ut in canonical_talents] == [talent_dup2.id]
+
+        # Regular USER cannot replace -> 403
+        assert (
+            client.post(
+                f"/api/users/{ghost_for_sa.id}/replace",
+                headers=_auth_headers(canonical),
+                json={"existing_user_id": dup1.id},
+            ).status_code
+            == 403
+        )
+
+        # Platform superadmin with role=USER CAN replace both pending ghosts (deleted) and real duplicates (archived) -> 200
+        foreign_org = Organization(name="SA Home Org")
+        db_session.add(foreign_org)
+        db_session.flush()
+        sa_user = User(
+            email="sa-user-role@platform.pl",
+            hashed_password=hash_password("password123"),
+            full_name="SA With User Role",
+            role=UserRole.USER,
+            is_superadmin=True,
+            is_active=True,
+            organization_id=foreign_org.id,
+        )
+        db_session.add(sa_user)
+        db_session.commit()
+        db_session.refresh(sa_user)
+
+        res_sa_team = client.post(
+            f"/api/teams/{team2.id}/replace-member",
+            headers=_auth_headers(sa_user),
+            json={"ghost_user_id": ghost_for_sa.id, "existing_user_id": canonical.id},
+        )
+        assert res_sa_team.status_code == 200, res_sa_team.text
+
+        res_sa_users = client.post(
+            f"/api/users/{ghost_for_sa_2.id}/replace",
+            headers=_auth_headers(sa_user),
+            json={"existing_user_id": canonical.id},
+        )
+        assert res_sa_users.status_code == 200, res_sa_users.text
+
+        res_sa_real = client.post(
+            f"/api/teams/{team2.id}/replace-member",
+            headers=_auth_headers(sa_user),
+            json={"ghost_user_id": dup_sa_real.id, "existing_user_id": canonical.id},
+        )
+        assert res_sa_real.status_code == 200, res_sa_real.text
+
+        db_session.expire_all()
+        assert db_session.query(User).filter(User.id == ghost_for_sa.id).first() is None
+        assert db_session.query(User).filter(User.id == ghost_for_sa_2.id).first() is None
+        sa_archived = db_session.query(User).filter(User.id == dup_sa_real.id).first()
+        assert sa_archived is not None and sa_archived.is_active is False
 
     def test_foreign_ghost_rejected_in_replace_user_and_replace_member(self, client, db_session):
         talent_foreign = _seed_talent(db_session, "analytical")

@@ -219,15 +219,16 @@ def update_user(
                 "code": "EMAIL_CONFLICT",
                 "message": "Email already in use",
             }
+            is_target_pending_ghost = bool(user.is_ghost and not user.is_active)
             can_smart_replace_target = (
-                bool(user.is_ghost and not user.is_active)
-                and user.id != current_user.id
+                user.id != current_user.id
                 and existing.id != current_user.id
                 and not user.is_superadmin
                 and not existing.is_superadmin
                 and (
                     current_user.is_superadmin
-                    or current_user.role in (UserRole.ADMIN, UserRole.COACH)
+                    or current_user.role == UserRole.ADMIN
+                    or (is_target_pending_ghost and current_user.role == UserRole.COACH)
                 )
             )
             if can_smart_replace_target and check_user_access(db, current_user, existing):
@@ -665,10 +666,10 @@ def replace_user(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_smart_replace_role),
 ):
-    """Replace a pending ghost user with an existing user across ALL teams.
+    """Replace a pending ghost user (or merge a duplicate real account as org ADMIN/superadmin) across ALL teams.
 
     Transfers talents (ghost's are always treated as newer),
-    adds existing user to all ghost's teams, and deletes the ghost.
+    adds existing user to all ghost's teams, and deletes pending ghosts (or soft-archives merged accounts).
     """
     ghost_user = db.query(User).filter(User.id == ghost_id).first()
     existing_user = db.query(User).filter(User.id == data.existing_user_id).first()
@@ -676,7 +677,7 @@ def replace_user(
     if not ghost_user or not existing_user:
         raise HTTPException(status_code=404, detail="User not found")
 
-    validate_smart_replace_targets(db, current_user, ghost_user, existing_user)
+    is_pending_ghost = validate_smart_replace_targets(db, current_user, ghost_user, existing_user)
 
     # 1. Transfer talents from ghost → existing (overwrite — ghost's are newer)
     ghost_talents = db.query(UserTalent).filter(UserTalent.user_id == ghost_user.id).all()
@@ -707,8 +708,11 @@ def replace_user(
             team.members.remove(ghost_user)
         team_names.append(team.name)
 
-    # 4. Delete pending ghost user
-    db.delete(ghost_user)
+    # 4. Delete pending ghost user; soft-archive duplicate non-ghost/active account (ADMIN/superadmin merge)
+    if is_pending_ghost:
+        db.delete(ghost_user)
+    else:
+        ghost_user.is_active = False
 
     db.commit()
 
