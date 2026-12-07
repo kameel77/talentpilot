@@ -415,6 +415,12 @@ def enforce_daily_query_limit(db: Session, user_id: int) -> None:
     daily_limit = int(daily_limit_raw)
     if daily_limit <= 0:
         return
+    # Serialize concurrent queries of the same user: the row lock is held until
+    # the caller commits its UserQuery, so count-then-insert cannot overshoot
+    # the limit. Callers must insert and commit right after this call (no
+    # network I/O in between). FOR NO KEY UPDATE does not conflict with FK
+    # inserts referencing the user; it is a no-op on SQLite (tests).
+    db.query(User.id).filter(User.id == user_id).with_for_update(key_share=True).first()
     since = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=24)
     usage_count = (
         db.query(UserQuery)

@@ -20,6 +20,22 @@ from services.assistant_service import (
 router = APIRouter()
 
 
+def latest_answer_for(db: Session, query: UserQuery) -> GeneratedAnswer | None:
+    """Answer of a query row, preferring its own over the one it matched."""
+    for query_id in (query.id, query.matched_query_id):
+        if query_id is None:
+            continue
+        answer = (
+            db.query(GeneratedAnswer)
+            .filter(GeneratedAnswer.query_id == query_id)
+            .order_by(GeneratedAnswer.created_at.desc())
+            .first()
+        )
+        if answer:
+            return answer
+    return None
+
+
 def pick_answer_text(db: Session, generated_answer: GeneratedAnswer) -> str:
     review = (
         db.query(AnswerReview)
@@ -41,8 +57,6 @@ def query_assistant(
     language = request.language or "pl"
     target_user_id = request.target_user_id or current_user.id
     target_user = get_accessible_user(db, current_user, target_user_id, active_org_id=active_org_id)
-    enforce_daily_query_limit(db, current_user.id)
-
     question_hash = compute_question_hash(request.question)
     existing_query = (
         db.query(UserQuery)
@@ -55,20 +69,30 @@ def query_assistant(
         .order_by(UserQuery.created_at.desc())
         .first()
     )
-    if existing_query:
-        existing_answer = (
-            db.query(GeneratedAnswer)
-            .filter(GeneratedAnswer.query_id == existing_query.id)
-            .order_by(GeneratedAnswer.created_at.desc())
-            .first()
+    existing_answer = latest_answer_for(db, existing_query) if existing_query else None
+    if existing_answer:
+        # Record the asker's own query: it counts toward the daily limit
+        # and gives feedback a query_id owned by the current user.
+        enforce_daily_query_limit(db, current_user.id)
+        cached_query = UserQuery(
+            user_id=current_user.id,
+            target_user_id=target_user.id,
+            organization_id=active_org_id,
+            question=request.question,
+            question_hash=question_hash,
+            embedding=existing_query.embedding,
+            language=language,
+            is_unique=False,
+            matched_query_id=existing_answer.query_id,
         )
-        if existing_answer:
-            return AssistantQueryResponse(
-                query_id=existing_query.id,
-                answer_id=existing_answer.id,
-                answer_text=pick_answer_text(db, existing_answer),
-                model_name=existing_answer.model_name,
-            )
+        db.add(cached_query)
+        db.commit()  # releases the daily-limit lock
+        return AssistantQueryResponse(
+            query_id=cached_query.id,
+            answer_id=existing_answer.id,
+            answer_text=pick_answer_text(db, existing_answer),
+            model_name=existing_answer.model_name,
+        )
 
     query_embedding = get_embedding(db, request.question)
     similar_query = find_similar_query(
@@ -79,7 +103,10 @@ def query_assistant(
         target_user_id=target_user.id,
         threshold=0.9,
     )
+    similar_answer = latest_answer_for(db, similar_query) if similar_query else None
 
+    # Lock -> count -> insert -> commit with no network I/O in between.
+    enforce_daily_query_limit(db, current_user.id)
     user_query = UserQuery(
         user_id=current_user.id,
         target_user_id=target_user.id,
@@ -88,27 +115,19 @@ def query_assistant(
         question_hash=question_hash,
         embedding=query_embedding,
         language=language,
-        is_unique=similar_query is None,
-        matched_query_id=similar_query.id if similar_query else None,
+        is_unique=similar_answer is None,
+        matched_query_id=similar_answer.query_id if similar_answer else None,
     )
     db.add(user_query)
-    db.flush()
+    db.commit()  # releases the daily-limit lock before the LLM call
 
-    if similar_query:
-        similar_answer = (
-            db.query(GeneratedAnswer)
-            .filter(GeneratedAnswer.query_id == similar_query.id)
-            .order_by(GeneratedAnswer.created_at.desc())
-            .first()
+    if similar_answer:
+        return AssistantQueryResponse(
+            query_id=user_query.id,
+            answer_id=similar_answer.id,
+            answer_text=pick_answer_text(db, similar_answer),
+            model_name=similar_answer.model_name,
         )
-        if similar_answer:
-            db.commit()
-            return AssistantQueryResponse(
-                query_id=user_query.id,
-                answer_id=similar_answer.id,
-                answer_text=pick_answer_text(db, similar_answer),
-                model_name=similar_answer.model_name,
-            )
 
     talents = get_user_talents(db, target_user.id, language)
     knowledge_items = retrieve_knowledge(

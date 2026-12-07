@@ -135,7 +135,6 @@ def query_qa(
     language = request.language or current_user.language or "pl"
     target_user_id = request.target_user_id or current_user.id
     target_user = get_accessible_user(db, current_user, target_user_id, active_org_id=active_org_id)
-    enforce_daily_query_limit(db, current_user.id)
 
     # Reuse logic for history/caching if needed
     question_hash = compute_question_hash(request.question)
@@ -168,7 +167,9 @@ def query_qa(
 
     # Generate new
     query_embedding = get_embedding(db, request.question)
-    
+
+    # Lock -> count -> insert -> commit with no network I/O in between.
+    enforce_daily_query_limit(db, current_user.id)
     user_query = UserQuery(
         user_id=current_user.id,
         target_user_id=target_user.id,
@@ -180,7 +181,7 @@ def query_qa(
         is_unique=True,
     )
     db.add(user_query)
-    db.flush()
+    db.commit()  # releases the daily-limit lock before the LLM call
 
     talents = get_user_talents(db, target_user.id, language)
     knowledge_items = retrieve_knowledge(db, active_org_id, query_embedding, language)
@@ -257,12 +258,13 @@ def query_qa_stream(
     language = request.language or current_user.language or "pl"
     target_user_id = request.target_user_id or current_user.id
     target_user = get_accessible_user(db, current_user, target_user_id, active_org_id=active_org_id)
-    enforce_daily_query_limit(db, current_user.id)
 
     # --- All DB pre-work happens here, inside the request-scoped session ---
     question_hash = compute_question_hash(request.question)
     query_embedding = get_embedding(db, request.question)
 
+    # Lock -> count -> insert -> commit with no network I/O in between.
+    enforce_daily_query_limit(db, current_user.id)
     user_query = UserQuery(
         user_id=current_user.id,
         target_user_id=target_user.id,
@@ -385,7 +387,9 @@ def save_feedback(
 
     answer = db.query(GeneratedAnswer).filter(
         GeneratedAnswer.id == request.answer_id,
-        GeneratedAnswer.query_id == query.id,
+        GeneratedAnswer.query_id.in_(
+            [qid for qid in (query.id, query.matched_query_id) if qid is not None]
+        ),
     ).first()
     if not answer:
         raise HTTPException(status_code=404, detail="Answer not found")

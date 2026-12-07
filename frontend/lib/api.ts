@@ -438,13 +438,30 @@ async function sseRequest(
     if (token) {
         headers.set('Authorization', `Bearer ${token}`);
     }
-    if (activeOrgId && !headers.has('X-Organization-Id')) {
-        headers.set('X-Organization-Id', activeOrgId.toString());
+    const autoOrgHeader = Boolean(activeOrgId) && !headers.has('X-Organization-Id');
+    if (autoOrgHeader) {
+        headers.set('X-Organization-Id', activeOrgId!.toString());
     }
-    const response = await fetch(`${API_BASE_URL}${path}`, {
+    let response = await fetch(`${API_BASE_URL}${path}`, {
         ...init,
         headers,
     });
+
+    // Mirror the axios interceptor: a 403 caused by a stale active organization
+    // context clears it and retries once without the header.
+    if (response.status === 403 && autoOrgHeader) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const body: any = await response.clone().json().catch(() => null);
+        const detail = body?.detail;
+        if (typeof detail === 'string' && detail.includes('access to this organization context')) {
+            tokenManager.clearActiveOrgId();
+            headers.delete('X-Organization-Id');
+            response = await fetch(`${API_BASE_URL}${path}`, {
+                ...init,
+                headers,
+            });
+        }
+    }
 
     if (!response.ok || !response.body) {
         throw new Error(`Stream request failed: ${response.status}`);

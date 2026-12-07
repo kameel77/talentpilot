@@ -777,3 +777,130 @@ class TestBypass5CoachPositivePathAndLimits:
             headers=headers,
         )
         assert r3_stream.status_code == 429
+
+
+class TestAssistantCacheHitOwnership:
+    """Exact-hash cache hit records the asker's own UserQuery (KAM-518 fix)."""
+
+    def test_cache_hit_creates_own_query_counts_limit_and_accepts_feedback(self, client, db_session, monkeypatch):
+        captured = _patch_sqlite_ai_pipeline(monkeypatch, db_session)
+
+        org = Organization(name="Cache Owner Org")
+        db_session.add(org)
+        db_session.commit()
+        db_session.refresh(org)
+
+        talent = _seed_talent(db_session)
+        user = _create_user(
+            db_session,
+            email="cache-owner@example.com",
+            full_name="Cache Owner",
+            role=UserRole.USER,
+            organization_id=org.id,
+            talent=talent,
+        )
+        db_session.add(AppSetting(key="daily_query_limit", value="3"))
+        db_session.commit()
+
+        headers = _auth_headers(user)
+        question = "Jak lepiej planować tydzień?"
+
+        first = client.post("/api/assistant/query", json={"question": question}, headers=headers)
+        assert first.status_code == 200, first.text
+        d1 = first.json()
+
+        hit = client.post("/api/assistant/query", json={"question": question}, headers=headers)
+        assert hit.status_code == 200, hit.text
+        d2 = hit.json()
+        assert captured["generate_calls"] == 1
+        assert d2["answer_id"] == d1["answer_id"]
+        assert d2["query_id"] != d1["query_id"]
+
+        own = db_session.query(UserQuery).filter(UserQuery.id == d2["query_id"]).first()
+        assert own is not None
+        assert own.user_id == user.id
+        assert own.matched_query_id == d1["query_id"]
+        assert own.is_unique is False
+
+        fb = client.post(
+            "/api/v1/qa/feedback",
+            json={"query_id": d2["query_id"], "answer_id": d2["answer_id"], "rating": 5},
+            headers=headers,
+        )
+        assert fb.status_code == 200, fb.text
+
+        # A hit on a hit row still resolves to the original answer
+        hit2 = client.post("/api/assistant/query", json={"question": question}, headers=headers)
+        assert hit2.status_code == 200, hit2.text
+        assert hit2.json()["answer_id"] == d1["answer_id"]
+        assert captured["generate_calls"] == 1
+
+        # Cache hits count toward the daily limit (3 rows already)
+        over = client.post("/api/assistant/query", json={"question": question}, headers=headers)
+        assert over.status_code == 429
+
+    def test_semantic_hit_on_cache_hit_row_reuses_original_answer(self, client, db_session, monkeypatch):
+        captured = _patch_sqlite_ai_pipeline(monkeypatch, db_session)
+
+        org = Organization(name="Semantic Org")
+        db_session.add(org)
+        db_session.commit()
+        db_session.refresh(org)
+
+        talent = _seed_talent(db_session)
+        user = _create_user(
+            db_session,
+            email="semantic@example.com",
+            full_name="Semantic User",
+            role=UserRole.USER,
+            organization_id=org.id,
+            talent=talent,
+        )
+        headers = _auth_headers(user)
+
+        d1 = client.post("/api/assistant/query", json={"question": "Pytanie A"}, headers=headers).json()
+        d2 = client.post("/api/assistant/query", json={"question": "Pytanie A"}, headers=headers).json()
+        hit_row_id = d2["query_id"]
+
+        # Semantic search returns the answerless cache-hit row
+        def similar_returns_hit_row(_db, *_args, **_kwargs):
+            return _db.query(UserQuery).filter(UserQuery.id == hit_row_id).first()
+
+        monkeypatch.setattr("routers.assistant.find_similar_query", similar_returns_hit_row)
+
+        res = client.post("/api/assistant/query", json={"question": "Pytanie A?"}, headers=headers)
+        assert res.status_code == 200, res.text
+        d3 = res.json()
+        assert d3["answer_id"] == d1["answer_id"]
+        assert captured["generate_calls"] == 1
+        row = db_session.query(UserQuery).filter(UserQuery.id == d3["query_id"]).first()
+        assert row.matched_query_id == d1["query_id"]
+
+    def test_feedback_rejects_unrelated_answer(self, client, db_session, monkeypatch):
+        _patch_sqlite_ai_pipeline(monkeypatch, db_session)
+
+        org = Organization(name="Feedback Org")
+        db_session.add(org)
+        db_session.commit()
+        db_session.refresh(org)
+
+        talent = _seed_talent(db_session)
+        user = _create_user(
+            db_session,
+            email="feedback-neg@example.com",
+            full_name="Feedback Neg",
+            role=UserRole.USER,
+            organization_id=org.id,
+            talent=talent,
+        )
+        headers = _auth_headers(user)
+
+        a = client.post("/api/assistant/query", json={"question": "Pierwsze"}, headers=headers).json()
+        b = client.post("/api/assistant/query", json={"question": "Drugie"}, headers=headers).json()
+
+        res = client.post(
+            "/api/v1/qa/feedback",
+            json={"query_id": a["query_id"], "answer_id": b["answer_id"], "rating": 3},
+            headers=headers,
+        )
+        assert res.status_code == 404, res.text
