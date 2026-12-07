@@ -1,0 +1,41 @@
+# Environment & secrets
+.env*
+**/.env*
+
+# Local databases & reports
+*.db
+**/*.db
+*.sqlite
+**/*.sqlite
+*.sqlite3
+**/*.sqlite3
+*.pdf
+**/*.pdf
+
+# Python virtual environments & caches
+.venv/
+venv/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+**/*.py[cod]
+*$py.class
+**/*$py.class
+.pytest_cache/
+**/.pytest_cache/
+.coverage
+htmlcov/
+
+# Tests & local dev/IDE files
+tests/
+.git/
+.agent/
+docs_other/
+.vscode/
+.idea/
+*.log
+**/*.log
+.DS_Store
+**/.DS_Store
+
+# Keep: alembic/, alembic.ini, start.sh, scripts/

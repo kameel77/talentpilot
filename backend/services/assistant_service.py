@@ -97,6 +97,20 @@ def get_embedding(db: Session, text: str) -> list[float]:
         )
 
 
+def _base_knowledge_query(
+    db: Session,
+    organization_id: int,
+    language: str,
+):
+    """Build base RAG query excluding formatting instruction entries."""
+    return db.query(KnowledgeItem).filter(
+        KnowledgeItem.is_active.is_(True),
+        KnowledgeItem.language == language,
+        KnowledgeItem.section != "instructions",
+        (KnowledgeItem.organization_id.is_(None) | (KnowledgeItem.organization_id == organization_id)),
+    )
+
+
 def retrieve_knowledge(
     db: Session,
     organization_id: int,
@@ -116,12 +130,7 @@ def retrieve_knowledge(
         top_k = int(get_setting(db, "rag_top_k") or str(TOP_K_SOURCES_DEFAULT))
 
     return (
-        db.query(KnowledgeItem)
-        .filter(
-            KnowledgeItem.is_active.is_(True),
-            KnowledgeItem.language == language,
-            (KnowledgeItem.organization_id.is_(None) | (KnowledgeItem.organization_id == organization_id)),
-        )
+        _base_knowledge_query(db, organization_id, language)
         .order_by(KnowledgeItem.embedding.cosine_distance(embedding))
         .limit(top_k)
         .all()
@@ -151,12 +160,7 @@ def retrieve_knowledge_with_reranking(
 
     # Phase 1: Over-fetch candidates
     candidates = (
-        db.query(KnowledgeItem)
-        .filter(
-            KnowledgeItem.is_active.is_(True),
-            KnowledgeItem.language == language,
-            (KnowledgeItem.organization_id.is_(None) | (KnowledgeItem.organization_id == organization_id)),
-        )
+        _base_knowledge_query(db, organization_id, language)
         .order_by(KnowledgeItem.embedding.cosine_distance(embedding))
         .limit(top_k * 2)
         .all()
@@ -293,9 +297,8 @@ def generate_answer(
             instruction_content=instruction_content,
         )
         
-        # DEBUG: Log the prompt for developers
-        import json
-        logger.info(f"--- LLM REQUEST (Model: {model_name}) ---\n" + json.dumps(messages, indent=2, ensure_ascii=False))
+        total_chars = sum(len(m.get("content", "")) for m in messages)
+        logger.info(f"--- LLM REQUEST (Model: {model_name}, messages={len(messages)}, chars={total_chars}) ---")
 
         response = client.chat.completions.create(
             model=model_name,
