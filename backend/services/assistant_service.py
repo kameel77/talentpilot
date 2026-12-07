@@ -13,7 +13,7 @@ from sqlalchemy import or_, func
 from sqlalchemy.orm import Session
 
 from config import settings
-from models import KnowledgeItem, Talent, TalentTranslation, User, UserQuery, UserTalent
+from models import GeneratedAnswer, KnowledgeItem, Talent, TalentTranslation, User, UserQuery, UserTalent
 from services.settings_service import get_setting
 
 
@@ -407,8 +407,58 @@ def get_accessible_user(
     return target_user
 
 
-def enforce_daily_query_limit(db: Session, user_id: int) -> None:
-    """Enforce per-user 24h query limit configured via AppSetting."""
+def matched_query_id_in_scope(db: Session, query: UserQuery) -> int | None:
+    """Id of the row ``query`` matched, if it is about the same subject.
+
+    The matched row counts only when it has the same organization, target
+    user and language. Rows written before f6b9f84 can point at a row about
+    another target user (find_similar_query then filtered by organization and
+    language only), and that person's answer must never be served, or rated,
+    as if it were about this one.
+    """
+    if query.matched_query_id is None or query.target_user_id is None:
+        return None
+    matched = (
+        db.query(UserQuery.id)
+        .filter(
+            UserQuery.id == query.matched_query_id,
+            UserQuery.organization_id == query.organization_id,
+            UserQuery.target_user_id == query.target_user_id,
+            UserQuery.language == query.language,
+        )
+        .first()
+    )
+    return matched.id if matched else None
+
+
+def discard_unanswered_query(db: Session, query_id: int) -> None:
+    """Delete a committed UserQuery whose answer could not be produced.
+
+    The query is committed before the LLM call (to release the daily-limit
+    lock), so without this a failed provider call would consume the user's
+    daily limit and shadow older answered rows in the exact-hash cache.
+    Errors here are logged, never raised: the caller re-raises the original.
+    """
+    try:
+        db.rollback()
+        has_answer = db.query(GeneratedAnswer.id).filter(GeneratedAnswer.query_id == query_id).exists()
+        db.query(UserQuery).filter(UserQuery.id == query_id, ~has_answer).delete(
+            synchronize_session=False
+        )
+        db.commit()
+    except Exception:
+        db.rollback()
+        logger.exception("Could not discard unanswered UserQuery %s", query_id)
+
+
+def enforce_daily_query_limit(db: Session, user_id: int, *, lock: bool = True) -> None:
+    """Enforce per-user 24h query limit configured via AppSetting.
+
+    With ``lock=False`` this is a cheap pre-check, run before the paid
+    embedding call so an over-limit user costs nothing. It does not hold the
+    row lock, so the authoritative ``lock=True`` check must still run right
+    before the UserQuery insert.
+    """
     daily_limit_raw = get_setting(db, "daily_query_limit")
     if not daily_limit_raw:
         return
@@ -420,7 +470,8 @@ def enforce_daily_query_limit(db: Session, user_id: int) -> None:
     # the limit. Callers must insert and commit right after this call (no
     # network I/O in between). FOR NO KEY UPDATE does not conflict with FK
     # inserts referencing the user; it is a no-op on SQLite (tests).
-    db.query(User.id).filter(User.id == user_id).with_for_update(key_share=True).first()
+    if lock:
+        db.query(User.id).filter(User.id == user_id).with_for_update(key_share=True).first()
     since = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=24)
     usage_count = (
         db.query(UserQuery)

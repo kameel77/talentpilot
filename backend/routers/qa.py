@@ -21,11 +21,13 @@ from schemas import (
 from services.assistant_service import (
     build_prompt,
     compute_question_hash,
+    discard_unanswered_query,
     enforce_daily_query_limit,
     generate_answer,
     get_accessible_user,
     get_embedding,
     get_user_talents,
+    matched_query_id_in_scope,
     retrieve_instruction,
     retrieve_knowledge,
     stream_answer_chunks,
@@ -135,6 +137,8 @@ def query_qa(
     language = request.language or current_user.language or "pl"
     target_user_id = request.target_user_id or current_user.id
     target_user = get_accessible_user(db, current_user, target_user_id, active_org_id=active_org_id)
+    # Cheap pre-check: reject an over-limit user before the paid embedding call.
+    enforce_daily_query_limit(db, current_user.id, lock=False)
 
     # Reuse logic for history/caching if needed
     question_hash = compute_question_hash(request.question)
@@ -182,33 +186,38 @@ def query_qa(
     )
     db.add(user_query)
     db.commit()  # releases the daily-limit lock before the LLM call
+    query_id = user_query.id
 
-    talents = get_user_talents(db, target_user.id, language)
-    knowledge_items = retrieve_knowledge(db, active_org_id, query_embedding, language)
+    try:
+        talents = get_user_talents(db, target_user.id, language)
+        knowledge_items = retrieve_knowledge(db, active_org_id, query_embedding, language)
 
-    # Intent classification: classify question → retrieve matching instruction
-    intent = classify_intent(db, request.question, language)
-    instruction, render_mode = retrieve_instruction(db, intent, language)
-    logger.info(f"--- INTENT: {intent}, RENDER_MODE: {render_mode}, INSTRUCTION: {'found' if instruction else 'none'} ---")
+        # Intent classification: classify question → retrieve matching instruction
+        intent = classify_intent(db, request.question, language)
+        instruction, render_mode = retrieve_instruction(db, intent, language)
+        logger.info(f"--- INTENT: {intent}, RENDER_MODE: {render_mode}, INSTRUCTION: {'found' if instruction else 'none'} ---")
 
-    answer_text, model_name = generate_answer(
-        db,
-        request.question,
-        talents,
-        knowledge_items,
-        language,
-        instruction_content=instruction,
-    )
-    
-    sources = [item.id for item in knowledge_items]
-    generated_answer = GeneratedAnswer(
-        query_id=user_query.id,
-        answer_text=answer_text,
-        model_name=model_name,
-        sources=sources,
-    )
-    db.add(generated_answer)
-    db.commit()
+        answer_text, model_name = generate_answer(
+            db,
+            request.question,
+            talents,
+            knowledge_items,
+            language,
+            instruction_content=instruction,
+        )
+
+        sources = [item.id for item in knowledge_items]
+        generated_answer = GeneratedAnswer(
+            query_id=query_id,
+            answer_text=answer_text,
+            model_name=model_name,
+            sources=sources,
+        )
+        db.add(generated_answer)
+        db.commit()
+    except Exception:
+        discard_unanswered_query(db, query_id)
+        raise
 
     # Conditional parsing: only parse into structured format for "structured" render mode
     if render_mode == "structured":
@@ -223,7 +232,7 @@ def query_qa(
         )
 
     return QAQueryResponse(
-        query_id=user_query.id,
+        query_id=query_id,
         answer_id=generated_answer.id,
         answer=parsed_answer,
         answer_raw=answer_text,
@@ -258,6 +267,8 @@ def query_qa_stream(
     language = request.language or current_user.language or "pl"
     target_user_id = request.target_user_id or current_user.id
     target_user = get_accessible_user(db, current_user, target_user_id, active_org_id=active_org_id)
+    # Cheap pre-check: reject an over-limit user before the paid embedding call.
+    enforce_daily_query_limit(db, current_user.id, lock=False)
 
     # --- All DB pre-work happens here, inside the request-scoped session ---
     question_hash = compute_question_hash(request.question)
@@ -280,24 +291,29 @@ def query_qa_stream(
     db.refresh(user_query)
     query_id = user_query.id
 
-    talents = get_user_talents(db, target_user.id, language)
-    knowledge_items = retrieve_knowledge(db, active_org_id, query_embedding, language)
-    sources = [item.id for item in knowledge_items]
+    try:
+        talents = get_user_talents(db, target_user.id, language)
+        knowledge_items = retrieve_knowledge(db, active_org_id, query_embedding, language)
+        sources = [item.id for item in knowledge_items]
 
-    intent = classify_intent(db, request.question, language)
-    instruction, render_mode = retrieve_instruction(db, intent, language)
-    logger.info(f"--- STREAM INTENT: {intent}, RENDER_MODE: {render_mode} ---")
+        intent = classify_intent(db, request.question, language)
+        instruction, render_mode = retrieve_instruction(db, intent, language)
+        logger.info(f"--- STREAM INTENT: {intent}, RENDER_MODE: {render_mode} ---")
 
-    streaming_enabled = get_setting(db, "qa_streaming_enabled").lower() == "true"
-    model_name = get_setting(db, "openrouter_chat_model")
-    messages = build_prompt(
-        db, request.question, talents, knowledge_items, language,
-        instruction_content=instruction,
-    )
+        streaming_enabled = get_setting(db, "qa_streaming_enabled").lower() == "true"
+        model_name = get_setting(db, "openrouter_chat_model")
+        messages = build_prompt(
+            db, request.question, talents, knowledge_items, language,
+            instruction_content=instruction,
+        )
+    except Exception:
+        discard_unanswered_query(db, query_id)
+        raise
 
     # --- Generator runs after the request session may be closed: no `db` usage ---
     def event_generator():
         answer_text = ""
+        answered = False
         try:
             yield _sse_event("meta", {"query_id": query_id, "render_mode": render_mode})
 
@@ -334,6 +350,7 @@ def query_qa_stream(
                 )
                 session.add(generated_answer)
                 session.commit()
+                answered = True
                 session.refresh(generated_answer)
                 answer_id = generated_answer.id
             finally:
@@ -357,6 +374,16 @@ def query_qa_stream(
         except Exception as e:
             logger.exception(f"Unexpected error during QA stream: {e}")
             yield _sse_event("error", {"detail": "Wystąpił nieoczekiwany błąd. Spróbuj ponownie."})
+        finally:
+            # Errors, an empty answer or a client disconnect (GeneratorExit)
+            # leave no answer: drop the query so it does not consume the
+            # daily limit. The request session is closed by now.
+            if not answered:
+                session = SessionLocal()
+                try:
+                    discard_unanswered_query(session, query_id)
+                finally:
+                    session.close()
 
     return StreamingResponse(
         event_generator(),
@@ -388,7 +415,7 @@ def save_feedback(
     answer = db.query(GeneratedAnswer).filter(
         GeneratedAnswer.id == request.answer_id,
         GeneratedAnswer.query_id.in_(
-            [qid for qid in (query.id, query.matched_query_id) if qid is not None]
+            [qid for qid in (query.id, matched_query_id_in_scope(db, query)) if qid is not None]
         ),
     ).first()
     if not answer:

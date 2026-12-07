@@ -904,3 +904,277 @@ class TestAssistantCacheHitOwnership:
             headers=headers,
         )
         assert res.status_code == 404, res.text
+
+
+class TestKAM503ReviewFollowups:
+    """Second-review follow-ups on 2c757fd (KAM-503).
+
+    1. A `matched_query_id` written before f6b9f84 may point at a row of another
+       target user (find_similar_query used to filter by org + language only).
+       Following it must never serve that user's answer.
+    2. An over-limit request must be rejected before the paid embedding call.
+    3. A failed LLM call must not leave an answerless UserQuery behind that
+       consumes the daily limit.
+    """
+
+    @staticmethod
+    def _setup_coach_with_two_clients(db_session):
+        org = Organization(name="Coach Workspace Followups", is_workspace=True)
+        db_session.add(org)
+        db_session.commit()
+        db_session.refresh(org)
+
+        t_achiever = _seed_talent(db_session, "achiever", "Osiąganie", GallupDomain.EXECUTING)
+        t_empathy = _seed_talent(db_session, "empathy", "Empatia", GallupDomain.RELATIONSHIP_BUILDING)
+
+        coach = _create_user(
+            db_session,
+            email="coach-followups@example.com",
+            full_name="Coach Followups",
+            role=UserRole.COACH,
+            organization_id=org.id,
+            talent=t_achiever,
+        )
+        client_a = _create_user(
+            db_session,
+            email="client-a@example.com",
+            full_name="Client A",
+            role=UserRole.USER,
+            organization_id=org.id,
+            talent=t_achiever,
+        )
+        client_b = _create_user(
+            db_session,
+            email="client-b@example.com",
+            full_name="Client B",
+            role=UserRole.USER,
+            organization_id=org.id,
+            talent=t_empathy,
+        )
+        return org, coach, client_a, client_b
+
+    @staticmethod
+    def _seed_legacy_cross_target_pointer(db_session, org, coach, client_a, client_b, question):
+        """Recreate pre-f6b9f84 data: a row about A whose matched_query_id points at B."""
+        from models import GeneratedAnswer
+        from services.assistant_service import compute_question_hash
+
+        question_hash = compute_question_hash(question)
+        row_b = UserQuery(
+            user_id=coach.id,
+            target_user_id=client_b.id,
+            organization_id=org.id,
+            question=question,
+            question_hash=question_hash,
+            embedding=[0.1] * 1536,
+            language="pl",
+            is_unique=True,
+        )
+        db_session.add(row_b)
+        db_session.flush()
+        answer_b = GeneratedAnswer(
+            query_id=row_b.id,
+            answer_text="PRIVATE ANSWER ABOUT CLIENT B",
+            model_name="legacy-model",
+            sources=[],
+        )
+        db_session.add(answer_b)
+        db_session.flush()
+        row_a = UserQuery(
+            user_id=coach.id,
+            target_user_id=client_a.id,
+            organization_id=org.id,
+            question=question,
+            question_hash=question_hash,
+            embedding=[0.1] * 1536,
+            language="pl",
+            is_unique=False,
+            matched_query_id=row_b.id,
+        )
+        db_session.add(row_a)
+        db_session.commit()
+        return row_a, row_b, answer_b
+
+    def test_exact_hash_hit_does_not_follow_legacy_cross_target_pointer(self, client, db_session, monkeypatch):
+        captured = _patch_sqlite_ai_pipeline(monkeypatch, db_session)
+        org, coach, client_a, client_b = self._setup_coach_with_two_clients(db_session)
+        question = "Jak motywować tę osobę?"
+        _row_a, _row_b, answer_b = self._seed_legacy_cross_target_pointer(
+            db_session, org, coach, client_a, client_b, question
+        )
+
+        res = client.post(
+            "/api/assistant/query",
+            json={"question": question, "target_user_id": client_a.id},
+            headers=_auth_headers(coach),
+        )
+        assert res.status_code == 200, res.text
+        data = res.json()
+        assert data["answer_id"] != answer_b.id
+        assert "CLIENT B" not in data["answer_text"]
+        assert "talents=Osiąganie" in data["answer_text"]
+        assert captured["generate_calls"] == 1
+
+    def test_semantic_hit_does_not_follow_legacy_cross_target_pointer(self, client, db_session, monkeypatch):
+        captured = _patch_sqlite_ai_pipeline(monkeypatch, db_session)
+        org, coach, client_a, client_b = self._setup_coach_with_two_clients(db_session)
+        row_a, _row_b, answer_b = self._seed_legacy_cross_target_pointer(
+            db_session, org, coach, client_a, client_b, "Stare pytanie"
+        )
+        row_a_id = row_a.id
+
+        def similar_returns_legacy_row(_db, *_args, **_kwargs):
+            return _db.query(UserQuery).filter(UserQuery.id == row_a_id).first()
+
+        monkeypatch.setattr("routers.assistant.find_similar_query", similar_returns_legacy_row)
+
+        res = client.post(
+            "/api/assistant/query",
+            json={"question": "Zupełnie inne brzmienie", "target_user_id": client_a.id},
+            headers=_auth_headers(coach),
+        )
+        assert res.status_code == 200, res.text
+        data = res.json()
+        assert data["answer_id"] != answer_b.id
+        assert "CLIENT B" not in data["answer_text"]
+        assert captured["generate_calls"] == 1
+        new_row = db_session.query(UserQuery).filter(UserQuery.id == data["query_id"]).first()
+        assert new_row.matched_query_id is None
+        assert new_row.is_unique is True
+
+    @pytest.mark.parametrize(
+        "path,embedding_target",
+        [
+            ("/api/v1/qa/query", "routers.qa.get_embedding"),
+            ("/api/v1/qa/query/stream", "routers.qa.get_embedding"),
+            ("/api/assistant/query", "routers.assistant.get_embedding"),
+        ],
+    )
+    def test_over_limit_request_is_rejected_before_embedding(
+        self, client, db_session, monkeypatch, path, embedding_target
+    ):
+        _patch_sqlite_ai_pipeline(monkeypatch, db_session)
+        org, coach, client_a, _client_b = self._setup_coach_with_two_clients(db_session)
+        db_session.add(AppSetting(key="daily_query_limit", value="1"))
+        db_session.add(
+            UserQuery(
+                user_id=coach.id,
+                target_user_id=client_a.id,
+                organization_id=org.id,
+                question="already used",
+                question_hash="used-hash",
+                embedding=[0.1] * 1536,
+                language="pl",
+                is_unique=True,
+            )
+        )
+        db_session.commit()
+
+        embedding_calls = {"n": 0}
+
+        def counting_embedding(_db, _text):
+            embedding_calls["n"] += 1
+            return [0.1] * 1536
+
+        monkeypatch.setattr(embedding_target, counting_embedding)
+
+        res = client.post(
+            path,
+            json={"context": "team", "question": "Nowe pytanie po limicie", "target_user_id": client_a.id},
+            headers=_auth_headers(coach),
+        )
+        assert res.status_code == 429, res.text
+        assert embedding_calls["n"] == 0
+
+    @pytest.mark.parametrize(
+        "path,generate_target",
+        [
+            ("/api/v1/qa/query", "routers.qa.generate_answer"),
+            ("/api/assistant/query", "routers.assistant.generate_answer"),
+        ],
+    )
+    def test_failed_llm_call_does_not_consume_daily_limit(
+        self, client, db_session, monkeypatch, path, generate_target
+    ):
+        from fastapi import HTTPException
+
+        _patch_sqlite_ai_pipeline(monkeypatch, db_session)
+        _org, coach, client_a, _client_b = self._setup_coach_with_two_clients(db_session)
+        db_session.add(AppSetting(key="daily_query_limit", value="1"))
+        db_session.commit()
+
+        def failing_generate(*_args, **_kwargs):
+            raise HTTPException(status_code=503, detail="LLM provider unavailable")
+
+        monkeypatch.setattr(generate_target, failing_generate)
+
+        res = client.post(
+            path,
+            json={"context": "team", "question": "Pytanie w czasie awarii", "target_user_id": client_a.id},
+            headers=_auth_headers(coach),
+        )
+        assert res.status_code == 503, res.text
+        db_session.expire_all()
+        assert db_session.query(UserQuery).filter(UserQuery.user_id == coach.id).count() == 0
+
+        # Provider is back: the single allowed query must still be available.
+        _patch_sqlite_ai_pipeline(monkeypatch, db_session)
+        retry = client.post(
+            path,
+            json={"context": "team", "question": "Pytanie w czasie awarii", "target_user_id": client_a.id},
+            headers=_auth_headers(coach),
+        )
+        assert retry.status_code == 200, retry.text
+
+    @pytest.mark.parametrize("failure", ["stream_error", "generate_error", "empty_answer"])
+    def test_failed_sse_answer_does_not_consume_daily_limit(self, client, db_session, monkeypatch, failure):
+        from openai import OpenAIError
+
+        _patch_sqlite_ai_pipeline(monkeypatch, db_session)
+        _org, coach, client_a, _client_b = self._setup_coach_with_two_clients(db_session)
+        db_session.add(AppSetting(key="daily_query_limit", value="1"))
+        db_session.add(
+            AppSetting(key="qa_streaming_enabled", value="false" if failure == "generate_error" else "true")
+        )
+        db_session.commit()
+
+        if failure == "stream_error":
+            def broken_stream(*_args, **_kwargs):
+                yield "Częściowa "
+                raise OpenAIError("provider dropped the stream")
+
+            monkeypatch.setattr("routers.qa.stream_answer_chunks", broken_stream)
+        elif failure == "generate_error":
+            def broken_generate(*_args, **_kwargs):
+                raise OpenAIError("provider unavailable")
+
+            monkeypatch.setattr("routers.qa.generate_answer", broken_generate)
+        else:
+            monkeypatch.setattr("routers.qa.stream_answer_chunks", lambda *_a, **_k: iter(["   "]))
+
+        body = {"context": "team", "question": "Pytanie przez SSE", "target_user_id": client_a.id}
+        res = client.post("/api/v1/qa/query/stream", json=body, headers=_auth_headers(coach))
+        assert res.status_code == 200, res.text
+        assert "event: error" in res.text
+        assert "event: done" not in res.text
+        db_session.expire_all()
+        assert db_session.query(UserQuery).filter(UserQuery.user_id == coach.id).count() == 0
+
+        _patch_sqlite_ai_pipeline(monkeypatch, db_session)
+        retry = client.post("/api/v1/qa/query/stream", json=body, headers=_auth_headers(coach))
+        assert retry.status_code == 200, retry.text
+        assert "event: done" in retry.text
+
+    def test_feedback_rejects_answer_behind_legacy_cross_target_pointer(self, client, db_session, monkeypatch):
+        _patch_sqlite_ai_pipeline(monkeypatch, db_session)
+        org, coach, client_a, client_b = self._setup_coach_with_two_clients(db_session)
+        row_a, _row_b, answer_b = self._seed_legacy_cross_target_pointer(
+            db_session, org, coach, client_a, client_b, "Pytanie legacy"
+        )
+
+        res = client.post(
+            "/api/v1/qa/feedback",
+            json={"query_id": row_a.id, "answer_id": answer_b.id, "rating": 5},
+            headers=_auth_headers(coach),
+        )
+        assert res.status_code == 404, res.text

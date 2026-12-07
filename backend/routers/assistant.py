@@ -8,12 +8,14 @@ from models import AnswerReview, GeneratedAnswer, ReviewStatus, UserQuery
 from schemas import AssistantQueryRequest, AssistantQueryResponse
 from services.assistant_service import (
     compute_question_hash,
+    discard_unanswered_query,
     enforce_daily_query_limit,
     find_similar_query,
     generate_answer,
     get_accessible_user,
     get_embedding,
     get_user_talents,
+    matched_query_id_in_scope,
     retrieve_knowledge,
 )
 
@@ -21,8 +23,8 @@ router = APIRouter()
 
 
 def latest_answer_for(db: Session, query: UserQuery) -> GeneratedAnswer | None:
-    """Answer of a query row, preferring its own over the one it matched."""
-    for query_id in (query.id, query.matched_query_id):
+    """Answer of a query row: its own, else the in-scope row it matched."""
+    for query_id in (query.id, matched_query_id_in_scope(db, query)):
         if query_id is None:
             continue
         answer = (
@@ -57,6 +59,8 @@ def query_assistant(
     language = request.language or "pl"
     target_user_id = request.target_user_id or current_user.id
     target_user = get_accessible_user(db, current_user, target_user_id, active_org_id=active_org_id)
+    # Cheap pre-check: reject an over-limit user before the paid embedding call.
+    enforce_daily_query_limit(db, current_user.id, lock=False)
     question_hash = compute_question_hash(request.question)
     existing_query = (
         db.query(UserQuery)
@@ -129,40 +133,45 @@ def query_assistant(
             model_name=similar_answer.model_name,
         )
 
-    talents = get_user_talents(db, target_user.id, language)
-    knowledge_items = retrieve_knowledge(
-        db,
-        active_org_id,
-        query_embedding,
-        language,
-    )
-    answer_text, model_name = generate_answer(
-        db,
-        request.question,
-        talents,
-        knowledge_items,
-        language,
-    )
-    sources = [item.id for item in knowledge_items]
-    generated_answer = GeneratedAnswer(
-        query_id=user_query.id,
-        answer_text=answer_text,
-        model_name=model_name,
-        sources=sources,
-    )
-    db.add(generated_answer)
-    db.flush()
+    query_id = user_query.id
+    try:
+        talents = get_user_talents(db, target_user.id, language)
+        knowledge_items = retrieve_knowledge(
+            db,
+            active_org_id,
+            query_embedding,
+            language,
+        )
+        answer_text, model_name = generate_answer(
+            db,
+            request.question,
+            talents,
+            knowledge_items,
+            language,
+        )
+        sources = [item.id for item in knowledge_items]
+        generated_answer = GeneratedAnswer(
+            query_id=query_id,
+            answer_text=answer_text,
+            model_name=model_name,
+            sources=sources,
+        )
+        db.add(generated_answer)
+        db.flush()
 
-    review = AnswerReview(
-        generated_answer_id=generated_answer.id,
-        status=ReviewStatus.PENDING,
-    )
-    db.add(review)
+        review = AnswerReview(
+            generated_answer_id=generated_answer.id,
+            status=ReviewStatus.PENDING,
+        )
+        db.add(review)
 
-    db.commit()
+        db.commit()
+    except Exception:
+        discard_unanswered_query(db, query_id)
+        raise
 
     return AssistantQueryResponse(
-        query_id=user_query.id,
+        query_id=query_id,
         answer_id=generated_answer.id,
         answer_text=answer_text,
         model_name=model_name,
