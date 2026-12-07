@@ -12,7 +12,7 @@ from schemas import (
     UserTalentResponse,
     DomainDistribution
 )
-from auth import get_current_user, require_role, check_org_access, check_user_access
+from auth import get_current_user, get_current_active_org_id, require_role, check_org_access, check_user_access
 
 router = APIRouter()
 
@@ -182,6 +182,7 @@ def get_user_talents(
     user_id: int,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    _active_org_id: int = Depends(get_current_active_org_id),
     language: str = Query("en", min_length=2, max_length=10),
 ):
     """
@@ -229,7 +230,8 @@ def get_user_talents(
 def get_user_domain_distribution(
     user_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_current_user),
+    _active_org_id: int = Depends(get_current_active_org_id),
 ):
     """
     Get user's talent distribution across 4 Gallup domains.
@@ -245,8 +247,8 @@ def get_user_domain_distribution(
             detail="User not found"
         )
     
-    # Check organization access
-    if user.organization_id != current_user.organization_id:
+    # Check access (supports cross-org for coaches and enforces USER isolation)
+    if not check_user_access(db, current_user, user):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Access denied to this user"

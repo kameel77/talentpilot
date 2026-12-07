@@ -4,7 +4,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.orm import Session
 
-from auth import get_current_user, check_user_access
+from auth import check_user_access, get_current_active_org_id, get_current_user
 from database import get_db
 from models import User
 from schemas import CompareResponse, UserResponse
@@ -19,9 +19,10 @@ def compare_two_users(
     user_b_id: int,
     language: Optional[str] = Query(None, description="Language for talent names"),
     current_user: User = Depends(get_current_user),
+    _active_org_id: int = Depends(get_current_active_org_id),
     db: Session = Depends(get_db),
 ):
-    """Compare talents of two users in the same organization.
+    """Compare talents of two accessible users.
 
     Returns shared talents, unique strengths, domain balance,
     synergy score, and collaboration tips.
@@ -34,35 +35,28 @@ def compare_two_users(
             detail="Nie można porównać użytkownika z samym sobą.",
         )
 
-    user_a = db.query(User).filter(
-        User.id == user_a_id,
-        User.organization_id == current_user.organization_id,
-    ).first()
-    
-    user_b = db.query(User).filter(
-        User.id == user_b_id,
-        User.organization_id == current_user.organization_id,
-    ).first()
+    user_a = db.query(User).filter(User.id == user_a_id).first()
+    user_b = db.query(User).filter(User.id == user_b_id).first()
 
     if not user_a:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Użytkownik A (id={user_a_id}) nie został znaleziony w Twojej organizacji.",
+            detail=f"Użytkownik A (id={user_a_id}) nie został znaleziony.",
         )
 
     if not user_b:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Użytkownik B (id={user_b_id}) nie został znaleziony w Twojej organizacji.",
+            detail=f"Użytkownik B (id={user_b_id}) nie został znaleziony.",
         )
 
-    # Both users must be individually accessible to the caller — restricts
-    # USER-role callers to self/teammates even within the same coach-workspace
-    # organization, where unrelated individual clients can otherwise collide.
+    # Both users must be individually accessible to the caller — allows coaches
+    # to work across client organizations while restricting USER-role callers to
+    # self/teammates even within the same coach-workspace organization.
     if not check_user_access(db, current_user, user_a) or not check_user_access(db, current_user, user_b):
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Użytkownik nie został znaleziony w Twojej organizacji.",
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Brak dostępu do porównania wybranych użytkowników.",
         )
 
     result = compare_users(db, user_a, user_b, language=language)
