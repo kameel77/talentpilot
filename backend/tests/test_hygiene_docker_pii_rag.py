@@ -1,0 +1,474 @@
+"""Regression tests for KAM-505: Docker hygiene, PII-free INFO logs, and RAG instruction filtering."""
+import json
+import logging
+import re
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+import pytest
+from pgvector.sqlalchemy import Vector
+from sqlalchemy import literal
+
+from models import (
+    GallupDomain,
+    GeneratedAnswer,
+    KnowledgeItem,
+    Talent,
+    TalentTranslation,
+    User,
+    UserRole,
+    UserTalent,
+)
+from auth import create_access_token, hash_password
+from routers.qa import parse_structured_answer
+from services.assistant_service import (
+    retrieve_knowledge,
+    retrieve_knowledge_with_reranking,
+)
+
+
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+REPO_ROOT = BACKEND_DIR.parent
+
+
+def _parse_dockerignore(path: Path) -> list[str]:
+    patterns: list[str] = []
+    for raw_line in path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        patterns.append(line)
+    return patterns
+
+
+def _compile_dockerignore_regex(pattern: str) -> re.Pattern[str]:
+    """Translate a Docker .dockerignore pattern into a regex where '*' never crosses '/'."""
+    pat = pattern.strip("/")
+    i = 0
+    out = ["^"]
+    n = len(pat)
+    while i < n:
+        if pat[i : i + 3] == "**/":
+            out.append("(?:.*/)?")
+            i += 3
+        elif pat[i : i + 2] == "**":
+            out.append(".*")
+            i += 2
+        elif pat[i] == "*":
+            out.append("[^/]*")
+            i += 1
+        elif pat[i] == "?":
+            out.append("[^/]")
+            i += 1
+        elif pat[i] == "[":
+            end = pat.find("]", i + 1)
+            if end != -1:
+                out.append(pat[i : end + 1])
+                i = end + 1
+            else:
+                out.append(re.escape(pat[i]))
+                i += 1
+        else:
+            out.append(re.escape(pat[i]))
+            i += 1
+    out.append("$")
+    return re.compile("".join(out))
+
+
+def _is_dockerignored(rel_path: str, patterns: list[str]) -> bool:
+    """Evaluate Docker-style ignore patterns (root-anchored unless using '**/')."""
+    normalized = rel_path.lstrip("/")
+    parts = normalized.split("/")
+    prefixes = ["/".join(parts[: i + 1]) for i in range(len(parts))]
+    ignored = False
+
+    for pattern in patterns:
+        negate = pattern.startswith("!")
+        pat = pattern[1:] if negate else pattern
+        regex = _compile_dockerignore_regex(pat)
+        if any(regex.match(candidate) for candidate in prefixes):
+            ignored = not negate
+
+    return ignored
+
+
+def _enable_sqlite_rag(db_session, monkeypatch):
+    """Patch pgvector cosine_distance and register json_extract_path_text on SQLite."""
+    monkeypatch.setattr(Vector.comparator_factory, "cosine_distance", lambda self, other: literal(0))
+
+    raw_conn = db_session.connection().connection.driver_connection
+
+    def _json_extract_path_text(raw, key):
+        if not raw:
+            return None
+        try:
+            data = json.loads(raw) if isinstance(raw, str) else raw
+            val = data.get(key)
+            return str(val) if val is not None else None
+        except Exception:
+            return None
+
+    raw_conn.create_function("json_extract_path_text", 2, _json_extract_path_text)
+
+
+class TestDockerIgnoreHygiene:
+    """Verify .dockerignore rules exclude sensitive/local files while keeping runtime assets."""
+
+    def test_backend_dockerignore_excludes_secrets_and_keeps_runtime_files(self):
+        dockerignore_path = BACKEND_DIR / ".dockerignore"
+        assert dockerignore_path.exists()
+        patterns = _parse_dockerignore(dockerignore_path)
+
+        must_exclude = [
+            ".env",
+            ".env.local",
+            ".env.production",
+            ".env.example",
+            "services/.env",
+            "talentpilot.db",
+            "test.db",
+            "data.db",
+            "scripts/local.db",
+            "gallup_report.pdf",
+            "scripts/raport_gallup.pdf",
+            ".venv/bin/python",
+            "tests/test_assistant.py",
+            "__pycache__/main.cpython-312.pyc",
+            "services/__pycache__/assistant_service.cpython-312.pyc",
+            ".pytest_cache/v/cache/nodeids",
+            "services/.pytest_cache/v/cache/nodeids",
+            "app.log",
+            "scripts/debug.log",
+        ]
+        for rel in must_exclude:
+            assert _is_dockerignored(rel, patterns), f"Expected backend/.dockerignore to exclude {rel}"
+
+        must_keep = [
+            "main.py",
+            "requirements.txt",
+            "start.sh",
+            "alembic.ini",
+            "alembic/env.py",
+            "alembic/versions/001_initial.py",
+            "scripts/seed_talents.py",
+            "services/assistant_service.py",
+            "routers/qa.py",
+        ]
+        for rel in must_keep:
+            assert not _is_dockerignored(rel, patterns), f"Expected backend/.dockerignore to keep {rel}"
+
+        # Mutation guard: verify helper enforces Docker's '/' boundary when '**/' lines are stripped
+        root_only_patterns = [p for p in patterns if "**/" not in p]
+        for nested in ("scripts/raport_gallup.pdf", "scripts/local.db", "scripts/debug.log"):
+            assert not _is_dockerignored(nested, root_only_patterns), (
+                f"Docker helper must not match nested {nested} without **/ rule"
+            )
+
+    def test_frontend_dockerignore_excludes_local_artifacts(self):
+        dockerignore_path = REPO_ROOT / "frontend" / ".dockerignore"
+        assert dockerignore_path.exists()
+        patterns = _parse_dockerignore(dockerignore_path)
+
+        must_exclude = [
+            ".env",
+            ".env.local",
+            ".env.production",
+            "app/.env.local",
+            "node_modules/next/package.json",
+            ".next/standalone/server.js",
+            ".git/HEAD",
+        ]
+        for rel in must_exclude:
+            assert _is_dockerignored(rel, patterns), f"Expected frontend/.dockerignore to exclude {rel}"
+
+        must_keep = [
+            "package.json",
+            "package-lock.json",
+            "next.config.ts",
+            "app/layout.tsx",
+            "public/logo.svg",
+        ]
+        for rel in must_keep:
+            assert not _is_dockerignored(rel, patterns), f"Expected frontend/.dockerignore to keep {rel}"
+
+
+class TestRagInstructionExclusion:
+    """Verify KnowledgeItem with section='instructions' never leaks into RAG context."""
+
+    def test_retrieve_knowledge_excludes_instructions(self, db_session, test_organization, monkeypatch):
+        _enable_sqlite_rag(db_session, monkeypatch)
+
+        instruction_item = KnowledgeItem(
+            title="Format prompt",
+            category="action_plan",
+            tags=[],
+            section="instructions",
+            content="SECRET_SYSTEM_FORMAT_INSTRUCTION",
+            embedding=[0.1] * 1536,
+            language="pl",
+            is_active=True,
+            organization_id=None,
+            metadata_json={"contentType": "intent_prompt", "render_mode": "structured"},
+        )
+        merytoryka_item = KnowledgeItem(
+            title="Achiever tips",
+            category="Talenty",
+            tags=["achiever"],
+            section="merytoryka",
+            content="Curated knowledge about Achiever.",
+            embedding=[0.1] * 1536,
+            language="pl",
+            is_active=True,
+            organization_id=None,
+            metadata_json={},
+        )
+        db_session.add_all([instruction_item, merytoryka_item])
+        db_session.commit()
+
+        results = retrieve_knowledge(db_session, test_organization.id, [0.1] * 1536, "pl", top_k=10)
+        result_ids = {item.id for item in results}
+
+        assert merytoryka_item.id in result_ids
+        assert instruction_item.id not in result_ids
+        assert all(item.section != "instructions" for item in results)
+
+    def test_retrieve_knowledge_with_reranking_excludes_instructions(
+        self, db_session, test_organization, monkeypatch
+    ):
+        _enable_sqlite_rag(db_session, monkeypatch)
+
+        instruction_item = KnowledgeItem(
+            title="Instruction rerank",
+            category="shadow_sides",
+            tags=[],
+            section="instructions",
+            content="SECRET_SYSTEM_FORMAT_INSTRUCTION",
+            embedding=[0.1] * 1536,
+            language="pl",
+            is_active=True,
+            organization_id=None,
+            metadata_json={"domain": "executing", "content_type": "prompt"},
+        )
+        faq_item = KnowledgeItem(
+            title="FAQ entry",
+            category="FAQ",
+            tags=[],
+            section="faq",
+            content="Useful FAQ knowledge.",
+            embedding=[0.1] * 1536,
+            language="pl",
+            is_active=True,
+            organization_id=test_organization.id,
+            metadata_json={"domain": "executing"},
+        )
+        db_session.add_all([instruction_item, faq_item])
+        db_session.commit()
+
+        results = retrieve_knowledge_with_reranking(
+            db_session,
+            test_organization.id,
+            [0.1] * 1536,
+            "pl",
+            top_k=10,
+            domain_hint="executing",
+        )
+        result_ids = {item.id for item in results}
+
+        assert faq_item.id in result_ids
+        assert instruction_item.id not in result_ids
+        assert all(item.section != "instructions" for item in results)
+
+
+class TestQaPiiAndInstructionFlow:
+    """Verify POST /api/v1/qa/query never leaks PII to INFO logs or instructions to sources."""
+
+    def test_qa_query_no_pii_in_info_logs_and_no_instructions_in_sources(
+        self, client, db_session, test_organization, caplog, monkeypatch
+    ):
+        _enable_sqlite_rag(db_session, monkeypatch)
+
+        user_email = "jan.kowalski.poufny@example.com"
+        user_question = "Poufne pytanie o konflikt w zespole w projekcie Alfa"
+        talent_label = "TajnyTalentOsiaganie"
+        llm_action_text = "Przeprowadź cotygodniową rozmowę 1:1 z zespołem"
+        instruction_marker = "INTERNAL_FORMAT_INSTRUCTION_DO_NOT_LEAK"
+
+        user = User(
+            email=user_email,
+            hashed_password=hash_password("password123"),
+            full_name="Jan Kowalski",
+            role=UserRole.USER,
+            organization_id=test_organization.id,
+            language="pl",
+        )
+        db_session.add(user)
+        db_session.flush()
+
+        talent = Talent(code="achiever", domain=GallupDomain.EXECUTING)
+        db_session.add(talent)
+        db_session.flush()
+        db_session.add(TalentTranslation(talent_id=talent.id, language="pl", name=talent_label))
+        db_session.add(UserTalent(user_id=user.id, talent_id=talent.id, rank=1))
+
+        instruction_item = KnowledgeItem(
+            title="Plan działania",
+            category="action_plan",
+            tags=[],
+            section="instructions",
+            content=instruction_marker,
+            embedding=[0.1] * 1536,
+            language="pl",
+            is_active=True,
+            organization_id=None,
+            metadata_json={"contentType": "intent_prompt", "render_mode": "structured"},
+        )
+        merytoryka_item = KnowledgeItem(
+            title="Wiedza merytoryczna",
+            category="Talenty",
+            tags=[],
+            section="merytoryka",
+            content="Merytoryczna wskazówka o zarządzaniu talentem.",
+            embedding=[0.1] * 1536,
+            language="pl",
+            is_active=True,
+            organization_id=None,
+            metadata_json={},
+        )
+        db_session.add_all([instruction_item, merytoryka_item])
+        db_session.commit()
+
+        token = create_access_token({"sub": str(user.id)})
+        headers = {"Authorization": f"Bearer {token}"}
+
+        json_llm_payload = json.dumps(
+            {
+                "response": {
+                    "message": (
+                        f"Talent: {talent_label}\n"
+                        "Kompetencja: Przywództwo\n"
+                        f"Akcja:\n1) {llm_action_text}"
+                    )
+                }
+            }
+        )
+
+        with patch("services.assistant_service.get_openrouter_client") as mock_client_fn:
+            mock_instance = MagicMock()
+            emb_resp = MagicMock()
+            emb_resp.data = [MagicMock(embedding=[0.1] * 1536)]
+            mock_instance.embeddings.create.return_value = emb_resp
+
+            intent_resp = MagicMock()
+            intent_resp.choices = [MagicMock(message=MagicMock(content="action_plan"))]
+            chat_resp = MagicMock()
+            chat_resp.choices = [MagicMock(message=MagicMock(content=json_llm_payload))]
+            mock_instance.chat.completions.create.side_effect = [intent_resp, chat_resp]
+            mock_client_fn.return_value = mock_instance
+
+            with caplog.at_level(logging.INFO):
+                response = client.post(
+                    "/api/v1/qa/query",
+                    json={"context": "self", "question": user_question, "language": "pl"},
+                    headers=headers,
+                )
+
+        assert response.status_code == 200
+        data = response.json()
+        assert data["render_mode"] == "structured"
+
+        # 1. Instruction item must never appear in RAG sources or prompt context
+        answer_record = (
+            db_session.query(GeneratedAnswer)
+            .filter(GeneratedAnswer.id == data["answer_id"])
+            .first()
+        )
+        assert answer_record is not None
+        assert merytoryka_item.id in answer_record.sources
+        assert instruction_item.id not in answer_record.sources
+
+        # Verify instruction_item content was NOT placed in the RAG knowledge section of the prompt
+        chat_call_messages = mock_instance.chat.completions.create.call_args_list[1].kwargs["messages"]
+        user_prompt = chat_call_messages[1]["content"]
+        rag_section = user_prompt.split("Kontekst wiedzy kuratorowanej:\n", 1)[1]
+        assert instruction_marker not in rag_section
+
+        # 2. INFO logs must NOT contain PII (email, question, talent names, raw LLM text)
+        info_logs = "\n".join(
+            rec.getMessage() for rec in caplog.records if rec.levelno == logging.INFO
+        )
+        assert user_email not in info_logs
+        assert user_question not in info_logs
+        assert talent_label not in info_logs
+        assert llm_action_text not in info_logs
+        assert instruction_marker not in info_logs
+
+        # Safe metadata must still be logged
+        assert "openai/gpt-4o-mini" in info_logs
+        assert "action_plan" in info_logs
+        assert "structured" in info_logs
+        assert f"question_len={len(user_question)}" in info_logs
+
+    def test_qa_stream_no_pii_in_info_logs(
+        self, client, db_session, test_organization, caplog, monkeypatch
+    ):
+        _enable_sqlite_rag(db_session, monkeypatch)
+
+        user_email = "stream.poufny@example.com"
+        user_question = "Poufne pytanie streamowe o komunikację w zespole"
+        user = User(
+            email=user_email,
+            hashed_password=hash_password("password123"),
+            full_name="Stream User",
+            role=UserRole.USER,
+            organization_id=test_organization.id,
+            language="pl",
+        )
+        db_session.add(user)
+        db_session.commit()
+
+        token = create_access_token({"sub": str(user.id)})
+        headers = {"Authorization": f"Bearer {token}"}
+
+        with (
+            patch("services.assistant_service.get_openrouter_client") as mock_client_fn,
+            patch("routers.qa.SessionLocal", return_value=db_session),
+            patch.object(db_session, "close", lambda: None),
+        ):
+            mock_instance = MagicMock()
+            emb_resp = MagicMock()
+            emb_resp.data = [MagicMock(embedding=[0.1] * 1536)]
+            mock_instance.embeddings.create.return_value = emb_resp
+
+            chunk = MagicMock()
+            chunk.choices = [MagicMock(delta=MagicMock(content="Przykładowa odpowiedź strumieniowa"))]
+            mock_instance.chat.completions.create.return_value = iter([chunk])
+            mock_client_fn.return_value = mock_instance
+
+            with caplog.at_level(logging.INFO):
+                response = client.post(
+                    "/api/v1/qa/query/stream",
+                    json={"context": "self", "question": user_question, "language": "pl"},
+                    headers=headers,
+                )
+
+        assert response.status_code == 200
+        info_logs = "\n".join(
+            rec.getMessage() for rec in caplog.records if rec.levelno == logging.INFO
+        )
+        assert user_email not in info_logs
+        assert user_question not in info_logs
+        assert "Przykładowa odpowiedź strumieniowa" not in info_logs
+        assert f"question_len={len(user_question)}" in info_logs
+
+    def test_parse_structured_answer_does_not_log_raw_text_at_info(self, caplog):
+        raw_secret = '{"message": "Talent: Tajny\\nKompetencja: Tajna\\nAkcja:\\n1) Sekretny tekst"}'
+        with caplog.at_level(logging.INFO):
+            parsed = parse_structured_answer(raw_secret)
+
+        assert parsed.talent == "Tajny"
+        info_logs = "\n".join(
+            rec.getMessage() for rec in caplog.records if rec.levelno == logging.INFO
+        )
+        assert "Sekretny tekst" not in info_logs
+        assert "Tajny" not in info_logs
+        assert "chars=" in info_logs

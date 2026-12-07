@@ -54,7 +54,7 @@ def parse_structured_answer(text: str) -> QAAnswer:
     fallback = False
 
     try:
-        logger.info(f"--- PARSING LLM TEXT ---\n{text}")
+        logger.info(f"--- PARSING LLM TEXT (chars={len(text)}) ---")
         
         # Proactively detect and parse JSON response format
         cleaned_text = text.strip()
@@ -81,7 +81,7 @@ def parse_structured_answer(text: str) -> QAAnswer:
                 
                 if msg_content:
                     text = msg_content
-                    logger.info(f"--- EXTRACTED JSON MESSAGE ---\n{text}")
+                    logger.info(f"--- EXTRACTED JSON MESSAGE (chars={len(text)}) ---")
         except Exception:
             pass
 
@@ -130,7 +130,8 @@ def query_qa(
     db: Session = Depends(get_db),
     current_user=Depends(get_current_user),
 ):
-    logger.info(f"--- QA QUERY START --- User: {current_user.email}, Q: {request.question}, Context: {request.context}")
+    safe_context = request.context if request.context in ("self", "team") else "other"
+    logger.info(f"--- QA QUERY START --- user_id={current_user.id}, question_len={len(request.question)}, context={safe_context}")
 
     language = request.language or current_user.language or "pl"
     target_user_id = request.target_user_id or current_user.id
@@ -252,7 +253,8 @@ def query_qa_stream(
     answer is generated non-streaming and emitted as a single delta + done,
     so the client uses one protocol either way.
     """
-    logger.info(f"--- QA STREAM START --- User: {current_user.email}, Q: {request.question}")
+    safe_context = request.context if request.context in ("self", "team") else "other"
+    logger.info(f"--- QA STREAM START --- user_id={current_user.id}, question_len={len(request.question)}, context={safe_context}")
 
     language = request.language or current_user.language or "pl"
     target_user_id = request.target_user_id or current_user.id
