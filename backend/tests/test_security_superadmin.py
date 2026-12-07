@@ -632,6 +632,39 @@ class TestBypass6PositiveRegressionsAndSuperadminSync:
         assert refreshed.is_ghost is True
         assert refreshed.is_superadmin is False
 
+        # created_by=None (e.g. external API pre-existing invite) is also blocked (403)
+        inv.created_by = None
+        db_session.commit()
+        res_none = client.post(
+            "/api/invitations/accept",
+            json={"token": raw_token, "password": "attackerpassword123"},
+        )
+        assert res_none.status_code == 403, res_none.text
+
+        # When invited by a Platform Superadmin, activation succeeds (200)
+        sa_inviter = User(
+            email="sa-inviter@example.com",
+            hashed_password=hash_password("password123"),
+            full_name="Platform Superadmin",
+            role=UserRole.ADMIN,
+            is_superadmin=True,
+            organization_id=test_organization.id,
+        )
+        db_session.add(sa_inviter)
+        db_session.flush()
+        inv.created_by = sa_inviter.id
+        db_session.commit()
+
+        res_ok = client.post(
+            "/api/invitations/accept",
+            json={"token": raw_token, "password": "legitpassword123"},
+        )
+        assert res_ok.status_code == 200, res_ok.text
+        db_session.expire_all()
+        activated = db_session.query(User).filter(User.id == ghost.id).first()
+        assert activated.is_active is True
+        assert activated.is_ghost is False
+
     def test_superadmin_emails_env_sync_runs_at_lifespan_startup_only(self, client, db_session, monkeypatch):
         """App lifespan startup promotes pre-existing accounts in SUPERADMIN_EMAILS idempotently without wholesale ADMIN promotion."""
         _, founder_me = _register_self_serve_admin(client, email="Founder@company.pl")
@@ -686,13 +719,14 @@ def test_alembic_is_superadmin_migration_upgrade_and_downgrade(tmp_path, monkeyp
                 "(1, 'RealOwner@Example.com', 'ADMIN', 1, 0), "
                 "(2, 'random-signup@example.com', 'ADMIN', 1, 0), "
                 "(3, 'ghost-owner@example.com', 'USER', 0, 1), "
-                "(4, 'inactive-owner@example.com', 'ADMIN', 0, 0)"
+                "(4, 'inactive-owner@example.com', 'ADMIN', 0, 0), "
+                "(5, 'active-ghost-owner@example.com', 'USER', 1, 1)"
             )
         )
 
     monkeypatch.setenv(
         "SUPERADMIN_EMAILS",
-        "realowner@example.com, ghost-owner@example.com, inactive-owner@example.com",
+        "realowner@example.com, ghost-owner@example.com, inactive-owner@example.com, active-ghost-owner@example.com",
     )
     monkeypatch.setenv("DATABASE_URL", db_url)
 
@@ -712,13 +746,14 @@ def test_alembic_is_superadmin_migration_upgrade_and_downgrade(tmp_path, monkeyp
         assert bool(rows["random-signup@example.com"]) is False
         assert bool(rows["ghost-owner@example.com"]) is False
         assert bool(rows["inactive-owner@example.com"]) is False
+        assert bool(rows["active-ghost-owner@example.com"]) is False
         idx_names = [row[1] for row in conn.execute(sa.text("PRAGMA index_list(users)")).fetchall()]
         assert "uq_users_email_lower" in idx_names
 
         # Functional unique index prevents case-variant duplicates at DB level
         with pytest.raises(IntegrityError):
             conn.execute(
-                sa.text("INSERT INTO users (id, email, role) VALUES (5, 'realowner@example.com', 'ADMIN')")
+                sa.text("INSERT INTO users (id, email, role) VALUES (6, 'realowner@example.com', 'ADMIN')")
             )
 
     command.downgrade(cfg, "c3d4e5f6a7b8")
