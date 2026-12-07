@@ -407,8 +407,31 @@ def get_accessible_user(
     return target_user
 
 
-def enforce_daily_query_limit(db: Session, user_id: int) -> None:
-    """Enforce per-user 24h query limit configured via AppSetting."""
+def discard_unanswered_query(db: Session, query_id: int) -> None:
+    """Delete a committed UserQuery whose answer could not be produced.
+
+    The query is committed before the LLM call (to release the daily-limit
+    lock), so without this a failed provider call would consume the user's
+    daily limit and shadow older answered rows in the exact-hash cache.
+    Errors here are logged, never raised: the caller re-raises the original.
+    """
+    try:
+        db.rollback()
+        db.query(UserQuery).filter(UserQuery.id == query_id).delete(synchronize_session=False)
+        db.commit()
+    except Exception:
+        db.rollback()
+        logger.exception("Could not discard unanswered UserQuery %s", query_id)
+
+
+def enforce_daily_query_limit(db: Session, user_id: int, *, lock: bool = True) -> None:
+    """Enforce per-user 24h query limit configured via AppSetting.
+
+    With ``lock=False`` this is a cheap pre-check, run before the paid
+    embedding call so an over-limit user costs nothing. It does not hold the
+    row lock, so the authoritative ``lock=True`` check must still run right
+    before the UserQuery insert.
+    """
     daily_limit_raw = get_setting(db, "daily_query_limit")
     if not daily_limit_raw:
         return
@@ -420,7 +443,8 @@ def enforce_daily_query_limit(db: Session, user_id: int) -> None:
     # the limit. Callers must insert and commit right after this call (no
     # network I/O in between). FOR NO KEY UPDATE does not conflict with FK
     # inserts referencing the user; it is a no-op on SQLite (tests).
-    db.query(User.id).filter(User.id == user_id).with_for_update(key_share=True).first()
+    if lock:
+        db.query(User.id).filter(User.id == user_id).with_for_update(key_share=True).first()
     since = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=24)
     usage_count = (
         db.query(UserQuery)

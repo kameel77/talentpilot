@@ -21,6 +21,7 @@ from schemas import (
 from services.assistant_service import (
     build_prompt,
     compute_question_hash,
+    discard_unanswered_query,
     enforce_daily_query_limit,
     generate_answer,
     get_accessible_user,
@@ -135,6 +136,8 @@ def query_qa(
     language = request.language or current_user.language or "pl"
     target_user_id = request.target_user_id or current_user.id
     target_user = get_accessible_user(db, current_user, target_user_id, active_org_id=active_org_id)
+    # Cheap pre-check: reject an over-limit user before the paid embedding call.
+    enforce_daily_query_limit(db, current_user.id, lock=False)
 
     # Reuse logic for history/caching if needed
     question_hash = compute_question_hash(request.question)
@@ -182,33 +185,38 @@ def query_qa(
     )
     db.add(user_query)
     db.commit()  # releases the daily-limit lock before the LLM call
+    query_id = user_query.id
 
-    talents = get_user_talents(db, target_user.id, language)
-    knowledge_items = retrieve_knowledge(db, active_org_id, query_embedding, language)
+    try:
+        talents = get_user_talents(db, target_user.id, language)
+        knowledge_items = retrieve_knowledge(db, active_org_id, query_embedding, language)
 
-    # Intent classification: classify question → retrieve matching instruction
-    intent = classify_intent(db, request.question, language)
-    instruction, render_mode = retrieve_instruction(db, intent, language)
-    logger.info(f"--- INTENT: {intent}, RENDER_MODE: {render_mode}, INSTRUCTION: {'found' if instruction else 'none'} ---")
+        # Intent classification: classify question → retrieve matching instruction
+        intent = classify_intent(db, request.question, language)
+        instruction, render_mode = retrieve_instruction(db, intent, language)
+        logger.info(f"--- INTENT: {intent}, RENDER_MODE: {render_mode}, INSTRUCTION: {'found' if instruction else 'none'} ---")
 
-    answer_text, model_name = generate_answer(
-        db,
-        request.question,
-        talents,
-        knowledge_items,
-        language,
-        instruction_content=instruction,
-    )
-    
-    sources = [item.id for item in knowledge_items]
-    generated_answer = GeneratedAnswer(
-        query_id=user_query.id,
-        answer_text=answer_text,
-        model_name=model_name,
-        sources=sources,
-    )
-    db.add(generated_answer)
-    db.commit()
+        answer_text, model_name = generate_answer(
+            db,
+            request.question,
+            talents,
+            knowledge_items,
+            language,
+            instruction_content=instruction,
+        )
+
+        sources = [item.id for item in knowledge_items]
+        generated_answer = GeneratedAnswer(
+            query_id=query_id,
+            answer_text=answer_text,
+            model_name=model_name,
+            sources=sources,
+        )
+        db.add(generated_answer)
+        db.commit()
+    except Exception:
+        discard_unanswered_query(db, query_id)
+        raise
 
     # Conditional parsing: only parse into structured format for "structured" render mode
     if render_mode == "structured":
@@ -223,7 +231,7 @@ def query_qa(
         )
 
     return QAQueryResponse(
-        query_id=user_query.id,
+        query_id=query_id,
         answer_id=generated_answer.id,
         answer=parsed_answer,
         answer_raw=answer_text,
@@ -258,6 +266,8 @@ def query_qa_stream(
     language = request.language or current_user.language or "pl"
     target_user_id = request.target_user_id or current_user.id
     target_user = get_accessible_user(db, current_user, target_user_id, active_org_id=active_org_id)
+    # Cheap pre-check: reject an over-limit user before the paid embedding call.
+    enforce_daily_query_limit(db, current_user.id, lock=False)
 
     # --- All DB pre-work happens here, inside the request-scoped session ---
     question_hash = compute_question_hash(request.question)
