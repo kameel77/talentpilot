@@ -1125,3 +1125,56 @@ class TestKAM503ReviewFollowups:
             headers=_auth_headers(coach),
         )
         assert retry.status_code == 200, retry.text
+
+    @pytest.mark.parametrize("failure", ["stream_error", "generate_error", "empty_answer"])
+    def test_failed_sse_answer_does_not_consume_daily_limit(self, client, db_session, monkeypatch, failure):
+        from openai import OpenAIError
+
+        _patch_sqlite_ai_pipeline(monkeypatch, db_session)
+        _org, coach, client_a, _client_b = self._setup_coach_with_two_clients(db_session)
+        db_session.add(AppSetting(key="daily_query_limit", value="1"))
+        db_session.add(
+            AppSetting(key="qa_streaming_enabled", value="false" if failure == "generate_error" else "true")
+        )
+        db_session.commit()
+
+        if failure == "stream_error":
+            def broken_stream(*_args, **_kwargs):
+                yield "Częściowa "
+                raise OpenAIError("provider dropped the stream")
+
+            monkeypatch.setattr("routers.qa.stream_answer_chunks", broken_stream)
+        elif failure == "generate_error":
+            def broken_generate(*_args, **_kwargs):
+                raise OpenAIError("provider unavailable")
+
+            monkeypatch.setattr("routers.qa.generate_answer", broken_generate)
+        else:
+            monkeypatch.setattr("routers.qa.stream_answer_chunks", lambda *_a, **_k: iter(["   "]))
+
+        body = {"context": "team", "question": "Pytanie przez SSE", "target_user_id": client_a.id}
+        res = client.post("/api/v1/qa/query/stream", json=body, headers=_auth_headers(coach))
+        assert res.status_code == 200, res.text
+        assert "event: error" in res.text
+        assert "event: done" not in res.text
+        db_session.expire_all()
+        assert db_session.query(UserQuery).filter(UserQuery.user_id == coach.id).count() == 0
+
+        _patch_sqlite_ai_pipeline(monkeypatch, db_session)
+        retry = client.post("/api/v1/qa/query/stream", json=body, headers=_auth_headers(coach))
+        assert retry.status_code == 200, retry.text
+        assert "event: done" in retry.text
+
+    def test_feedback_rejects_answer_behind_legacy_cross_target_pointer(self, client, db_session, monkeypatch):
+        _patch_sqlite_ai_pipeline(monkeypatch, db_session)
+        org, coach, client_a, client_b = self._setup_coach_with_two_clients(db_session)
+        row_a, _row_b, answer_b = self._seed_legacy_cross_target_pointer(
+            db_session, org, coach, client_a, client_b, "Pytanie legacy"
+        )
+
+        res = client.post(
+            "/api/v1/qa/feedback",
+            json={"query_id": row_a.id, "answer_id": answer_b.id, "rating": 5},
+            headers=_auth_headers(coach),
+        )
+        assert res.status_code == 404, res.text

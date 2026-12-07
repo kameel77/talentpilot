@@ -13,7 +13,7 @@ from sqlalchemy import or_, func
 from sqlalchemy.orm import Session
 
 from config import settings
-from models import KnowledgeItem, Talent, TalentTranslation, User, UserQuery, UserTalent
+from models import GeneratedAnswer, KnowledgeItem, Talent, TalentTranslation, User, UserQuery, UserTalent
 from services.settings_service import get_setting
 
 
@@ -407,6 +407,30 @@ def get_accessible_user(
     return target_user
 
 
+def matched_query_id_in_scope(db: Session, query: UserQuery) -> int | None:
+    """Id of the row ``query`` matched, if it is about the same subject.
+
+    The matched row counts only when it has the same organization, target
+    user and language. Rows written before f6b9f84 can point at a row about
+    another target user (find_similar_query then filtered by organization and
+    language only), and that person's answer must never be served, or rated,
+    as if it were about this one.
+    """
+    if query.matched_query_id is None or query.target_user_id is None:
+        return None
+    matched = (
+        db.query(UserQuery.id)
+        .filter(
+            UserQuery.id == query.matched_query_id,
+            UserQuery.organization_id == query.organization_id,
+            UserQuery.target_user_id == query.target_user_id,
+            UserQuery.language == query.language,
+        )
+        .first()
+    )
+    return matched.id if matched else None
+
+
 def discard_unanswered_query(db: Session, query_id: int) -> None:
     """Delete a committed UserQuery whose answer could not be produced.
 
@@ -417,7 +441,10 @@ def discard_unanswered_query(db: Session, query_id: int) -> None:
     """
     try:
         db.rollback()
-        db.query(UserQuery).filter(UserQuery.id == query_id).delete(synchronize_session=False)
+        has_answer = db.query(GeneratedAnswer.id).filter(GeneratedAnswer.query_id == query_id).exists()
+        db.query(UserQuery).filter(UserQuery.id == query_id, ~has_answer).delete(
+            synchronize_session=False
+        )
         db.commit()
     except Exception:
         db.rollback()

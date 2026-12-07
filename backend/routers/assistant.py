@@ -15,6 +15,7 @@ from services.assistant_service import (
     get_accessible_user,
     get_embedding,
     get_user_talents,
+    matched_query_id_in_scope,
     retrieve_knowledge,
 )
 
@@ -22,29 +23,10 @@ router = APIRouter()
 
 
 def latest_answer_for(db: Session, query: UserQuery) -> GeneratedAnswer | None:
-    """Answer of a query row: its own, else the one of the row it matched.
-
-    The matched row is followed only when it has the same organization,
-    target user and language. Rows written before f6b9f84 can point at a row
-    about another target user (find_similar_query then filtered by
-    organization and language only), and that person's answer must never be
-    served for this one.
-    """
-    query_ids = [query.id]
-    if query.matched_query_id is not None:
-        matched = (
-            db.query(UserQuery.id)
-            .filter(
-                UserQuery.id == query.matched_query_id,
-                UserQuery.organization_id == query.organization_id,
-                UserQuery.target_user_id == query.target_user_id,
-                UserQuery.language == query.language,
-            )
-            .first()
-        )
-        if matched:
-            query_ids.append(matched.id)
-    for query_id in query_ids:
+    """Answer of a query row: its own, else the in-scope row it matched."""
+    for query_id in (query.id, matched_query_id_in_scope(db, query)):
+        if query_id is None:
+            continue
         answer = (
             db.query(GeneratedAnswer)
             .filter(GeneratedAnswer.query_id == query_id)
