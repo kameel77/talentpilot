@@ -86,25 +86,34 @@ const DEFAULT_FORM: KnowledgeFormState = {
 
 // --- Helpers ---
 
-function buildMetadataJson(form: KnowledgeFormState): Record<string, unknown> {
+const ALLOWED_RENDER_MODES = new Set(["structured", "freeform"]);
+
+export function sanitizeRenderMode(value: unknown): string {
+    if (typeof value !== "string") return "";
+    const normalized = value.trim().toLowerCase();
+    return ALLOWED_RENDER_MODES.has(normalized) ? normalized : "";
+}
+
+export function buildMetadataJson(form: KnowledgeFormState): Record<string, unknown> {
     const meta: Record<string, unknown> = {};
     if (form.domain) meta.domain = form.domain;
     if (form.contentType) meta.content_type = form.contentType;
-    if (form.renderMode) meta.render_mode = form.renderMode;
+    const renderMode = sanitizeRenderMode(form.renderMode);
+    if (renderMode) meta.render_mode = renderMode;
     return meta;
 }
 
-function extractFormFromEntry(entry: KnowledgeItem): KnowledgeFormState {
-    const meta = (entry.metadata_json || {}) as Record<string, string>;
+export function extractFormFromEntry(entry: KnowledgeItem): KnowledgeFormState {
+    const meta = (entry.metadata_json || {}) as Record<string, unknown>;
     return {
         title: entry.title,
         category: entry.category,
         tags: entry.tags ?? [],
         content: entry.content,
         language: entry.language,
-        domain: meta.domain || "",
-        contentType: meta.content_type || "",
-        renderMode: meta.render_mode || "",
+        domain: typeof meta.domain === "string" ? meta.domain : "",
+        contentType: typeof meta.content_type === "string" ? meta.content_type : "",
+        renderMode: sanitizeRenderMode(meta.render_mode),
     };
 }
 
@@ -264,7 +273,7 @@ function KnowledgeFormFields({
                         value={form.renderMode}
                         onChange={(value) => setForm({ ...form, renderMode: value })}
                         options={[
-                            { value: "", label: "— domyślny (structured) —" },
+                            { value: "", label: "— domyślny (freeform) —" },
                             { value: "structured", label: "Structured (Talent/Kompetencja/Akcja)" },
                             { value: "freeform", label: "Freeform (swobodny tekst)" },
                         ]}

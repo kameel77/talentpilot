@@ -16,9 +16,9 @@ const { renderToStaticMarkup } = require("react-dom/server");
 
 const moduleCache = new Map();
 
-function loadTsModule(relPath) {
+function loadTsModule(relPath, stubs = {}) {
     const absPath = path.join(FRONTEND_ROOT, relPath);
-    if (moduleCache.has(absPath)) {
+    if (!Object.keys(stubs).length && moduleCache.has(absPath)) {
         return moduleCache.get(absPath).exports;
     }
 
@@ -34,15 +34,20 @@ function loadTsModule(relPath) {
     });
 
     const mod = { exports: {} };
-    moduleCache.set(absPath, mod);
+    if (!Object.keys(stubs).length) {
+        moduleCache.set(absPath, mod);
+    }
 
     const localRequire = (specifier) => {
+        if (Object.hasOwn(stubs, specifier)) {
+            return stubs[specifier];
+        }
         if (specifier.startsWith("@/")) {
             const sub = specifier.slice(2);
             const tsCandidate = [`${sub}.ts`, `${sub}.tsx`].find((p) =>
                 fs.existsSync(path.join(FRONTEND_ROOT, p))
             );
-            if (tsCandidate) return loadTsModule(tsCandidate);
+            if (tsCandidate) return loadTsModule(tsCandidate, stubs);
             return require(path.join(FRONTEND_ROOT, sub));
         }
         return require(specifier);
@@ -227,4 +232,80 @@ test("copyTextToClipboard returns false when both clipboard API and execCommand 
         if (prevDoc === undefined) delete globalThis.document;
         else Object.defineProperty(globalThis, "document", { configurable: true, value: prevDoc });
     }
+});
+
+test("KnowledgeEntryManager sanitizes invalid render_mode on load and buildMetadataJson", () => {
+    const noopComponent = () => null;
+    const { extractFormFromEntry, buildMetadataJson, sanitizeRenderMode } = loadTsModule(
+        "components/knowledge/KnowledgeEntryManager.tsx",
+        {
+            "next-intl": { useTranslations: () => (k) => k },
+            "lucide-react": new Proxy({}, { get: () => noopComponent }),
+            "@/lib/api": { api: {} },
+            "@/components/ui/badge": { Badge: noopComponent },
+            "@/components/ui/button": { Button: noopComponent },
+            "@/components/ui/card": {
+                Card: noopComponent,
+                CardContent: noopComponent,
+                CardDescription: noopComponent,
+                CardHeader: noopComponent,
+                CardTitle: noopComponent,
+            },
+            "@/components/ui/input": { Input: noopComponent },
+            "@/components/ui/textarea": { Textarea: noopComponent },
+            "@/components/knowledge/TagInput": { TagInput: noopComponent },
+            "@/lib/gallup-data": { DOMAIN_OPTIONS: [], DOMAIN_LABEL_MAP: {} },
+        }
+    );
+
+    assert.equal(sanitizeRenderMode("structured"), "structured");
+    assert.equal(sanitizeRenderMode(" Freeform "), "freeform");
+    assert.equal(sanitizeRenderMode("custom"), "");
+    assert.equal(sanitizeRenderMode(null), "");
+
+    const baseEntry = {
+        id: 1,
+        title: "Test entry",
+        category: "custom_intent",
+        tags: [],
+        section: "instructions",
+        content: "Body",
+        language: "pl",
+        is_active: true,
+        created_at: "2026-01-01T00:00:00Z",
+    };
+
+    const formInvalid = extractFormFromEntry({
+        ...baseEntry,
+        metadata_json: { domain: "executing", render_mode: "custom" },
+    });
+    assert.equal(formInvalid.renderMode, "");
+    assert.deepEqual(buildMetadataJson(formInvalid), { domain: "executing" });
+
+    const formValid = extractFormFromEntry({
+        ...baseEntry,
+        metadata_json: { render_mode: " Structured " },
+    });
+    assert.equal(formValid.renderMode, "structured");
+    assert.deepEqual(buildMetadataJson(formValid), { render_mode: "structured" });
+
+    assert.deepEqual(buildMetadataJson({ ...formInvalid, renderMode: "unexpected" }), {
+        domain: "executing",
+    });
+
+    const mgrSrc = fs.readFileSync(
+        path.join(FRONTEND_ROOT, "components/knowledge/KnowledgeEntryManager.tsx"),
+        "utf8"
+    );
+    assert.equal(mgrSrc.includes("— domyślny (freeform) —"), true);
+    assert.equal(mgrSrc.includes("— domyślny (structured) —"), false);
+});
+
+test("users/[id]/page.tsx uses inline copy fallback box without window.prompt", () => {
+    const pageSrc = fs.readFileSync(
+        path.join(FRONTEND_ROOT, "app/(dashboard)/dashboard/users/[id]/page.tsx"),
+        "utf8"
+    );
+    assert.equal(pageSrc.includes("window.prompt"), false);
+    assert.match(pageSrc, /setProfileLinkCopyFallbackUrl\(url\)/);
 });

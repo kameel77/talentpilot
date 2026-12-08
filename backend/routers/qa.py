@@ -500,7 +500,9 @@ def get_history(
     
     history = []
     for q, a in results:
-        mode = normalize_render_mode(a.render_mode, default="structured")
+        raw_mode = a.render_mode.strip() if isinstance(a.render_mode, str) else ""
+        history_default = "structured" if not raw_mode else "freeform"
+        mode = normalize_render_mode(a.render_mode, default=history_default)
         if mode == "structured":
             parsed_answer = parse_structured_answer(a.answer_text)
         else:
