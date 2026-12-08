@@ -298,11 +298,13 @@ def generate_answer(
     knowledge_items: Iterable[KnowledgeItem],
     language: str,
     instruction_content: str | None = None,
+    messages_override: list[dict] | None = None,
 ) -> tuple[str, str]:
     """Generate answer using LLM.
     
     Args:
         instruction_content: Optional format instruction from KB.
+        messages_override: Optional pre-built chat messages (e.g. from ContextAssembler).
     
     Raises:
         HTTPException: If LLM API call fails.
@@ -310,9 +312,13 @@ def generate_answer(
     try:
         client = get_openrouter_client()
         model_name = get_setting(db, "openrouter_chat_model")
-        messages = build_prompt(
-            db, question, talents, knowledge_items, language,
-            instruction_content=instruction_content,
+        messages = (
+            messages_override
+            if messages_override is not None
+            else build_prompt(
+                db, question, talents, knowledge_items, language,
+                instruction_content=instruction_content,
+            )
         )
         
         total_chars = sum(len(m.get("content", "")) for m in messages)

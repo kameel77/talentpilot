@@ -1,4 +1,5 @@
 """QA v1 router for Talent->Competency->Action flow."""
+import inspect
 import json
 import logging
 import re
@@ -33,8 +34,41 @@ from services.assistant_service import (
     retrieve_knowledge,
     stream_answer_chunks,
 )
+from services.context_assembler import assemble_qa_messages
 from services.intent_service import classify_intent
 from services.settings_service import get_setting
+
+
+def _call_generate_answer(
+    db: Session,
+    question: str,
+    talents,
+    knowledge_items,
+    language: str,
+    *,
+    instruction_content: str | None,
+    messages: list[dict],
+) -> tuple[str, str]:
+    """Invoke generate_answer passing assembled messages when supported (safe for test monkeypatches)."""
+    params = inspect.signature(generate_answer).parameters
+    if "messages_override" in params:
+        return generate_answer(
+            db,
+            question,
+            talents,
+            knowledge_items,
+            language,
+            instruction_content=instruction_content,
+            messages_override=messages,
+        )
+    return generate_answer(
+        db,
+        question,
+        talents,
+        knowledge_items,
+        language,
+        instruction_content=instruction_content,
+    )
 
 router = APIRouter(prefix="/v1/qa", tags=["qa-v1"])
 logger = logging.getLogger(__name__)
@@ -200,13 +234,25 @@ def query_qa(
         render_mode = normalize_render_mode(render_mode, default="freeform")
         logger.info(f"--- INTENT: {intent}, RENDER_MODE: {render_mode}, INSTRUCTION: {'found' if instruction else 'none'} ---")
 
-        answer_text, model_name = generate_answer(
+        messages = assemble_qa_messages(
+            db,
+            current_user=current_user,
+            target_user=target_user,
+            active_org_id=active_org_id,
+            question=request.question,
+            knowledge_items=knowledge_items,
+            language=language,
+            instruction_content=instruction,
+            team_id=request.team_id,
+        )
+        answer_text, model_name = _call_generate_answer(
             db,
             request.question,
             talents,
             knowledge_items,
             language,
             instruction_content=instruction,
+            messages=messages,
         )
 
         sources = [item.id for item in knowledge_items]
@@ -308,9 +354,16 @@ def query_qa_stream(
 
         streaming_enabled = get_setting(db, "qa_streaming_enabled").lower() == "true"
         model_name = get_setting(db, "openrouter_chat_model")
-        messages = build_prompt(
-            db, request.question, talents, knowledge_items, language,
+        messages = assemble_qa_messages(
+            db,
+            current_user=current_user,
+            target_user=target_user,
+            active_org_id=active_org_id,
+            question=request.question,
+            knowledge_items=knowledge_items,
+            language=language,
             instruction_content=instruction,
+            team_id=request.team_id,
         )
     except Exception:
         discard_unanswered_query(db, query_id)
@@ -331,9 +384,14 @@ def query_qa_stream(
                 # Toggle off: same protocol, single delta
                 session = SessionLocal()
                 try:
-                    text, _ = generate_answer(
-                        session, request.question, talents, knowledge_items,
-                        language, instruction_content=instruction,
+                    text, _ = _call_generate_answer(
+                        session,
+                        request.question,
+                        talents,
+                        knowledge_items,
+                        language,
+                        instruction_content=instruction,
+                        messages=messages,
                     )
                 finally:
                     session.close()

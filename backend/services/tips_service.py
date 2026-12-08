@@ -15,6 +15,7 @@ from services.assistant_service import (
     DOMAIN_LABELS,
 )
 from services.compare_service import compare_users, get_user_talents_for_compare
+from services.context_assembler import assemble_tip_context
 from services.settings_service import get_setting
 
 logger = logging.getLogger(__name__)
@@ -122,10 +123,20 @@ def prepare_daily_tip(
     except Exception:
         knowledge_section = ""
 
+    rich_context = assemble_tip_context(
+        db,
+        current_user=user,
+        target_user=user,
+        active_org_id=org_id,
+        language=language,
+    )
+
     user_message = (
         f"Talenty użytkownika:\n{talents_block}\n\n"
         f"Kontekst: {context_label}\n"
     )
+    if rich_context:
+        user_message += f"\nKontekst profilu i zespołu:\n{rich_context}\n"
     if knowledge_section:
         user_message += f"\nDodatkowa wiedza:\n{knowledge_section}\n"
     user_message += "\nWygeneruj wskazówkę."
@@ -191,6 +202,7 @@ def prepare_synergy_tip(
     current_user: User,
     target_user: User,
     language: str = "pl",
+    organization_id: int | None = None,
 ) -> dict:
     """Build everything needed for a synergy tip (shared by sync and SSE paths).
 
@@ -216,12 +228,23 @@ def prepare_synergy_tip(
     shared_names = [s["name"] for s in compare_result["shared_talents"]]
     shared_info = f"Wspólne talenty: {', '.join(shared_names)}" if shared_names else "Brak wspólnych talentów w Top 10."
 
+    org_id = organization_id or current_user.organization_id
+    rich_context = assemble_tip_context(
+        db,
+        current_user=current_user,
+        target_user=target_user,
+        active_org_id=org_id,
+        language=language,
+    )
+
     user_message = (
         f"Moje Top 5 talentów:\n{my_block}\n\n"
         f"Top 5 talentów osoby (imię: {target_user.full_name}):\n{their_block}\n\n"
         f"{shared_info}\n\n"
-        f"Wygeneruj 3-zdaniową instrukcję obsługi relacji."
     )
+    if rich_context:
+        user_message += f"Rozszerzony kontekst relacyjny i zespołowy:\n{rich_context}\n\n"
+    user_message += "Wygeneruj 3-zdaniową instrukcję obsługi relacji."
 
     return {
         "ready": True,
@@ -246,12 +269,19 @@ def generate_synergy_tip(
     current_user: User,
     target_user: User,
     language: str = "pl",
+    organization_id: int | None = None,
 ) -> dict:
     """Generate a synergy tip for interacting with a specific team member.
 
     Combines deterministic compare data with AI-generated interaction guide.
     """
-    prep = prepare_synergy_tip(db, current_user, target_user, language=language)
+    prep = prepare_synergy_tip(
+        db,
+        current_user,
+        target_user,
+        language=language,
+        organization_id=organization_id,
+    )
     if not prep["ready"]:
         return {
             "content": prep["content"],
