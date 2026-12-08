@@ -107,12 +107,19 @@ export function buildUpdateMetadataJson(form: KnowledgeFormState): Record<string
     return {
         domain: form.domain || "",
         content_type: form.contentType || "",
+        contentType: "",
         render_mode: sanitizeRenderMode(form.renderMode),
     };
 }
 
 export function extractFormFromEntry(entry: KnowledgeItem): KnowledgeFormState {
     const meta = (entry.metadata_json || {}) as Record<string, unknown>;
+    const contentType =
+        typeof meta.content_type === "string" && meta.content_type
+            ? meta.content_type
+            : typeof meta.contentType === "string"
+                ? meta.contentType
+                : "";
     return {
         title: entry.title,
         category: entry.category,
@@ -120,7 +127,7 @@ export function extractFormFromEntry(entry: KnowledgeItem): KnowledgeFormState {
         content: entry.content,
         language: entry.language,
         domain: typeof meta.domain === "string" ? meta.domain : "",
-        contentType: typeof meta.content_type === "string" ? meta.content_type : "",
+        contentType,
         renderMode: sanitizeRenderMode(meta.render_mode),
     };
 }

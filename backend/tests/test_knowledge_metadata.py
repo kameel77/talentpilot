@@ -86,6 +86,138 @@ class TestRetrieveInstructionContentType:
         assert content is None
         assert render_mode == "freeform"
 
+    def test_retrieve_instruction_orders_instructions_section_before_other_sections_then_id(
+        self, db_session
+    ):
+        from services.assistant_service import retrieve_instruction
+
+        _register_json_extract_path_text(db_session)
+        earlier_merytoryka = KnowledgeItem(
+            title="Wcześniejsza w merytoryce",
+            category="ordered_intent",
+            tags=[],
+            section="merytoryka",
+            content="Treść z merytoryki",
+            embedding=[0.1] * 1536,
+            language="pl",
+            is_active=True,
+            organization_id=None,
+            metadata_json={"content_type": "intent_prompt", "render_mode": "freeform"},
+        )
+        later_instructions = KnowledgeItem(
+            title="Późniejsza w instructions",
+            category="ordered_intent",
+            tags=[],
+            section="instructions",
+            content="Treść z instructions",
+            embedding=[0.1] * 1536,
+            language="pl",
+            is_active=True,
+            organization_id=None,
+            metadata_json={"content_type": "intent_prompt", "render_mode": "structured"},
+        )
+        db_session.add(earlier_merytoryka)
+        db_session.flush()
+        db_session.add(later_instructions)
+        db_session.commit()
+
+        content, render_mode = retrieve_instruction(db_session, "ordered_intent", "pl")
+        assert content == "Treść z instructions"
+        assert render_mode == "structured"
+
+        # When both are outside 'instructions', deterministic order falls back to lowest id
+        first_faq = KnowledgeItem(
+            title="Pierwsza FAQ",
+            category="tie_intent",
+            tags=[],
+            section="faq",
+            content="Pierwsza treść",
+            embedding=[0.1] * 1536,
+            language="pl",
+            is_active=True,
+            organization_id=None,
+            metadata_json={"content_type": "intent_prompt", "render_mode": "structured"},
+        )
+        second_merytoryka = KnowledgeItem(
+            title="Druga merytoryka",
+            category="tie_intent",
+            tags=[],
+            section="merytoryka",
+            content="Druga treść",
+            embedding=[0.1] * 1536,
+            language="pl",
+            is_active=True,
+            organization_id=None,
+            metadata_json={"content_type": "intent_prompt", "render_mode": "freeform"},
+        )
+        db_session.add(first_faq)
+        db_session.flush()
+        db_session.add(second_merytoryka)
+        db_session.commit()
+
+        tie_content, tie_mode = retrieve_instruction(db_session, "tie_intent", "pl")
+        assert tie_content == "Pierwsza treść"
+        assert tie_mode == "structured"
+
+
+class TestIntentServiceContentType:
+    """Tests for get_available_intents and classify_intent reading content_type."""
+
+    def test_get_available_intents_and_classify_intent_include_content_type_outside_instructions(
+        self, db_session, mock_openrouter
+    ):
+        from services.intent_service import classify_intent, get_available_intents
+
+        _register_json_extract_path_text(db_session)
+        item_snake = KnowledgeItem(
+            title="Plan działania",
+            category="action_plan",
+            tags=[],
+            section="merytoryka",
+            content="Zbuduj plan w 3 krokach.",
+            embedding=[0.1] * 1536,
+            language="pl",
+            is_active=True,
+            organization_id=None,
+            metadata_json={"content_type": "intent_prompt", "render_mode": "structured"},
+        )
+        item_camel = KnowledgeItem(
+            title="Ciemne strony",
+            category="shadow_sides",
+            tags=[],
+            section="faq",
+            content="Opisz ciemne strony.",
+            embedding=[0.1] * 1536,
+            language="pl",
+            is_active=True,
+            organization_id=None,
+            metadata_json={"contentType": "intent_prompt", "render_mode": "freeform"},
+        )
+        item_other = KnowledgeItem(
+            title="Zwykły wpis",
+            category="unrelated_faq",
+            tags=[],
+            section="faq",
+            content="Zwykła odpowiedź.",
+            embedding=[0.1] * 1536,
+            language="pl",
+            is_active=True,
+            organization_id=None,
+            metadata_json={"content_type": "qa_pair"},
+        )
+        db_session.add_all([item_snake, item_camel, item_other])
+        db_session.commit()
+
+        intents = get_available_intents(db_session, "pl")
+        categories = {entry["category"] for entry in intents}
+        assert "action_plan" in categories
+        assert "shadow_sides" in categories
+        assert "unrelated_faq" not in categories
+
+        mock_openrouter.chat.completions.create.return_value.choices[0].message.content = "action_plan"
+        classified = classify_intent(db_session, "Jak zaplanować tydzień?", "pl")
+        assert classified == "action_plan"
+
 
 class TestAdminKnowledgePatchMetadataMerge:
     """Tests for PATCH /api/admin/knowledge/{id} metadata merge semantics."""
@@ -247,3 +379,47 @@ class TestAdminKnowledgePatchMetadataMerge:
         assert meta["tags"] == ["nowy"]
         assert meta["source"] == "generated_answer"
         assert meta["query_id"] == 42
+
+    def test_patch_with_empty_legacy_content_type_removes_camel_case_key(
+        self, client, auth_headers_admin, db_session
+    ):
+        item = KnowledgeItem(
+            title="Legacy camelCase wpis",
+            category="action_plan",
+            tags=[],
+            section="merytoryka",
+            content="Treść",
+            embedding=[0.1] * 1536,
+            language="pl",
+            is_active=True,
+            organization_id=None,
+            metadata_json={
+                "source": "generated_answer",
+                "query_id": 99,
+                "contentType": "intent_prompt",
+                "render_mode": "structured",
+            },
+        )
+        db_session.add(item)
+        db_session.commit()
+        db_session.refresh(item)
+
+        resp = client.patch(
+            f"/api/admin/knowledge/{item.id}",
+            json={
+                "metadata_json": {
+                    "domain": "",
+                    "content_type": "intent_prompt",
+                    "contentType": "",
+                    "render_mode": "structured",
+                }
+            },
+            headers=auth_headers_admin,
+        )
+        assert resp.status_code == 200
+        meta = resp.json()["metadata_json"]
+        assert "contentType" not in meta
+        assert meta["content_type"] == "intent_prompt"
+        assert meta["render_mode"] == "structured"
+        assert meta["source"] == "generated_answer"
+        assert meta["query_id"] == 99

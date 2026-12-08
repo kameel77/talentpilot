@@ -296,6 +296,7 @@ test("KnowledgeEntryManager sanitizes invalid render_mode on load and buildMetad
     assert.deepEqual(buildUpdateMetadataJson(formInvalid), {
         domain: "executing",
         content_type: "",
+        contentType: "",
         render_mode: "",
     });
     assert.deepEqual(
@@ -307,9 +308,22 @@ test("KnowledgeEntryManager sanitizes invalid render_mode on load and buildMetad
         {
             domain: "executing",
             content_type: "intent_prompt",
+            contentType: "",
             render_mode: "structured",
         }
     );
+
+    const formLegacyContentType = extractFormFromEntry({
+        ...baseEntry,
+        metadata_json: { contentType: "intent_prompt", render_mode: "structured" },
+    });
+    assert.equal(formLegacyContentType.contentType, "intent_prompt");
+    assert.deepEqual(buildUpdateMetadataJson(formLegacyContentType), {
+        domain: "",
+        content_type: "intent_prompt",
+        contentType: "",
+        render_mode: "structured",
+    });
 
     const mgrSrc = fs.readFileSync(
         path.join(FRONTEND_ROOT, "components/knowledge/KnowledgeEntryManager.tsx"),
