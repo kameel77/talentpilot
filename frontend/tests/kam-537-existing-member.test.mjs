@@ -156,4 +156,33 @@ test("TeamDetailPage opens add-member modal without checkLimit and PersonForm ha
     assert.ok(personFormSrc.includes("getActiveExistingUser"));
     assert.ok(personFormSrc.includes("api.teams.addMember"));
     assert.ok(personFormSrc.includes("ExistingMemberPrompt"));
+
+    const handleFileMatch = personFormSrc.match(/const handleFile =[\s\S]*?\n    \};/);
+    assert.ok(handleFileMatch, "handleFile must exist");
+    assert.ok(
+        handleFileMatch[0].includes('!("teamId" in target)'),
+        "handleFile must skip checkLimit('profiles') pre-check for teamId targets"
+    );
+    assert.ok(
+        handleFileMatch[0].includes("setExistingMemberCandidate(null)"),
+        "handleFile must clear stale existingMemberCandidate"
+    );
+    assert.ok(
+        handleFileMatch[0].includes("getPlanLimitDetails(err)"),
+        "handleFile must not overwrite name or show pdfParseError on 402 plan_limit_exceeded"
+    );
+
+    const handleSubmitMatch = personFormSrc.match(/const handleSubmit =[\s\S]*?\n    \};/);
+    assert.ok(handleSubmitMatch, "handleSubmit must exist");
+    assert.ok(handleSubmitMatch[0].includes('!("teamId" in target)'));
+    assert.ok(handleSubmitMatch[0].includes("getPlanLimitDetails(err)"));
+    assert.equal(
+        personFormSrc.includes("getApiErrorMessage"),
+        false,
+        "PersonForm must use translated t('error') rather than raw backend messages"
+    );
+    assert.ok(
+        /onChange=\{\(\) => \{\s*setSource\(opt\.value\);\s*setExistingMemberCandidate\(null\);/.test(personFormSrc),
+        "Changing talent source radio must clear stale existingMemberCandidate"
+    );
 });

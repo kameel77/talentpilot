@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { Loader2 } from "lucide-react";
 import { api, GhostInviteResponse } from "@/lib/api";
 import { getLocaleFromCookie } from "@/lib/locale";
-import { ActiveExistingUser, cn, getActiveExistingUser, getApiErrorMessage } from "@/lib/utils";
+import { ActiveExistingUser, cn, getActiveExistingUser, getPlanLimitDetails } from "@/lib/utils";
 import { ExistingMemberPrompt } from "@/components/teams/ExistingMemberPrompt";
 import { Button } from "@/components/ui/button";
 import { parseGallupPdf, TopTalent } from "./parseGallupPdf";
@@ -56,9 +56,10 @@ export function PersonForm({ target, submitLabel, onAdded, onChange }: PersonFor
     };
 
     const handleFile = async (file: File) => {
-        if (!(await api.billing.checkLimit("profiles"))) return;
+        if (!("teamId" in target) && !(await api.billing.checkLimit("profiles"))) return;
         setParsing(true);
         setError("");
+        setExistingMemberCandidate(null);
         setRankings(null);
         setTopTalents([]);
         try {
@@ -67,7 +68,10 @@ export function PersonForm({ target, submitLabel, onAdded, onChange }: PersonFor
             setNameDetected(parsed.nameDetected);
             setRankings(parsed.rankings);
             setTopTalents(parsed.topTalents);
-        } catch {
+        } catch (err: unknown) {
+            if (getPlanLimitDetails(err)) {
+                return;
+            }
             setError(t("pdfParseError"));
             setName(file.name.replace(/\.pdf$/i, ""));
             setNameDetected(false);
@@ -124,7 +128,10 @@ export function PersonForm({ target, submitLabel, onAdded, onChange }: PersonFor
                 setExistingMemberCandidate(candidate);
                 return;
             }
-            setError(getApiErrorMessage(err, t("error")));
+            if (getPlanLimitDetails(err)) {
+                return;
+            }
+            setError(t("error"));
         } finally {
             setBusy(false);
         }
@@ -143,8 +150,8 @@ export function PersonForm({ target, submitLabel, onAdded, onChange }: PersonFor
                 hasTalents: false,
             });
             reset();
-        } catch (err: unknown) {
-            setError(getApiErrorMessage(err, t("error")));
+        } catch {
+            setError(t("error"));
         } finally {
             setAddingExistingMember(false);
         }
@@ -175,7 +182,11 @@ export function PersonForm({ target, submitLabel, onAdded, onChange }: PersonFor
                                 type="radio"
                                 name={`talentSource-${fileInputId}`}
                                 checked={source === opt.value}
-                                onChange={() => setSource(opt.value)}
+                                onChange={() => {
+                                    setSource(opt.value);
+                                    setExistingMemberCandidate(null);
+                                    setError("");
+                                }}
                                 className="text-primary focus:ring-primary mt-0.5"
                             />
                             <span className="flex flex-col">
