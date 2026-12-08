@@ -106,6 +106,7 @@ def _can_access_thread_target(
     db: Session,
     current_user: User,
     thread: ConversationThread,
+    access_cache: dict[int, bool] | None = None,
 ) -> bool:
     """Return True if the thread's target user is accessible to current_user."""
     if thread.target_user_id is None:
@@ -114,7 +115,12 @@ def _can_access_thread_target(
         return True
     if thread.target_user is None:
         return False
-    return check_user_access(db, current_user, thread.target_user)
+    if access_cache is not None and thread.target_user_id in access_cache:
+        return access_cache[thread.target_user_id]
+    allowed = check_user_access(db, current_user, thread.target_user)
+    if access_cache is not None:
+        access_cache[thread.target_user_id] = allowed
+    return allowed
 
 
 def _resolve_thread_context(
@@ -773,10 +779,11 @@ def list_threads(
         .all()
     )
 
+    access_cache: dict[int, bool] = {}
     visible_rows = [
         (thread, msg_count)
         for thread, msg_count in rows
-        if _can_access_thread_target(db, current_user, thread)
+        if _can_access_thread_target(db, current_user, thread, access_cache=access_cache)
     ]
 
     summaries: list[QAThreadSummary] = []

@@ -19,6 +19,7 @@ from models import (
     OrganizationAccess,
     Team,
     User,
+    UserQuery,
     UserRole,
 )
 from services.context_assembler import (
@@ -796,6 +797,8 @@ class TestConversationThreadsEndpoints:
         assert detail_revoked.status_code == 404
         assert detail_revoked.json()["detail"] == "Thread not found"
 
+        query_count_before_revoked = db_session.query(UserQuery).count()
+
         append_sync_revoked = client.post(
             "/api/v1/qa/query",
             json={"context": "team", "target_user_id": member.id, "thread_id": team_tid, "question": "Kolejne pytanie?"},
@@ -811,6 +814,7 @@ class TestConversationThreadsEndpoints:
         )
         assert append_stream_revoked.status_code == 404
         assert append_stream_revoked.json()["detail"] == "Thread not found"
+        assert db_session.query(UserQuery).count() == query_count_before_revoked
 
         # Self threads remain visible and appendable
         assert client.get(f"/api/v1/qa/threads/{self_tid}", headers=_auth_headers(manager, org.id)).status_code == 200
@@ -839,7 +843,7 @@ class TestConversationThreadsEndpoints:
             headers=_auth_headers(manager, org.id),
         ).status_code == 200
 
-    def test_list_threads_pagination_skips_inaccessible_targets(self, client, db_session):
+    def test_list_threads_pagination_skips_inaccessible_targets(self, client, db_session, monkeypatch):
         from datetime import datetime, timedelta, timezone
 
         org = Organization(name="Pagination Access Org")
@@ -904,9 +908,20 @@ class TestConversationThreadsEndpoints:
         db_session.add_all([t_vis_old, t_hid_deleted, t_vis_mid, t_hid_stranger, t_vis_new, t_hid_top])
         db_session.commit()
 
+        real_check_user_access = qa_router.check_user_access
+        checked_target_ids: list[int] = []
+
+        def tracked_check_user_access(db, current_user, target_user):
+            checked_target_ids.append(target_user.id)
+            return real_check_user_access(db, current_user, target_user)
+
+        monkeypatch.setattr(qa_router, "check_user_access", tracked_check_user_access)
+
         page_1 = client.get("/api/v1/qa/threads?limit=2&offset=0", headers=_auth_headers(viewer, org.id))
         assert page_1.status_code == 200
         assert [item["id"] for item in page_1.json()] == [t_vis_new.id, t_vis_mid.id]
+        # Stranger appears in 2 threads and teammate in 1: check_user_access runs once per distinct target_user_id
+        assert sorted(checked_target_ids) == sorted([stranger.id, teammate.id])
 
         page_2 = client.get("/api/v1/qa/threads?limit=2&offset=2", headers=_auth_headers(viewer, org.id))
         assert page_2.status_code == 200
