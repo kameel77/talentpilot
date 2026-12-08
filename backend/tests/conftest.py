@@ -40,7 +40,7 @@ TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engin
 
 def pytest_runtest_setup(item):
     """Skip @pytest.mark.postgres tests when TEST_POSTGRES_URL is not set."""
-    if "postgres" in item.keywords and not os.environ.get("TEST_POSTGRES_URL", "").strip():
+    if item.get_closest_marker("postgres") is not None and not os.environ.get("TEST_POSTGRES_URL", "").strip():
         pytest.skip("TEST_POSTGRES_URL is not set — skipping PostgreSQL integration test")
 
 

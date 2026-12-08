@@ -82,7 +82,7 @@ def _run_concurrent_workers(
         finally:
             session.close()
 
-    threads = [threading.Thread(target=worker, args=(i,)) for i in range(num_workers)]
+    threads = [threading.Thread(target=worker, args=(i,), daemon=True) for i in range(num_workers)]
     for thread in threads:
         thread.start()
     for thread in threads:
