@@ -9,6 +9,7 @@ from config import settings
 from database import get_db
 from models import User, UserRole, user_teams, Team, UserTalent
 from services.email_service import send_team_added_email, send_invitation_email
+from services.smart_replace_service import perform_smart_replace
 from schemas import UserCreate, UserUpdate, UserResponse, UserDetailResponse, PasswordChangeRequest, AdminRoleUpdate, MoveOrganizationRequest
 from auth import (
     get_current_user,
@@ -678,45 +679,17 @@ def replace_user(
         raise HTTPException(status_code=404, detail="User not found")
 
     is_pending_ghost = validate_smart_replace_targets(db, current_user, ghost_user, existing_user)
+    talents_transferred = db.query(UserTalent).filter(UserTalent.user_id == ghost_user.id).count()
+    ghost_teams = perform_smart_replace(
+        db,
+        current_user,
+        ghost_user,
+        existing_user,
+        is_pending_ghost=is_pending_ghost,
+    )
+    team_names = [team.name for team in ghost_teams]
 
-    # 1. Transfer talents from ghost → existing (overwrite — ghost's are newer)
-    ghost_talents = db.query(UserTalent).filter(UserTalent.user_id == ghost_user.id).all()
-    if ghost_talents:
-        db.query(UserTalent).filter(UserTalent.user_id == existing_user.id).delete()
-        for ut in ghost_talents:
-            ut.user_id = existing_user.id
-        db.flush()
-
-    # 2. Transfer manual fields (only if ghost has data and existing doesn't)
-    for field in ['superpowers', 'motivators', 'blockers', 'feedback_style',
-                  'superpowers_en', 'motivators_en', 'blockers_en', 'feedback_style_en',
-                  'job_title', 'job_title_en']:
-        ghost_val = getattr(ghost_user, field, None)
-        existing_val = getattr(existing_user, field, None)
-        if ghost_val and not existing_val:
-            setattr(existing_user, field, ghost_val)
-
-    # 3. Find all teams ghost belongs to and add existing user
-    ghost_teams = db.query(Team).filter(Team.members.any(User.id == ghost_user.id)).all()
-    team_names = []
-    for team in ghost_teams:
-        if existing_user not in team.members:
-            team.members.append(existing_user)
-        if team.manager_id == ghost_user.id:
-            team.manager_id = existing_user.id
-        if ghost_user in team.members:
-            team.members.remove(ghost_user)
-        team_names.append(team.name)
-
-    # 4. Delete pending ghost user; soft-archive duplicate non-ghost/active account (ADMIN/superadmin merge)
-    if is_pending_ghost:
-        db.delete(ghost_user)
-    else:
-        ghost_user.is_active = False
-
-    db.commit()
-
-    # 5. Send email notification
+    # Send email notification
     try:
         org_name = ghost_teams[0].organization.name if ghost_teams and ghost_teams[0].organization else "TalentPilot"
         for team in ghost_teams:
@@ -736,7 +709,7 @@ def replace_user(
             "full_name": existing_user.full_name,
             "email": existing_user.email,
         },
-        "talents_transferred": len(ghost_talents) if ghost_talents else 0,
+        "talents_transferred": talents_transferred,
         "teams_joined": team_names,
     }
 

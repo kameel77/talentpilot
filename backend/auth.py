@@ -258,6 +258,21 @@ def get_current_active_org_id(
     )
 
 
+def accessible_org_ids(db: Session, user: User) -> set[int]:
+    """Return the set of organization IDs the user can access for team operations."""
+    from models import Organization, OrganizationAccess, UserRole
+
+    if getattr(user, "is_superadmin", False):
+        return {org_id for (org_id,) in db.query(Organization.id).all()}
+    org_ids = {user.organization_id}
+    if user.role == UserRole.COACH:
+        access_rows = db.query(OrganizationAccess.organization_id).filter(
+            OrganizationAccess.user_id == user.id
+        ).all()
+        org_ids.update(org_id for (org_id,) in access_rows)
+    return org_ids
+
+
 def check_org_access(db: Session, user: User, organization_id: int) -> bool:
     """
     Check if a user has access to the given organization.

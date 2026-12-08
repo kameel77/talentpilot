@@ -17,7 +17,7 @@ import { Label } from "@/components/ui/label";
 import { TeamHeaderActions, isPrivilegedTeamRole } from "@/components/teams/TeamHeaderActions";
 import { UserPlus, Trash2, ChevronDown, Check, Crown, Edit2, Search, FileText, X, Loader2, AlertTriangle } from "lucide-react";
 import { GALLUP_TALENTS, getDomainStyle, GallupDomain } from "@/lib/gallup-data";
-import { isPlaceholderEmail, getApiErrorMessage } from "@/lib/utils";
+import { isPlaceholderEmail, getApiErrorCode, getApiErrorMessage } from "@/lib/utils";
 
 
 interface MemberResult {
@@ -89,6 +89,7 @@ export default function TeamDetailPage() {
         ghostUserId: number;
     } | null>(null);
     const [replacingMember, setReplacingMember] = useState(false);
+    const [replaceError, setReplaceError] = useState('');
     const [membersSearch, setMembersSearch] = useState('');
     const [membersExpanded, setMembersExpanded] = useState(false);
 
@@ -214,6 +215,7 @@ export default function TeamDetailPage() {
                         existingUser: detail.existing_user,
                         ghostUserId: editingMember.id as number,
                     });
+                    setReplaceError('');
                     setEditingMember(null);
                     return;
                 }
@@ -226,13 +228,17 @@ export default function TeamDetailPage() {
     const handleReplaceMember = async () => {
         if (!conflictData) return;
         setReplacingMember(true);
+        setReplaceError('');
         try {
             await api.teams.replaceMember(teamId, conflictData.ghostUserId, conflictData.existingUser.id);
             setConflictData(null);
             await loadTeamData();
         } catch (err) {
             console.error(err);
-            alert(getApiErrorMessage(err, tCommon('error')));
+            const msg = getApiErrorCode(err) === 'EXISTING_USER_HAS_TALENTS'
+                ? t('existingUserHasTalentsError')
+                : getApiErrorMessage(err, tCommon('error'));
+            setReplaceError(msg);
         } finally {
             setReplacingMember(false);
         }
@@ -749,7 +755,7 @@ export default function TeamDetailPage() {
             </Dialog>
 
             {/* Email Conflict — Replace Member Dialog */}
-            <Dialog open={!!conflictData} onOpenChange={(open) => !open && setConflictData(null)}>
+            <Dialog open={!!conflictData} onOpenChange={(open) => { if (!open) { setConflictData(null); setReplaceError(''); } }}>
                 <DialogContent className="max-w-md">
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2">
@@ -776,8 +782,13 @@ export default function TeamDetailPage() {
                             <p className="text-sm text-slate-600">
                                 {t('emailConflictBody')}
                             </p>
+                            {replaceError && (
+                                <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-700">
+                                    {replaceError}
+                                </div>
+                            )}
                             <div className="flex justify-end gap-3 pt-2">
-                                <Button variant="outline" onClick={() => setConflictData(null)} disabled={replacingMember}>
+                                <Button variant="outline" onClick={() => { setConflictData(null); setReplaceError(''); }} disabled={replacingMember}>
                                     {tCommon('cancel')}
                                 </Button>
                                 <Button onClick={handleReplaceMember} disabled={replacingMember}>
