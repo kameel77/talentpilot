@@ -123,7 +123,19 @@ def test_coach_client_org_workspace_and_billing_customer_orgs_untouched(scratch_
         plan=PlanTier.FREE,
         subscription_status=SubscriptionStatus.FREE,
     )
-    db.add_all([coach_workspace, coach_client, billing_customer_org, non_coach_with_admin_access])
+    company_with_inactive_coach = Organization(
+        name="Company With Inactive Coach",
+        is_workspace=False,
+        plan=PlanTier.FREE,
+        subscription_status=SubscriptionStatus.FREE,
+    )
+    db.add_all([
+        coach_workspace,
+        coach_client,
+        billing_customer_org,
+        non_coach_with_admin_access,
+        company_with_inactive_coach,
+    ])
     db.flush()
 
     coach_user = User(
@@ -131,6 +143,15 @@ def test_coach_client_org_workspace_and_billing_customer_orgs_untouched(scratch_
         hashed_password="x",
         full_name="Coach",
         role=UserRole.COACH,
+        is_active=True,
+        organization_id=coach_workspace.id,
+    )
+    inactive_coach_user = User(
+        email="inactive-coach@example.com",
+        hashed_password="x",
+        full_name="Inactive Coach",
+        role=UserRole.COACH,
+        is_active=False,
         organization_id=coach_workspace.id,
     )
     admin_user = User(
@@ -140,10 +161,11 @@ def test_coach_client_org_workspace_and_billing_customer_orgs_untouched(scratch_
         role=UserRole.ADMIN,
         organization_id=non_coach_with_admin_access.id,
     )
-    db.add_all([coach_user, admin_user])
+    db.add_all([coach_user, inactive_coach_user, admin_user])
     db.flush()
 
     db.add(OrganizationAccess(user_id=coach_user.id, organization_id=coach_client.id))
+    db.add(OrganizationAccess(user_id=inactive_coach_user.id, organization_id=company_with_inactive_coach.id))
     db.add(OrganizationAccess(user_id=admin_user.id, organization_id=non_coach_with_admin_access.id))
     db.commit()
 
@@ -152,6 +174,7 @@ def test_coach_client_org_workspace_and_billing_customer_orgs_untouched(scratch_
         "coach_client": coach_client.id,
         "billing_customer_org": billing_customer_org.id,
         "non_coach_with_admin_access": non_coach_with_admin_access.id,
+        "company_with_inactive_coach": company_with_inactive_coach.id,
     }
     db.close()
 
@@ -173,6 +196,10 @@ def test_coach_client_org_workspace_and_billing_customer_orgs_untouched(scratch_
     company_after = db.query(Organization).filter(Organization.id == ids["non_coach_with_admin_access"]).first()
     assert company_after.subscription_status == SubscriptionStatus.TRIALING
     assert company_after.trial_ends_at is not None
+
+    inactive_coach_co_after = db.query(Organization).filter(Organization.id == ids["company_with_inactive_coach"]).first()
+    assert inactive_coach_co_after.subscription_status == SubscriptionStatus.TRIALING
+    assert inactive_coach_co_after.trial_ends_at is not None
     db.close()
 
 

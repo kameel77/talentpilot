@@ -13,10 +13,14 @@ Scope:
   `subscription_status = 'free'`, with `trial_ends_at IS NULL` and
   `billing_customer_id IS NULL`.
 - Excludes coach client organizations — i.e., any organization referenced by an
-  `organization_access` row belonging to a user with `role = 'COACH'`. A coach's
-  client organization bills against the coach's workspace (`plan_limits`), and
-  setting `trialing` on the client org itself would switch `has_own_paid_or_trial`
-  and `managed_by_coach` UI behavior.
+  `organization_access` row belonging to an active user with `role = 'COACH'`
+  and a non-null `organization_id` (matching
+  `plan_limits.resolve_billing_organization_for_org`). A coach's client
+  organization bills against the coach's workspace (`plan_limits`), and setting
+  `trialing` on the client org itself would switch `has_own_paid_or_trial` and
+  `managed_by_coach` UI behavior. Conversely, if a company's only guest coach
+  is deactivated (`is_active = false`), the company bills on its own and must
+  still receive the grace trial.
 
 Bounded + idempotent:
 - Only rows matching `is_workspace = false AND subscription_status = 'free' AND
@@ -78,6 +82,8 @@ users = sa.table(
     "users",
     sa.column("id", sa.Integer),
     sa.column("role", sa.String),
+    sa.column("is_active", sa.Boolean),
+    sa.column("organization_id", sa.Integer),
 )
 
 
@@ -92,6 +98,8 @@ def upgrade():
         )
         .where(organization_access.c.organization_id == organizations.c.id)
         .where(users.c.role == "COACH")
+        .where(users.c.is_active.is_(True))
+        .where(users.c.organization_id.isnot(None))
     )
 
     bind.execute(
