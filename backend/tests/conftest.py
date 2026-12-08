@@ -38,6 +38,12 @@ engine = create_engine(
 TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 
+def pytest_runtest_setup(item):
+    """Skip @pytest.mark.postgres tests when TEST_POSTGRES_URL is not set."""
+    if "postgres" in item.keywords and not os.environ.get("TEST_POSTGRES_URL", "").strip():
+        pytest.skip("TEST_POSTGRES_URL is not set — skipping PostgreSQL integration test")
+
+
 @pytest.fixture(scope="function")
 def db_session():
     """Create a new database session for each test."""
