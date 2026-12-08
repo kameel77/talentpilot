@@ -15,9 +15,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { TeamHeaderActions, isPrivilegedTeamRole } from "@/components/teams/TeamHeaderActions";
+import { ExistingMemberPrompt } from "@/components/teams/ExistingMemberPrompt";
 import { UserPlus, Trash2, ChevronDown, Check, Crown, Edit2, Search, FileText, X, Loader2, AlertTriangle } from "lucide-react";
 import { GALLUP_TALENTS, getDomainStyle, GallupDomain } from "@/lib/gallup-data";
-import { isPlaceholderEmail, getApiErrorCode, getApiErrorMessage } from "@/lib/utils";
+import { isPlaceholderEmail, getApiErrorCode, getApiErrorMessage, getActiveExistingUser, ActiveExistingUser } from "@/lib/utils";
 
 
 interface MemberResult {
@@ -80,11 +81,7 @@ export default function TeamDetailPage() {
     const [selectedTalents, setSelectedTalents] = useState<number[]>([0, 0, 0, 0, 0]);
     const [submitLoading, setSubmitLoading] = useState(false);
     const [error, setError] = useState("");
-    const [existingMemberCandidate, setExistingMemberCandidate] = useState<{
-        id: number;
-        full_name: string;
-        email: string;
-    } | null>(null);
+    const [existingMemberCandidate, setExistingMemberCandidate] = useState<ActiveExistingUser | null>(null);
     const [addingExistingMember, setAddingExistingMember] = useState(false);
 
     // Edit Member State
@@ -107,10 +104,8 @@ export default function TeamDetailPage() {
         if (!canAdd) return;
         pdfImportRef.current?.click();
     };
-    const handleOpenAddMember = async () => {
+    const handleOpenAddMember = () => {
         if (!isPrivileged) return;
-        const canAdd = await api.billing.checkLimit('profiles');
-        if (!canAdd) return;
         setShowAddMember(true);
     };
     type PdfImportStatus = 'pending' | 'processing' | 'success' | 'error';
@@ -201,29 +196,9 @@ export default function TeamDetailPage() {
 
         } catch (err: unknown) {
             console.error(err);
-            const axiosErr = err as {
-                response?: {
-                    status?: number;
-                    data?: {
-                        detail?:
-                            | {
-                                  code?: string;
-                                  message?: string;
-                                  existing_user?: { id: number; full_name: string; email: string };
-                              }
-                            | string;
-                    };
-                };
-            };
-            const detail = axiosErr?.response?.data?.detail;
-            if (
-                axiosErr?.response?.status === 409 &&
-                detail &&
-                typeof detail === "object" &&
-                detail.code === "ACTIVE_USER_EXISTS" &&
-                detail.existing_user
-            ) {
-                setExistingMemberCandidate(detail.existing_user);
+            const candidate = getActiveExistingUser(err);
+            if (candidate) {
+                setExistingMemberCandidate(candidate);
                 return;
             }
             const msg = getApiErrorMessage(err, tCommon('error'));
@@ -589,36 +564,11 @@ export default function TeamDetailPage() {
                                 </div>
 
                                 {existingMemberCandidate && (
-                                    <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950 space-y-3">
-                                        <div className="flex items-start gap-2.5">
-                                            <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
-                                            <div className="space-y-1">
-                                                <p className="font-semibold">{t('activeAccountExistsTitle')}</p>
-                                                <p className="text-amber-900">
-                                                    {t('activeAccountExistsDesc', {
-                                                        name: existingMemberCandidate.full_name,
-                                                        email: existingMemberCandidate.email,
-                                                    })}
-                                                </p>
-                                            </div>
-                                        </div>
-                                        <div className="flex justify-end">
-                                            <Button
-                                                type="button"
-                                                onClick={handleAddExistingMember}
-                                                disabled={addingExistingMember}
-                                            >
-                                                {addingExistingMember ? (
-                                                    <>
-                                                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                                                        {t('addingExistingMember')}
-                                                    </>
-                                                ) : (
-                                                    t('addExistingAccountToTeam')
-                                                )}
-                                            </Button>
-                                        </div>
-                                    </div>
+                                    <ExistingMemberPrompt
+                                        candidate={existingMemberCandidate}
+                                        loading={addingExistingMember}
+                                        onAdd={handleAddExistingMember}
+                                    />
                                 )}
 
                                 {error && (

@@ -271,7 +271,11 @@ export function AddClientFlow({ initialType, resume, onChange, onClose, onLeave 
                                     target={{ teamId }}
                                     submitLabel={t("addPerson")}
                                     onChange={onChange}
-                                    onAdded={(p) => setTeamPeople((prev) => [...prev, p])}
+                                    onAdded={(p) =>
+                                        setTeamPeople((prev) =>
+                                            prev.some((x) => x.userId === p.userId) ? prev : [...prev, p]
+                                        )
+                                    }
                                 />
                             </div>
                         )}
