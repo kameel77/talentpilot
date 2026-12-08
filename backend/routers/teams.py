@@ -80,6 +80,19 @@ class ReplaceMemberRequest(BaseModel):
     ghost_user_id: int
     existing_user_id: int
 
+class AddTeamMemberRequest(BaseModel):
+    user_id: int
+
+class AddTeamMemberUser(BaseModel):
+    id: int
+    full_name: str
+    email: str
+
+class AddTeamMemberResponse(BaseModel):
+    message: str
+    already_member: bool
+    user: AddTeamMemberUser
+
 router = APIRouter()
 
 
@@ -634,6 +647,84 @@ async def generate_matrix(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Integration error: {str(e)}"
         )
+
+@router.post("/{team_id}/members", response_model=AddTeamMemberResponse, status_code=status.HTTP_200_OK)
+def add_team_member(
+    team_id: int,
+    data: AddTeamMemberRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Add an existing active organization member to a team without invite token or modifying talents/credentials."""
+    if not getattr(current_user, "is_superadmin", False) and current_user.role not in (
+        UserRole.ADMIN,
+        UserRole.MANAGER,
+        UserRole.COACH,
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied. Required roles: ['admin', 'manager', 'coach']",
+        )
+
+    team = db.query(Team).filter(Team.id == team_id).first()
+    if not team:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Team not found",
+        )
+
+    if not check_org_access(db, current_user, team.organization_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied to this team",
+        )
+
+    if team.organization and team.organization.is_workspace:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cannot manage members in a private workspace team",
+        )
+
+    target_user = db.query(User).filter(User.id == data.user_id).first()
+    if not target_user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found",
+        )
+
+    if not check_user_access(db, current_user, target_user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied to this user",
+        )
+
+    if target_user.organization_id != team.organization_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="User belongs to a different organization",
+        )
+
+    if not target_user.is_active or target_user.is_ghost:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="User account must be active to be added directly; use an invitation for inactive or pending ghost accounts",
+        )
+
+    already_member = target_user in team.members
+    if not already_member:
+        team.members.append(target_user)
+        db.commit()
+
+    return AddTeamMemberResponse(
+        message="User is already a member of this team" if already_member else "Member added to team successfully",
+        already_member=already_member,
+        user=AddTeamMemberUser(
+            id=target_user.id,
+            full_name=target_user.full_name,
+            email=target_user.email,
+        ),
+    )
+
 
 @router.delete("/{team_id}/members/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
 def remove_team_member(

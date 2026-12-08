@@ -801,6 +801,20 @@ export const api = {
             await apiClient.delete(`/api/teams/${teamId}/members/${userId}`);
         },
 
+        addMember: async (
+            teamId: number,
+            userId: number
+        ): Promise<{
+            message: string;
+            already_member: boolean;
+            user: { id: number; full_name: string; email: string };
+        }> => {
+            const response = await apiClient.post(`/api/teams/${teamId}/members`, {
+                user_id: userId,
+            });
+            return response.data;
+        },
+
         replaceMember: async (teamId: number, ghostUserId: number, existingUserId: number) => {
             const response = await apiClient.post(`/api/teams/${teamId}/replace-member`, {
                 ghost_user_id: ghostUserId,
