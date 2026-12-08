@@ -76,7 +76,7 @@ def _patch_qa_pipeline(monkeypatch, db_session, *, render_mode: str, answer_text
     monkeypatch.setattr("routers.qa.retrieve_instruction", lambda _db, _intent, _lang: ("inst", render_mode))
     monkeypatch.setattr(
         "routers.qa.generate_answer",
-        lambda _db, _q, _talents, _kb, _lang, instruction_content=None: (answer_text, "test-model"),
+        lambda _db, _q, _talents, _kb, _lang, instruction_content=None, messages_override=None: (answer_text, "test-model"),
     )
     monkeypatch.setattr(
         "routers.qa.stream_answer_chunks",

@@ -1,17 +1,16 @@
 """QA v1 router for Talent->Competency->Action flow."""
-import inspect
 import json
 import logging
 import re
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
 from openai import OpenAIError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
-from auth import get_current_active_org_id, get_current_user
+from auth import check_org_access, get_current_active_org_id, get_current_user
 from database import SessionLocal, get_db
-from models import GeneratedAnswer, UserFeedback, UserQuery
+from models import GeneratedAnswer, Team, User, UserFeedback, UserQuery, UserRole
 from schemas import (
     QAAnswer,
     QAFeedbackRequest,
@@ -20,14 +19,12 @@ from schemas import (
     QAQueryResponse,
 )
 from services.assistant_service import (
-    build_prompt,
     compute_question_hash,
     discard_unanswered_query,
     enforce_daily_query_limit,
     generate_answer,
     get_accessible_user,
     get_embedding,
-    get_user_talents,
     matched_query_id_in_scope,
     normalize_render_mode,
     retrieve_instruction,
@@ -39,36 +36,36 @@ from services.intent_service import classify_intent
 from services.settings_service import get_setting
 
 
-def _call_generate_answer(
+def _validate_team_access(
     db: Session,
-    question: str,
-    talents,
-    knowledge_items,
-    language: str,
     *,
-    instruction_content: str | None,
-    messages: list[dict],
-) -> tuple[str, str]:
-    """Invoke generate_answer passing assembled messages when supported (safe for test monkeypatches)."""
-    params = inspect.signature(generate_answer).parameters
-    if "messages_override" in params:
-        return generate_answer(
-            db,
-            question,
-            talents,
-            knowledge_items,
-            language,
-            instruction_content=instruction_content,
-            messages_override=messages,
-        )
-    return generate_answer(
-        db,
-        question,
-        talents,
-        knowledge_items,
-        language,
-        instruction_content=instruction_content,
+    current_user: User,
+    target_user: User,
+    active_org_id: int,
+    team_id: int,
+) -> None:
+    """Validate explicit team_id belongs to active_org_id and is accessible for both caller and target."""
+    team = (
+        db.query(Team)
+        .options(selectinload(Team.members))
+        .filter(Team.id == team_id)
+        .first()
     )
+    if not team:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Team not found")
+    if team.organization_id != active_org_id or not check_org_access(db, current_user, team.organization_id):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied to this team")
+    if (
+        current_user.role == UserRole.USER
+        and not current_user.is_superadmin
+        and not any(m.id == current_user.id for m in team.members)
+    ):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied to this team")
+    if not any(m.id == target_user.id for m in team.members):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Target user is not a member of the specified team",
+        )
 
 router = APIRouter(prefix="/v1/qa", tags=["qa-v1"])
 logger = logging.getLogger(__name__)
@@ -173,39 +170,20 @@ def query_qa(
     language = request.language or current_user.language or "pl"
     target_user_id = request.target_user_id or current_user.id
     target_user = get_accessible_user(db, current_user, target_user_id, active_org_id=active_org_id)
+    if request.team_id is not None:
+        _validate_team_access(
+            db,
+            current_user=current_user,
+            target_user=target_user,
+            active_org_id=active_org_id,
+            team_id=request.team_id,
+        )
     # Cheap pre-check: reject an over-limit user before the paid embedding call.
     enforce_daily_query_limit(db, current_user.id, lock=False)
 
-    # Reuse logic for history/caching if needed
+    # /v1/qa answers depend on the asker's L1 lens, L3 dyadic delta, and L4 team graph,
+    # so responses are always generated fresh and never served from cross-user cache.
     question_hash = compute_question_hash(request.question)
-    
-    # DEBUG: Temporarily commented out cache to force regeneration
-    # existing_query = (
-    #     db.query(UserQuery)
-    #     .filter(
-    #         UserQuery.organization_id == current_user.organization_id,
-    #         UserQuery.question_hash == question_hash,
-    #         UserQuery.language == language,
-    #     )
-    #     .order_by(UserQuery.created_at.desc())
-    #     .first()
-    # )
-    # 
-    # if existing_query:
-    #     existing_answer = (
-    #         db.query(GeneratedAnswer)
-    #         .filter(GeneratedAnswer.query_id == existing_query.id)
-    #         .first()
-    #     )
-    #     if existing_answer:
-    #         logger.info(f"--- QA CACHE HIT --- Query ID: {existing_query.id}")
-    #         return QAQueryResponse(
-    #             query_id=existing_query.id,
-    #             answer_id=existing_answer.id,
-    #             answer=parse_structured_answer(existing_answer.answer_text)
-    #         )
-
-    # Generate new
     query_embedding = get_embedding(db, request.question)
 
     # Lock -> count -> insert -> commit with no network I/O in between.
@@ -225,7 +203,6 @@ def query_qa(
     query_id = user_query.id
 
     try:
-        talents = get_user_talents(db, target_user.id, language)
         knowledge_items = retrieve_knowledge(db, active_org_id, query_embedding, language)
 
         # Intent classification: classify question → retrieve matching instruction
@@ -245,14 +222,14 @@ def query_qa(
             instruction_content=instruction,
             team_id=request.team_id,
         )
-        answer_text, model_name = _call_generate_answer(
+        answer_text, model_name = generate_answer(
             db,
             request.question,
-            talents,
+            [],
             knowledge_items,
             language,
             instruction_content=instruction,
-            messages=messages,
+            messages_override=messages,
         )
 
         sources = [item.id for item in knowledge_items]
@@ -318,6 +295,14 @@ def query_qa_stream(
     language = request.language or current_user.language or "pl"
     target_user_id = request.target_user_id or current_user.id
     target_user = get_accessible_user(db, current_user, target_user_id, active_org_id=active_org_id)
+    if request.team_id is not None:
+        _validate_team_access(
+            db,
+            current_user=current_user,
+            target_user=target_user,
+            active_org_id=active_org_id,
+            team_id=request.team_id,
+        )
     # Cheap pre-check: reject an over-limit user before the paid embedding call.
     enforce_daily_query_limit(db, current_user.id, lock=False)
 
@@ -343,7 +328,6 @@ def query_qa_stream(
     query_id = user_query.id
 
     try:
-        talents = get_user_talents(db, target_user.id, language)
         knowledge_items = retrieve_knowledge(db, active_org_id, query_embedding, language)
         sources = [item.id for item in knowledge_items]
 
@@ -384,14 +368,14 @@ def query_qa_stream(
                 # Toggle off: same protocol, single delta
                 session = SessionLocal()
                 try:
-                    text, _ = _call_generate_answer(
+                    text, _ = generate_answer(
                         session,
                         request.question,
-                        talents,
+                        [],
                         knowledge_items,
                         language,
                         instruction_content=instruction,
-                        messages=messages,
+                        messages_override=messages,
                     )
                 finally:
                     session.close()
