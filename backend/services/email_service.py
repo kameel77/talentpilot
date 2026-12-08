@@ -52,7 +52,11 @@ class EmailService:
             logger.info("Email sent successfully to %s", masked_email)
         except Exception as e:
             cleaned_email = (to_email or "").strip()
-            error_msg = re.sub(re.escape(cleaned_email), masked_email, str(e), flags=re.IGNORECASE) if cleaned_email else str(e)
+            error_msg = (
+                re.sub(re.escape(cleaned_email), lambda _: masked_email, str(e), flags=re.IGNORECASE)
+                if cleaned_email
+                else str(e)
+            )
             logger.error("Failed to send email to %s via %s:%s: %s", masked_email, self.server, self.port, error_msg)
             # Nie rzucamy błędu dalej żeby nie zablokować API, ale zalogujemy to
 

@@ -99,23 +99,9 @@ def _is_dockerignored(rel_path: str, patterns: list[str]) -> bool:
     return ignored
 
 
-def _enable_sqlite_rag(db_session, monkeypatch):
-    """Patch pgvector cosine_distance and register json_extract_path_text on SQLite."""
+def _enable_sqlite_rag(_db_session, monkeypatch):
+    """Patch pgvector cosine_distance on SQLite (json_extract_path_text is registered in conftest.py)."""
     monkeypatch.setattr(Vector.comparator_factory, "cosine_distance", lambda self, other: literal(0))
-
-    raw_conn = db_session.connection().connection.driver_connection
-
-    def _json_extract_path_text(raw, key):
-        if not raw:
-            return None
-        try:
-            data = json.loads(raw) if isinstance(raw, str) else raw
-            val = data.get(key)
-            return str(val) if val is not None else None
-        except Exception:
-            return None
-
-    raw_conn.create_function("json_extract_path_text", 2, _json_extract_path_text)
 
 
 class TestDockerIgnoreHygiene:
@@ -713,7 +699,16 @@ class TestNonQaPiiLogging:
         info_plus_logs = "\n".join(
             rec.getMessage() for rec in caplog.records if rec.levelno >= logging.INFO
         )
-        for sensitive in ("achiever", "strategic", "Osiąganie", "Strateg", "TajnaNazwaPII", "Janina"):
+        for sensitive in (
+            "achiever",
+            "strategic",
+            "Osiąganie",
+            "Strateg",
+            "TajnaNazwaPII",
+            "Janina",
+            "jan_kowalski",
+            "jan_kowalski_gallup.pdf",
+        ):
             assert sensitive not in info_plus_logs
 
         # Even at DEBUG level, talent map/dict and raw unmapped names must not be logged
@@ -755,6 +750,18 @@ class TestNonQaPiiLogging:
         error_logs = "\n".join(rec.getMessage() for rec in caplog.records if rec.levelno >= logging.INFO)
         assert raw_email not in error_logs
         assert masked in error_logs
+
+        # Backslash in recipient email must not raise re.error during exception masking
+        caplog.clear()
+        backslash_email = r"a\1@example.com"
+        with patch("services.email_service.smtplib.SMTP") as mock_smtp:
+            mock_smtp.return_value.__enter__.side_effect = RuntimeError(f"550 {backslash_email} rejected")
+            with caplog.at_level(logging.INFO):
+                svc.send_email(backslash_email, "Temat", "<p>Treść</p>")
+
+        bs_logs = "\n".join(rec.getMessage() for rec in caplog.records if rec.levelno >= logging.INFO)
+        assert backslash_email not in bs_logs
+        assert "a***@example.com" in bs_logs
 
         # Unconfigured SMTP mock path must not log raw email, full_name, or invite token
         caplog.clear()

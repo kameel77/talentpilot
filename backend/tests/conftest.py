@@ -48,7 +48,9 @@ def _register_sqlite_pg_functions(dbapi_connection, _connection_record):
         try:
             data = json.loads(raw) if isinstance(raw, str) else raw
             val = data.get(key) if isinstance(data, dict) else None
-            return str(val) if val is not None else None
+            if val is None:
+                return None
+            return val if isinstance(val, str) else json.dumps(val)
         except Exception:
             return None
 
