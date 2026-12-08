@@ -14,6 +14,7 @@ services:
       DEBUG: ${DEBUG:-false}
       CORS_ORIGINS: ${CORS_ORIGINS:?CORS_ORIGINS is required}
       FRONTEND_URL: ${FRONTEND_URL:-}
+      SUPERADMIN_EMAILS: ${SUPERADMIN_EMAILS:-}
       REDIS_URL: ${REDIS_URL:?REDIS_URL is required}
       SMTP_SERVER: ${SMTP_SERVER:-smtp.gmail.com}
       SMTP_PORT: ${SMTP_PORT:-587}

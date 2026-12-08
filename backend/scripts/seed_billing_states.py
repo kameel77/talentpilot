@@ -22,16 +22,20 @@ from datetime import datetime, timedelta, timezone
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from sqlalchemy import func
+
 from config import settings
 from database import SessionLocal
 from models import Organization, OrganizationAccess, PlanTier, SubscriptionStatus, User, UserRole
 from auth import hash_password
+from utils import normalize_email
 
 SEED_PASSWORD = "seedpass123"
 
 
 def _get_or_create_coach(db, email: str, full_name: str):
-    coach = db.query(User).filter(User.email == email).first()
+    normalized_email = normalize_email(email)
+    coach = db.query(User).filter(func.lower(User.email) == normalized_email).first()
     if coach is not None:
         org = db.query(Organization).filter(Organization.id == coach.organization_id).first()
         return coach, org
@@ -41,7 +45,7 @@ def _get_or_create_coach(db, email: str, full_name: str):
     db.flush()
 
     coach = User(
-        email=email,
+        email=normalized_email,
         hashed_password=hash_password(SEED_PASSWORD),
         full_name=full_name,
         role=UserRole.COACH,

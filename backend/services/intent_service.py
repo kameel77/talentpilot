@@ -94,16 +94,16 @@ def classify_intent(db: Session, question: str, language: str) -> str:
 
         # Validate against known intents
         if raw_intent in valid_categories:
-            logger.info(f"Intent classified: '{raw_intent}' for question: '{question[:60]}...'")
+            logger.info(f"Intent classified: '{raw_intent}' (question_len={len(question)})")
             return raw_intent
 
         # Try partial match (in case LLM adds extra text)
         for category in valid_categories:
             if category in raw_intent:
-                logger.info(f"Intent partial match: '{category}' from '{raw_intent}'")
+                logger.info(f"Intent partial match: '{category}' (raw_len={len(raw_intent)})")
                 return category
 
-        logger.info(f"Intent not matched (LLM returned '{raw_intent}'), using default")
+        logger.info(f"Intent not matched (raw_len={len(raw_intent)}), using default")
         return DEFAULT_INTENT
 
     except OpenAIError as e:

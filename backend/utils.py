@@ -6,6 +6,17 @@ PLACEHOLDER_EMAIL_DOMAIN = "placeholder.talentpilot.local"
 INVITE_TTL_DAYS = 7
 
 
+def normalize_email(email: Optional[str]) -> str:
+    """Normalize an email address for case-insensitive lookup and storage."""
+    return (email or "").strip().lower()
+
+
+def parse_superadmin_emails(raw: Optional[str]) -> set[str]:
+    """Parse comma-separated SUPERADMIN_EMAILS string into normalized lowercase emails."""
+    cleaned = (raw or "").strip().strip('"').strip("'")
+    return {normalize_email(email) for email in cleaned.split(",") if email.strip()}
+
+
 def is_placeholder_email(email: Optional[str]) -> bool:
     """Check if an email address is a synthetic placeholder domain."""
     if not email:

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { MessageCircle, Sparkles, Users, Loader2, Send } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -374,7 +375,9 @@ export default function QACopilotPage() {
                                 </CardDescription>
                             </CardHeader>
                             <CardContent>
-                                <Button variant="outline" className="w-full">{t("addTalents")}</Button>
+                                <Button variant="outline" className="w-full" asChild>
+                                    <Link href="/dashboard/my-talents">{t("addTalents")}</Link>
+                                </Button>
                             </CardContent>
                         </Card>
                     )}

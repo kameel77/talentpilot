@@ -157,8 +157,36 @@ interface MemberRankMap {
     [talentCode: string]: number;
 }
 
+function gcdInt(a: number, b: number): number {
+    let x = a;
+    let y = b;
+    while (y !== 0) {
+        const t = y;
+        y = x % y;
+        x = t;
+    }
+    return x;
+}
+
+function powBigInt(base: bigint, exp: number): bigint {
+    let result = BigInt(1);
+    let b = base;
+    let e = exp;
+    while (e > 0) {
+        if (e % 2 === 1) result *= b;
+        b *= b;
+        e = Math.floor(e / 2);
+    }
+    return result;
+}
+
 /**
  * Calculate team-level talent rankings using geometric mean.
+ *
+ * Uses exact integer cross-exponentiation (`prodA^(nB/g)` vs `prodB^(nA/g)`)
+ * when all ranks are integers so V8 and Python libm 1-ULP differences on exact
+ * geometric-mean ties (e.g. [9] vs [3, 27]) never flip tie-break order.
+ * Ties preserve `talentCodes` order (canonical DOMAIN_ORDER + code).
  *
  * @param membersRankMaps  Array of { talentCode → rank } maps, one per member
  * @param talentCodes      Ordered list of all 34 talent codes
@@ -172,12 +200,17 @@ export function teamTalentRanks(
 
     const scores: {
         talent: string;
+        idx: number;
         gm: number;
+        count: number;
+        isInt: boolean;
+        prod: bigint;
         avgRank: number;
         buckets: BucketStats;
     }[] = [];
 
-    for (const talent of talentCodes) {
+    for (let idx = 0; idx < talentCodes.length; idx++) {
+        const talent = talentCodes[idx];
         const ranks: number[] = [];
         for (const memberMap of membersRankMaps) {
             const r = memberMap[talent];
@@ -189,14 +222,35 @@ export function teamTalentRanks(
         if (ranks.length === 0) continue;
 
         const gm = geometricMean(ranks);
+        const isInt = ranks.every(Number.isInteger);
+        let prod = BigInt(1);
+        if (isInt) {
+            for (const r of ranks) {
+                prod *= BigInt(r);
+            }
+        }
         const avgRank = ranks.reduce((s, r) => s + r, 0) / ranks.length;
         const buckets = talentBuckets(ranks);
 
-        scores.push({ talent, gm, avgRank, buckets });
+        scores.push({ talent, idx, gm, count: ranks.length, isInt, prod, avgRank, buckets });
     }
 
-    // Sort ascending by geometric mean (lower = stronger)
-    scores.sort((a, b) => a.gm - b.gm);
+    // Sort ascending by exact geometric mean (lower = stronger), tie-breaking by talentCodes index
+    scores.sort((a, b) => {
+        if (a.isInt && b.isInt) {
+            if (a.count === b.count) {
+                if (a.prod !== b.prod) return a.prod < b.prod ? -1 : 1;
+                return a.idx - b.idx;
+            }
+            const g = gcdInt(a.count, b.count);
+            const lhs = powBigInt(a.prod, b.count / g);
+            const rhs = powBigInt(b.prod, a.count / g);
+            if (lhs !== rhs) return lhs < rhs ? -1 : 1;
+            return a.idx - b.idx;
+        }
+        if (Math.abs(a.gm - b.gm) >= 1e-9) return a.gm - b.gm;
+        return a.idx - b.idx;
+    });
 
     // Assign team ranks 1..N
     return scores.map((item, idx) => ({

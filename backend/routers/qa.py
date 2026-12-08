@@ -2,16 +2,15 @@
 import json
 import logging
 import re
-from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
 from openai import OpenAIError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
-from auth import get_current_user
+from auth import check_org_access, get_current_active_org_id, get_current_user
 from database import SessionLocal, get_db
-from models import GeneratedAnswer, UserFeedback, UserQuery, ReviewStatus
+from models import GeneratedAnswer, Team, User, UserFeedback, UserQuery, UserRole
 from schemas import (
     QAAnswer,
     QAFeedbackRequest,
@@ -20,19 +19,53 @@ from schemas import (
     QAQueryResponse,
 )
 from services.assistant_service import (
-    build_prompt,
     compute_question_hash,
-    find_similar_query,
+    discard_unanswered_query,
+    enforce_daily_query_limit,
     generate_answer,
+    get_accessible_user,
     get_embedding,
-    get_user_in_organization,
-    get_user_talents,
+    matched_query_id_in_scope,
+    normalize_render_mode,
     retrieve_instruction,
     retrieve_knowledge,
     stream_answer_chunks,
 )
+from services.context_assembler import assemble_qa_messages
 from services.intent_service import classify_intent
 from services.settings_service import get_setting
+
+
+def _validate_team_access(
+    db: Session,
+    *,
+    current_user: User,
+    target_user: User,
+    active_org_id: int,
+    team_id: int,
+) -> None:
+    """Validate explicit team_id belongs to active_org_id and is accessible for both caller and target."""
+    team = (
+        db.query(Team)
+        .options(selectinload(Team.members))
+        .filter(Team.id == team_id)
+        .first()
+    )
+    if not team:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Team not found")
+    if team.organization_id != active_org_id or not check_org_access(db, current_user, team.organization_id):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied to this team")
+    if (
+        current_user.role == UserRole.USER
+        and not current_user.is_superadmin
+        and not any(m.id == current_user.id for m in team.members)
+    ):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied to this team")
+    if not any(m.id == target_user.id for m in team.members):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Target user is not a member of the specified team",
+        )
 
 router = APIRouter(prefix="/v1/qa", tags=["qa-v1"])
 logger = logging.getLogger(__name__)
@@ -54,7 +87,7 @@ def parse_structured_answer(text: str) -> QAAnswer:
     fallback = False
 
     try:
-        logger.info(f"--- PARSING LLM TEXT ---\n{text}")
+        logger.info(f"--- PARSING LLM TEXT (chars={len(text)}) ---")
         
         # Proactively detect and parse JSON response format
         cleaned_text = text.strip()
@@ -81,7 +114,7 @@ def parse_structured_answer(text: str) -> QAAnswer:
                 
                 if msg_content:
                     text = msg_content
-                    logger.info(f"--- EXTRACTED JSON MESSAGE ---\n{text}")
+                    logger.info(f"--- EXTRACTED JSON MESSAGE (chars={len(text)}) ---")
         except Exception:
             pass
 
@@ -129,51 +162,36 @@ def query_qa(
     request: QAQueryRequest,
     db: Session = Depends(get_db),
     current_user=Depends(get_current_user),
+    active_org_id: int = Depends(get_current_active_org_id),
 ):
-    logger.info(f"--- QA QUERY START --- User: {current_user.email}, Q: {request.question}, Context: {request.context}")
+    safe_context = request.context if request.context in ("self", "team") else "other"
+    logger.info(f"--- QA QUERY START --- user_id={current_user.id}, question_len={len(request.question)}, context={safe_context}")
 
     language = request.language or current_user.language or "pl"
     target_user_id = request.target_user_id or current_user.id
-    target_user = get_user_in_organization(db, target_user_id, current_user.organization_id)
-    if not target_user:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    target_user = get_accessible_user(db, current_user, target_user_id, active_org_id=active_org_id)
+    if request.team_id is not None:
+        _validate_team_access(
+            db,
+            current_user=current_user,
+            target_user=target_user,
+            active_org_id=active_org_id,
+            team_id=request.team_id,
+        )
+    # Cheap pre-check: reject an over-limit user before the paid embedding call.
+    enforce_daily_query_limit(db, current_user.id, lock=False)
 
-    # Reuse logic for history/caching if needed
+    # /v1/qa answers depend on the asker's L1 lens, L3 dyadic delta, and L4 team graph,
+    # so responses are always generated fresh and never served from cross-user cache.
     question_hash = compute_question_hash(request.question)
-    
-    # DEBUG: Temporarily commented out cache to force regeneration
-    # existing_query = (
-    #     db.query(UserQuery)
-    #     .filter(
-    #         UserQuery.organization_id == current_user.organization_id,
-    #         UserQuery.question_hash == question_hash,
-    #         UserQuery.language == language,
-    #     )
-    #     .order_by(UserQuery.created_at.desc())
-    #     .first()
-    # )
-    # 
-    # if existing_query:
-    #     existing_answer = (
-    #         db.query(GeneratedAnswer)
-    #         .filter(GeneratedAnswer.query_id == existing_query.id)
-    #         .first()
-    #     )
-    #     if existing_answer:
-    #         logger.info(f"--- QA CACHE HIT --- Query ID: {existing_query.id}")
-    #         return QAQueryResponse(
-    #             query_id=existing_query.id,
-    #             answer_id=existing_answer.id,
-    #             answer=parse_structured_answer(existing_answer.answer_text)
-    #         )
-
-    # Generate new
     query_embedding = get_embedding(db, request.question)
-    
+
+    # Lock -> count -> insert -> commit with no network I/O in between.
+    enforce_daily_query_limit(db, current_user.id)
     user_query = UserQuery(
         user_id=current_user.id,
         target_user_id=target_user.id,
-        organization_id=current_user.organization_id,
+        organization_id=active_org_id,
         question=request.question,
         question_hash=question_hash,
         embedding=query_embedding,
@@ -181,34 +199,52 @@ def query_qa(
         is_unique=True,
     )
     db.add(user_query)
-    db.flush()
+    db.commit()  # releases the daily-limit lock before the LLM call
+    query_id = user_query.id
 
-    talents = get_user_talents(db, target_user.id, language)
-    knowledge_items = retrieve_knowledge(db, current_user.organization_id, query_embedding, language)
+    try:
+        knowledge_items = retrieve_knowledge(db, active_org_id, query_embedding, language)
 
-    # Intent classification: classify question → retrieve matching instruction
-    intent = classify_intent(db, request.question, language)
-    instruction, render_mode = retrieve_instruction(db, intent, language)
-    logger.info(f"--- INTENT: {intent}, RENDER_MODE: {render_mode}, INSTRUCTION: {'found' if instruction else 'none'} ---")
+        # Intent classification: classify question → retrieve matching instruction
+        intent = classify_intent(db, request.question, language)
+        instruction, render_mode = retrieve_instruction(db, intent, language)
+        render_mode = normalize_render_mode(render_mode, default="freeform")
+        logger.info(f"--- INTENT: {intent}, RENDER_MODE: {render_mode}, INSTRUCTION: {'found' if instruction else 'none'} ---")
 
-    answer_text, model_name = generate_answer(
-        db,
-        request.question,
-        talents,
-        knowledge_items,
-        language,
-        instruction_content=instruction,
-    )
-    
-    sources = [item.id for item in knowledge_items]
-    generated_answer = GeneratedAnswer(
-        query_id=user_query.id,
-        answer_text=answer_text,
-        model_name=model_name,
-        sources=sources,
-    )
-    db.add(generated_answer)
-    db.commit()
+        messages = assemble_qa_messages(
+            db,
+            current_user=current_user,
+            target_user=target_user,
+            active_org_id=active_org_id,
+            question=request.question,
+            knowledge_items=knowledge_items,
+            language=language,
+            instruction_content=instruction,
+            team_id=request.team_id,
+        )
+        answer_text, model_name = generate_answer(
+            db,
+            request.question,
+            [],
+            knowledge_items,
+            language,
+            instruction_content=instruction,
+            messages_override=messages,
+        )
+
+        sources = [item.id for item in knowledge_items]
+        generated_answer = GeneratedAnswer(
+            query_id=query_id,
+            answer_text=answer_text,
+            model_name=model_name,
+            sources=sources,
+            render_mode=render_mode,
+        )
+        db.add(generated_answer)
+        db.commit()
+    except Exception:
+        discard_unanswered_query(db, query_id)
+        raise
 
     # Conditional parsing: only parse into structured format for "structured" render mode
     if render_mode == "structured":
@@ -223,7 +259,7 @@ def query_qa(
         )
 
     return QAQueryResponse(
-        query_id=user_query.id,
+        query_id=query_id,
         answer_id=generated_answer.id,
         answer=parsed_answer,
         answer_raw=answer_text,
@@ -239,6 +275,7 @@ def query_qa_stream(
     request: QAQueryRequest,
     db: Session = Depends(get_db),
     current_user=Depends(get_current_user),
+    active_org_id: int = Depends(get_current_active_org_id),
 ):
     """SSE streaming variant of /query.
 
@@ -252,22 +289,33 @@ def query_qa_stream(
     answer is generated non-streaming and emitted as a single delta + done,
     so the client uses one protocol either way.
     """
-    logger.info(f"--- QA STREAM START --- User: {current_user.email}, Q: {request.question}")
+    safe_context = request.context if request.context in ("self", "team") else "other"
+    logger.info(f"--- QA STREAM START --- user_id={current_user.id}, question_len={len(request.question)}, context={safe_context}")
 
     language = request.language or current_user.language or "pl"
     target_user_id = request.target_user_id or current_user.id
-    target_user = get_user_in_organization(db, target_user_id, current_user.organization_id)
-    if not target_user:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    target_user = get_accessible_user(db, current_user, target_user_id, active_org_id=active_org_id)
+    if request.team_id is not None:
+        _validate_team_access(
+            db,
+            current_user=current_user,
+            target_user=target_user,
+            active_org_id=active_org_id,
+            team_id=request.team_id,
+        )
+    # Cheap pre-check: reject an over-limit user before the paid embedding call.
+    enforce_daily_query_limit(db, current_user.id, lock=False)
 
     # --- All DB pre-work happens here, inside the request-scoped session ---
     question_hash = compute_question_hash(request.question)
     query_embedding = get_embedding(db, request.question)
 
+    # Lock -> count -> insert -> commit with no network I/O in between.
+    enforce_daily_query_limit(db, current_user.id)
     user_query = UserQuery(
         user_id=current_user.id,
         target_user_id=target_user.id,
-        organization_id=current_user.organization_id,
+        organization_id=active_org_id,
         question=request.question,
         question_hash=question_hash,
         embedding=query_embedding,
@@ -279,24 +327,36 @@ def query_qa_stream(
     db.refresh(user_query)
     query_id = user_query.id
 
-    talents = get_user_talents(db, target_user.id, language)
-    knowledge_items = retrieve_knowledge(db, current_user.organization_id, query_embedding, language)
-    sources = [item.id for item in knowledge_items]
+    try:
+        knowledge_items = retrieve_knowledge(db, active_org_id, query_embedding, language)
+        sources = [item.id for item in knowledge_items]
 
-    intent = classify_intent(db, request.question, language)
-    instruction, render_mode = retrieve_instruction(db, intent, language)
-    logger.info(f"--- STREAM INTENT: {intent}, RENDER_MODE: {render_mode} ---")
+        intent = classify_intent(db, request.question, language)
+        instruction, render_mode = retrieve_instruction(db, intent, language)
+        render_mode = normalize_render_mode(render_mode, default="freeform")
+        logger.info(f"--- STREAM INTENT: {intent}, RENDER_MODE: {render_mode} ---")
 
-    streaming_enabled = get_setting(db, "qa_streaming_enabled").lower() == "true"
-    model_name = get_setting(db, "openrouter_chat_model")
-    messages = build_prompt(
-        db, request.question, talents, knowledge_items, language,
-        instruction_content=instruction,
-    )
+        streaming_enabled = get_setting(db, "qa_streaming_enabled").lower() == "true"
+        model_name = get_setting(db, "openrouter_chat_model")
+        messages = assemble_qa_messages(
+            db,
+            current_user=current_user,
+            target_user=target_user,
+            active_org_id=active_org_id,
+            question=request.question,
+            knowledge_items=knowledge_items,
+            language=language,
+            instruction_content=instruction,
+            team_id=request.team_id,
+        )
+    except Exception:
+        discard_unanswered_query(db, query_id)
+        raise
 
     # --- Generator runs after the request session may be closed: no `db` usage ---
     def event_generator():
         answer_text = ""
+        answered = False
         try:
             yield _sse_event("meta", {"query_id": query_id, "render_mode": render_mode})
 
@@ -309,8 +369,13 @@ def query_qa_stream(
                 session = SessionLocal()
                 try:
                     text, _ = generate_answer(
-                        session, request.question, talents, knowledge_items,
-                        language, instruction_content=instruction,
+                        session,
+                        request.question,
+                        [],
+                        knowledge_items,
+                        language,
+                        instruction_content=instruction,
+                        messages_override=messages,
                     )
                 finally:
                     session.close()
@@ -330,9 +395,11 @@ def query_qa_stream(
                     answer_text=answer_text,
                     model_name=model_name,
                     sources=sources,
+                    render_mode=render_mode,
                 )
                 session.add(generated_answer)
                 session.commit()
+                answered = True
                 session.refresh(generated_answer)
                 answer_id = generated_answer.id
             finally:
@@ -356,6 +423,16 @@ def query_qa_stream(
         except Exception as e:
             logger.exception(f"Unexpected error during QA stream: {e}")
             yield _sse_event("error", {"detail": "Wystąpił nieoczekiwany błąd. Spróbuj ponownie."})
+        finally:
+            # Errors, an empty answer or a client disconnect (GeneratorExit)
+            # leave no answer: drop the query so it does not consume the
+            # daily limit. The request session is closed by now.
+            if not answered:
+                session = SessionLocal()
+                try:
+                    discard_unanswered_query(session, query_id)
+                finally:
+                    session.close()
 
     return StreamingResponse(
         event_generator(),
@@ -373,14 +450,25 @@ def save_feedback(
     request: QAFeedbackRequest,
     db: Session = Depends(get_db),
     current_user=Depends(get_current_user),
+    active_org_id: int = Depends(get_current_active_org_id),
 ):
-    # Verify ownership/access
+    # Verify ownership/access within the active organization context
     query = db.query(UserQuery).filter(
         UserQuery.id == request.query_id,
-        UserQuery.organization_id == current_user.organization_id
+        UserQuery.organization_id == active_org_id,
+        UserQuery.user_id == current_user.id,
     ).first()
     if not query:
         raise HTTPException(status_code=404, detail="Query not found")
+
+    answer = db.query(GeneratedAnswer).filter(
+        GeneratedAnswer.id == request.answer_id,
+        GeneratedAnswer.query_id.in_(
+            [qid for qid in (query.id, matched_query_id_in_scope(db, query)) if qid is not None]
+        ),
+    ).first()
+    if not answer:
+        raise HTTPException(status_code=404, detail="Answer not found")
 
     feedback = UserFeedback(
         query_id=request.query_id,
@@ -412,13 +500,23 @@ def get_history(
     
     history = []
     for q, a in results:
+        mode = normalize_render_mode(a.render_mode, default="structured")
+        if mode == "structured":
+            parsed_answer = parse_structured_answer(a.answer_text)
+        else:
+            parsed_answer = QAAnswer(
+                talent="",
+                competency="",
+                actions=[],
+                fallback=False,
+            )
         history.append(QAHistoryItem(
             query_id=q.id,
             question=q.question,
             context="self" if q.target_user_id == q.user_id else "team",
-            answer=parse_structured_answer(a.answer_text),
+            answer=parsed_answer,
             answer_raw=a.answer_text or "",
-            render_mode="structured",  # Historical entries default to structured
+            render_mode=mode,
             created_at=q.created_at
         ))
     

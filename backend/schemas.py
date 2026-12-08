@@ -2,11 +2,28 @@
 from urllib.parse import urlparse
 
 from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
-from typing import List, Literal, Optional
+from typing import Dict, List, Literal, Optional
 from datetime import datetime
 from enum import Enum
 
-from models import ReviewStatus, PlanTier, SubscriptionStatus
+from models import ALLOWED_RENDER_MODES, ReviewStatus, PlanTier, SubscriptionStatus
+
+
+def _validate_knowledge_metadata(value: Optional[dict]) -> Optional[dict]:
+    """Validate and normalize metadata_json.render_mode against ALLOWED_RENDER_MODES."""
+    if value is None or "render_mode" not in value:
+        return value
+    raw = value["render_mode"]
+    if raw is None or raw == "":
+        return value
+    if not isinstance(raw, str):
+        raise ValueError("metadata_json.render_mode must be a string ('structured' or 'freeform')")
+    normalized = raw.strip().lower()
+    if normalized not in ALLOWED_RENDER_MODES:
+        raise ValueError("metadata_json.render_mode must be 'structured' or 'freeform'")
+    copied = dict(value)
+    copied["render_mode"] = normalized
+    return copied
 
 
 def _validate_gallup_profile_url(value: Optional[str]) -> Optional[str]:
@@ -225,6 +242,7 @@ class UserResponse(BaseModel):
     job_title: Optional[str] = None
     job_title_en: Optional[str] = None
     role: UserRole
+    is_superadmin: bool = False
     is_active: bool
     is_ghost: bool
     avatar_url: Optional[str] = None
@@ -484,6 +502,11 @@ class KnowledgeItemCreate(BaseModel):
     language: str = Field(default="pl", min_length=2, max_length=10)
     metadata_json: dict = Field(default_factory=dict)
 
+    @field_validator("metadata_json")
+    @classmethod
+    def validate_metadata_json(cls, value: dict) -> dict:
+        return _validate_knowledge_metadata(value) or {}
+
 
 class KnowledgeItemUpdate(BaseModel):
     title: Optional[str] = Field(default=None, min_length=1, max_length=200)
@@ -494,6 +517,11 @@ class KnowledgeItemUpdate(BaseModel):
     language: Optional[str] = Field(default=None, min_length=2, max_length=10)
     is_active: Optional[bool] = None
     metadata_json: Optional[dict] = None
+
+    @field_validator("metadata_json")
+    @classmethod
+    def validate_metadata_json(cls, value: Optional[dict]) -> Optional[dict]:
+        return _validate_knowledge_metadata(value)
 
 
 class KnowledgeItemResponse(BaseModel):
@@ -560,6 +588,7 @@ class QAQueryRequest(BaseModel):
     context: str = Field(..., description="'self' or 'team'")
     question: str = Field(..., min_length=1, max_length=2000)
     target_user_id: Optional[int] = None
+    team_id: Optional[int] = None
     language: str = Field(default="pl", min_length=2, max_length=10)
 
 
@@ -1043,3 +1072,104 @@ class CoachDashboardOverview(BaseModel):
     individual_clients_with_talents: int
     totals: CoachDashboardTotals
     first_steps: CoachFirstSteps = CoachFirstSteps()
+
+
+# ─── Team Intelligence (S1.1 team_graph_service) ─────────────────────────────
+
+class IntelligenceBucketStats(BaseModel):
+    top_5: int
+    top_10: int
+    mid: int
+    bottom_5: int
+
+
+class IntelligenceDomainScore(BaseModel):
+    domain: str
+    score: float
+    max_possible: float
+    percentage: int
+
+
+class IntelligenceTalentRank(BaseModel):
+    talent: str
+    geometric_mean: float
+    team_rank: int
+    avg_rank: float
+    buckets: IntelligenceBucketStats
+
+
+class IntelligenceWeakness(BaseModel):
+    talent_code: str
+    bottom_count: int
+    total_members: int
+    percentage: int
+
+
+class IntelligenceSPOF(BaseModel):
+    talent_code: str
+    user_id: int
+    full_name: str
+    member_rank: int
+
+
+class IntelligencePairCoverage(BaseModel):
+    talent_code: str
+    covering_rank: int
+    covered_rank: int
+
+
+class IntelligenceComplementaryPair(BaseModel):
+    member_a_id: int
+    member_a_name: str
+    member_b_id: int
+    member_b_name: str
+    a_covers_b: List[IntelligencePairCoverage]
+    b_covers_a: List[IntelligencePairCoverage]
+    strength: int
+
+
+class IntelligenceResilience(BaseModel):
+    percentage: int
+    covered_count: int
+    total_count: int
+
+
+class IntelligenceDomainSpecialist(BaseModel):
+    is_specialist: bool
+    specialist_domain: Optional[str] = None
+    count: int
+
+
+class IntelligenceUniqueTalent(BaseModel):
+    talent_code: str
+    rank: int
+
+
+class IntelligenceMemberSummary(BaseModel):
+    user_id: int
+    full_name: str
+    profile_type: str
+    dominant_domain: Optional[str] = None
+    top5_counts: Dict[str, int]
+    domain_specialist: IntelligenceDomainSpecialist
+    unique_contributions: List[IntelligenceUniqueTalent]
+
+
+class TeamIntelligenceResponse(BaseModel):
+    team_id: int
+    team_name: str
+    member_count: int
+    analyzed_member_count: int = 0
+    full_34_member_count: int
+    top5_only_member_count: int
+    domain_scores: List[IntelligenceDomainScore]
+    talent_ranks: List[IntelligenceTalentRank]
+    weaknesses: List[IntelligenceWeakness] = Field(
+        ...,
+        description="Computed over full_34 profiles only (including single full_34 member teams; UI gates display at >= 2).",
+    )
+    spof: List[IntelligenceSPOF]
+    complementary_pairs: List[IntelligenceComplementaryPair]
+    resilience: IntelligenceResilience
+    members: List[IntelligenceMemberSummary]
+

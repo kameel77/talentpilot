@@ -1,15 +1,27 @@
 """Users router for CRUD operations."""
 import uuid
 from fastapi import APIRouter, Depends, HTTPException, status, Query
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from typing import List, Optional
 
+from config import settings
 from database import get_db
 from models import User, UserRole, user_teams, Team, UserTalent
 from services.email_service import send_team_added_email, send_invitation_email
 from schemas import UserCreate, UserUpdate, UserResponse, UserDetailResponse, PasswordChangeRequest, AdminRoleUpdate, MoveOrganizationRequest
-from auth import get_current_user, require_role, hash_password, verify_password, get_current_active_org_id, check_org_access, check_user_access
-from utils import is_placeholder_email
+from auth import (
+    get_current_user,
+    require_role,
+    hash_password,
+    verify_password,
+    get_current_active_org_id,
+    check_org_access,
+    check_user_access,
+    require_smart_replace_role,
+    validate_smart_replace_targets,
+)
+from utils import is_placeholder_email, normalize_email
 
 router = APIRouter()
 
@@ -27,23 +39,35 @@ def create_user(
     - User belongs to the active organization context
     - Only admins can create admin or coach users
     """
-    # Check if email already exists
-    existing_user = db.query(User).filter(User.email == data.email).first()
+    normalized_email = normalize_email(data.email)
+    if normalized_email in settings.superadmin_emails_set and not current_user.is_superadmin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cannot assign a reserved superadmin email",
+        )
+
+    # Check if email already exists (case-insensitive)
+    existing_user = db.query(User).filter(func.lower(User.email) == normalized_email).first()
     if existing_user:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Email already registered"
         )
     
-    # Only admins can create admin or coach users
-    if data.role in (UserRole.ADMIN, UserRole.COACH) and current_user.role != UserRole.ADMIN:
+    # Only platform superadmins can create coach users; org admins can create admins in own org
+    if data.role == UserRole.COACH and not current_user.is_superadmin:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only admins can create admin or coach users"
+            detail="Only superadmins can create coach users"
+        )
+    if data.role == UserRole.ADMIN and current_user.role != UserRole.ADMIN and not current_user.is_superadmin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only admins can create admin users"
         )
     
     user = User(
-        email=data.email,
+        email=normalized_email,
         hashed_password=hash_password(data.password),
         full_name=data.full_name,
         role=data.role,
@@ -84,6 +108,16 @@ def list_users(
         query = query.filter(User.id.in_(teammate_ids))
     
     if team_id is not None:
+        if current_user.role == UserRole.USER and not current_user.is_superadmin:
+            is_member = db.query(user_teams).filter(
+                user_teams.c.team_id == team_id,
+                user_teams.c.user_id == current_user.id,
+            ).first()
+            if not is_member:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Access denied to this team",
+                )
         query = query.join(user_teams).filter(user_teams.c.team_id == team_id)
     
     users = query.all()
@@ -148,9 +182,18 @@ def update_user(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Access denied to this user"
         )
+    if user.is_superadmin and not current_user.is_superadmin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cannot modify a superadmin account"
+        )
     
-    # Users can only edit their own profile; admins, coaches, and managers can edit anyone in the org
-    if current_user.role not in (UserRole.ADMIN, UserRole.COACH, UserRole.MANAGER) and user.id != current_user.id:
+    # Users can only edit their own profile; admins, coaches, managers, and superadmins can edit anyone in the org
+    if (
+        not current_user.is_superadmin
+        and current_user.role not in (UserRole.ADMIN, UserRole.COACH, UserRole.MANAGER)
+        and user.id != current_user.id
+    ):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You can only edit your own profile"
@@ -160,21 +203,45 @@ def update_user(
     if data.full_name is not None:
         user.full_name = data.full_name
     if data.email is not None:
-        existing = db.query(User).filter(User.email == data.email, User.id != user.id).first()
+        normalized_email = normalize_email(data.email)
+        if (
+            normalized_email != normalize_email(user.email)
+            and normalized_email in settings.superadmin_emails_set
+            and not current_user.is_superadmin
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Cannot assign a reserved superadmin email",
+            )
+        existing = db.query(User).filter(func.lower(User.email) == normalized_email, User.id != user.id).first()
         if existing:
+            detail: dict = {
+                "code": "EMAIL_CONFLICT",
+                "message": "Email already in use",
+            }
+            is_target_pending_ghost = bool(user.is_ghost and not user.is_active)
+            can_smart_replace_target = (
+                user.id != current_user.id
+                and existing.id != current_user.id
+                and not user.is_superadmin
+                and not existing.is_superadmin
+                and (
+                    current_user.is_superadmin
+                    or current_user.role == UserRole.ADMIN
+                    or (is_target_pending_ghost and current_user.role == UserRole.COACH)
+                )
+            )
+            if can_smart_replace_target and check_user_access(db, current_user, existing):
+                detail["existing_user"] = {
+                    "id": existing.id,
+                    "full_name": existing.full_name,
+                    "email": existing.email,
+                }
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail={
-                    "code": "EMAIL_CONFLICT",
-                    "message": "Email already in use",
-                    "existing_user": {
-                        "id": existing.id,
-                        "full_name": existing.full_name,
-                        "email": existing.email,
-                    }
-                }
+                detail=detail,
             )
-        user.email = data.email
+        user.email = normalized_email
     if data.phone is not None:
         user.phone = data.phone
     if data.linkedin_url is not None:
@@ -218,10 +285,19 @@ def update_user(
         user.gallup_profile_url = data.gallup_profile_url
     if data.is_active is not None:
         # Only admins can toggle is_active
-        if current_user.role != UserRole.ADMIN:
+        if current_user.role != UserRole.ADMIN and not current_user.is_superadmin:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Only admins can activate/deactivate users",
+            )
+        if (
+            data.is_active is True
+            and normalize_email(user.email) in settings.superadmin_emails_set
+            and not current_user.is_superadmin
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Cannot reactivate a reserved superadmin email",
             )
         # Prevent self-deactivation
         if user.id == current_user.id and data.is_active is False:
@@ -249,7 +325,17 @@ def generate_user_manual(
     using LLM based on the user's top Gallup talents.
     Returns generated text — does NOT save automatically.
     """
-    if current_user.id != user_id and current_user.role not in (UserRole.ADMIN, UserRole.COACH):
+    target_user = db.query(User).filter(User.id == user_id).first()
+    if not target_user:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+
+    if current_user.id != user_id and (
+        (
+            not current_user.is_superadmin
+            and current_user.role not in (UserRole.ADMIN, UserRole.COACH, UserRole.MANAGER)
+        )
+        or not check_user_access(db, current_user, target_user)
+    ):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
 
     from services.assistant_service import get_openrouter_client, get_user_talents
@@ -332,7 +418,7 @@ Wygeneruj DOKŁADNIE 4 sekcje w formacie JSON:
 
     try:
         import json
-        model = get_setting(db, "openrouter_model") or "openai/gpt-4o-mini"
+        model = get_setting(db, "openrouter_chat_model") or "openai/gpt-4o-mini"
         client = get_openrouter_client()
         response = client.chat.completions.create(
             model=model,
@@ -423,7 +509,7 @@ Return exactly 5 fields in JSON:
 }}"""
 
     try:
-        model = get_setting(db, "openrouter_model") or "openai/gpt-4o-mini"
+        model = get_setting(db, "openrouter_chat_model") or "openai/gpt-4o-mini"
         client = get_openrouter_client()
         response = client.chat.completions.create(
             model=model,
@@ -488,6 +574,11 @@ def delete_user(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Access denied to this user"
         )
+    if user.is_superadmin and not current_user.is_superadmin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cannot delete a superadmin account"
+        )
     
     # Prevent self-deletion
     if user.id == current_user.id:
@@ -529,6 +620,16 @@ def update_user_role(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Access denied to this user",
         )
+    if user.is_superadmin and not current_user.is_superadmin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cannot change role of a superadmin account",
+        )
+    if payload.role == UserRole.COACH and not current_user.is_superadmin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only superadmins can assign COACH role",
+        )
 
     # Coach can only set USER or MANAGER roles
     if current_user.role == UserRole.COACH:
@@ -563,12 +664,12 @@ def replace_user(
     ghost_id: int,
     data: ReplaceUserRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_role(["admin", "coach"])),
+    current_user: User = Depends(require_smart_replace_role),
 ):
-    """Replace a ghost user with an existing user across ALL teams.
+    """Replace a pending ghost user (or merge a duplicate real account as org ADMIN/superadmin) across ALL teams.
 
     Transfers talents (ghost's are always treated as newer),
-    adds existing user to all ghost's teams, and deletes the ghost.
+    adds existing user to all ghost's teams, and deletes pending ghosts (or soft-archives merged accounts).
     """
     ghost_user = db.query(User).filter(User.id == ghost_id).first()
     existing_user = db.query(User).filter(User.id == data.existing_user_id).first()
@@ -576,9 +677,7 @@ def replace_user(
     if not ghost_user or not existing_user:
         raise HTTPException(status_code=404, detail="User not found")
 
-    # Permission check
-    if not check_org_access(db, current_user, ghost_user.organization_id):
-        raise HTTPException(status_code=403, detail="Access denied")
+    is_pending_ghost = validate_smart_replace_targets(db, current_user, ghost_user, existing_user)
 
     # 1. Transfer talents from ghost → existing (overwrite — ghost's are newer)
     ghost_talents = db.query(UserTalent).filter(UserTalent.user_id == ghost_user.id).all()
@@ -609,8 +708,8 @@ def replace_user(
             team.members.remove(ghost_user)
         team_names.append(team.name)
 
-    # 4. Delete ghost user
-    if ghost_user.is_ghost:
+    # 4. Delete pending ghost user; soft-archive duplicate non-ghost/active account (ADMIN/superadmin merge)
+    if is_pending_ghost:
         db.delete(ghost_user)
     else:
         ghost_user.is_active = False
@@ -663,6 +762,16 @@ def resend_invitation(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="User is not a pending ghost invite")
     if not check_org_access(db, current_user, ghost.organization_id):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
+    if ghost.is_superadmin and not current_user.is_superadmin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cannot resend invitation for a superadmin account",
+        )
+    if normalize_email(ghost.email) in settings.superadmin_emails_set and not current_user.is_superadmin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cannot resend invitation for a reserved superadmin email",
+        )
 
     invitation = (
         db.query(TeamInvitation)
@@ -681,6 +790,7 @@ def resend_invitation(
     new_token = secrets.token_urlsafe(32)
     invitation.token_hash = hashlib.sha256(new_token.encode("utf-8")).hexdigest()
     invitation.expires_at = datetime.now(timezone.utc) + timedelta(days=7)
+    invitation.created_by = current_user.id
 
     ghost.invited_at = datetime.now(timezone.utc)
     db.commit()

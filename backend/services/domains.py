@@ -3,7 +3,15 @@
 Single source of truth on the backend — no router or service should define
 its own local domain dictionary.
 """
-from typing import Dict
+from typing import Dict, Tuple
+
+# Canonical deterministic order of CliftonStrengths domains
+DOMAIN_ORDER: Tuple[str, ...] = (
+    "executing",
+    "influencing",
+    "relationship_building",
+    "strategic_thinking",
+)
 
 # Full official Gallup domain names in PL and EN
 DOMAIN_NAMES: Dict[str, Dict[str, str]] = {

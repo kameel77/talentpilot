@@ -1,6 +1,7 @@
 """Assistant service for embeddings, retrieval, and prompt building."""
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 import hashlib
 import logging
 import re
@@ -8,18 +9,30 @@ from typing import Iterable, Sequence
 
 from fastapi import HTTPException, status
 from openai import OpenAI, OpenAIError
-from sqlalchemy import or_, func
+from sqlalchemy import func, or_, text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from config import settings
-from models import KnowledgeItem, Talent, TalentTranslation, User, UserQuery, UserTalent
+from models import ALLOWED_RENDER_MODES, GeneratedAnswer, KnowledgeItem, Talent, TalentTranslation, User, UserQuery, UserTalent
 from services.settings_service import get_setting
 
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_LANGUAGE = "pl"
+DEFAULT_RENDER_MODE = "freeform"
 TOP_K_SOURCES_DEFAULT = 8
+MAX_COSINE_DISTANCE_DEFAULT = 0.75
+
+
+def normalize_render_mode(value: object, *, default: str = DEFAULT_RENDER_MODE) -> str:
+    """Normalize a render_mode string against ALLOWED_RENDER_MODES."""
+    if isinstance(value, str):
+        normalized = value.strip().lower()
+        if normalized in ALLOWED_RENDER_MODES:
+            return normalized
+    return default
 
 
 def get_openrouter_client() -> OpenAI:
@@ -96,32 +109,99 @@ def get_embedding(db: Session, text: str) -> list[float]:
         )
 
 
+def _base_knowledge_query(
+    db: Session,
+    organization_id: int,
+    language: str,
+):
+    """Build base RAG query excluding formatting instruction entries."""
+    return db.query(KnowledgeItem).filter(
+        KnowledgeItem.is_active.is_(True),
+        KnowledgeItem.language == language,
+        KnowledgeItem.section != "instructions",
+        (KnowledgeItem.organization_id.is_(None) | (KnowledgeItem.organization_id == organization_id)),
+    )
+
+
+def _parse_valid_cosine_distance(value: object) -> float | None:
+    """Parse a finite cosine distance threshold in (0.0, 2.0], rejecting booleans/invalid values."""
+    if isinstance(value, bool):
+        return None
+    try:
+        val = float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+    return val if 0.0 < val <= 2.0 else None
+
+
+def _resolve_max_cosine_distance(db: Session, override: float | None) -> float:
+    """Resolve and validate the max cosine distance cutoff in (0.0, 2.0]."""
+    if override is not None:
+        parsed = _parse_valid_cosine_distance(override)
+        if parsed is not None:
+            return parsed
+        logger.warning(
+            "Invalid max_cosine_distance override %r; falling back to configured setting/default",
+            override,
+        )
+
+    raw = get_setting(db, "rag_max_cosine_distance")
+    if not raw:
+        return MAX_COSINE_DISTANCE_DEFAULT
+    parsed = _parse_valid_cosine_distance(raw)
+    if parsed is not None:
+        return parsed
+    logger.warning("Invalid rag_max_cosine_distance setting %r; falling back to %s", raw, MAX_COSINE_DISTANCE_DEFAULT)
+    return MAX_COSINE_DISTANCE_DEFAULT
+
+
+def _enable_pgvector_iterative_scan(
+    db: Session,
+    *,
+    max_scan_tuples: int | None = None,
+) -> None:
+    """Enable pgvector HNSW iterative scan on PostgreSQL to prevent post-filter truncation."""
+    bind = db.get_bind()
+    if bind is None or bind.dialect.name != "postgresql":
+        return
+    with db.begin_nested() as savepoint:
+        try:
+            db.execute(text("SET LOCAL hnsw.iterative_scan = strict_order"))
+            if max_scan_tuples is not None:
+                db.execute(text(f"SET LOCAL hnsw.max_scan_tuples = {int(max_scan_tuples)}"))
+        except SQLAlchemyError as exc:
+            savepoint.rollback()
+            logger.warning("Could not enable hnsw.iterative_scan (pgvector < 0.8.0?): %s", exc)
+
+
 def retrieve_knowledge(
     db: Session,
     organization_id: int,
     embedding: list[float],
     language: str,
     top_k: int | None = None,
+    max_cosine_distance: float | None = None,
 ) -> list[KnowledgeItem]:
-    """Retrieve curated knowledge items using vector similarity.
+    """Retrieve curated knowledge items using vector similarity with a relevance cutoff.
     
-    Returns both global knowledge (organization_id=null) and org-specific knowledge.
+    Returns both global knowledge (organization_id=null) and org-specific knowledge
+    whose cosine distance to `embedding` is <= `max_cosine_distance`.
     Global knowledge contains general talent management advice.
     Org-specific knowledge contains cultural/team-specific context added by org admins.
     
     If top_k is not provided, reads from app_settings (rag_top_k) or defaults to 8.
+    If max_cosine_distance is not provided, reads rag_max_cosine_distance or defaults to 0.75.
     """
     if top_k is None:
         top_k = int(get_setting(db, "rag_top_k") or str(TOP_K_SOURCES_DEFAULT))
+    cutoff = _resolve_max_cosine_distance(db, max_cosine_distance)
+    distance_expr = KnowledgeItem.embedding.cosine_distance(embedding)
+    _enable_pgvector_iterative_scan(db)
 
     return (
-        db.query(KnowledgeItem)
-        .filter(
-            KnowledgeItem.is_active.is_(True),
-            KnowledgeItem.language == language,
-            (KnowledgeItem.organization_id.is_(None) | (KnowledgeItem.organization_id == organization_id)),
-        )
-        .order_by(KnowledgeItem.embedding.cosine_distance(embedding))
+        _base_knowledge_query(db, organization_id, language)
+        .filter(distance_expr <= cutoff)
+        .order_by(distance_expr)
         .limit(top_k)
         .all()
     )
@@ -150,12 +230,7 @@ def retrieve_knowledge_with_reranking(
 
     # Phase 1: Over-fetch candidates
     candidates = (
-        db.query(KnowledgeItem)
-        .filter(
-            KnowledgeItem.is_active.is_(True),
-            KnowledgeItem.language == language,
-            (KnowledgeItem.organization_id.is_(None) | (KnowledgeItem.organization_id == organization_id)),
-        )
+        _base_knowledge_query(db, organization_id, language)
         .order_by(KnowledgeItem.embedding.cosine_distance(embedding))
         .limit(top_k * 2)
         .all()
@@ -215,10 +290,18 @@ def retrieve_instruction(db: Session, intent: str, language: str) -> tuple[str |
     )
     if instruction:
         meta = instruction.metadata_json or {}
-        render_mode = meta.get("render_mode", "freeform")
+        raw_render_mode = meta.get("render_mode", DEFAULT_RENDER_MODE)
+        render_mode = normalize_render_mode(raw_render_mode, default=DEFAULT_RENDER_MODE)
+        if raw_render_mode != render_mode:
+            logger.warning(
+                "Invalid render_mode %r on KnowledgeItem id=%s; falling back to %s",
+                raw_render_mode,
+                instruction.id,
+                render_mode,
+            )
         logger.info(f"Retrieved instruction for intent '{intent}': {instruction.title} (render_mode={render_mode})")
         return instruction.content, render_mode
-    return None, "freeform"
+    return None, DEFAULT_RENDER_MODE
 
 
 def build_prompt(
@@ -275,11 +358,13 @@ def generate_answer(
     knowledge_items: Iterable[KnowledgeItem],
     language: str,
     instruction_content: str | None = None,
+    messages_override: list[dict] | None = None,
 ) -> tuple[str, str]:
     """Generate answer using LLM.
     
     Args:
         instruction_content: Optional format instruction from KB.
+        messages_override: Optional pre-built chat messages (e.g. from ContextAssembler).
     
     Raises:
         HTTPException: If LLM API call fails.
@@ -287,14 +372,17 @@ def generate_answer(
     try:
         client = get_openrouter_client()
         model_name = get_setting(db, "openrouter_chat_model")
-        messages = build_prompt(
-            db, question, talents, knowledge_items, language,
-            instruction_content=instruction_content,
+        messages = (
+            messages_override
+            if messages_override is not None
+            else build_prompt(
+                db, question, talents, knowledge_items, language,
+                instruction_content=instruction_content,
+            )
         )
         
-        # DEBUG: Log the prompt for developers
-        import json
-        logger.info(f"--- LLM REQUEST (Model: {model_name}) ---\n" + json.dumps(messages, indent=2, ensure_ascii=False))
+        total_chars = sum(len(m.get("content", "")) for m in messages)
+        logger.info(f"--- LLM REQUEST (Model: {model_name}, messages={len(messages)}, chars={total_chars}) ---")
 
         response = client.chat.completions.create(
             model=model_name,
@@ -346,15 +434,20 @@ def find_similar_query(
     organization_id: int,
     embedding: list[float],
     language: str,
+    target_user_id: int,
+    user_id: int,
     threshold: float = 0.9,
 ) -> UserQuery | None:
-    """Find a semantically similar query based on cosine similarity."""
+    """Find a semantically similar query scoped to organization, language, target_user, and asker."""
     max_distance = 1 - threshold
+    _enable_pgvector_iterative_scan(db, max_scan_tuples=1000)
     return (
         db.query(UserQuery)
         .filter(
             UserQuery.organization_id == organization_id,
             UserQuery.language == language,
+            UserQuery.target_user_id == target_user_id,
+            UserQuery.user_id == user_id,
             UserQuery.embedding.cosine_distance(embedding) <= max_distance,
         )
         .order_by(UserQuery.embedding.cosine_distance(embedding))
@@ -362,13 +455,125 @@ def find_similar_query(
     )
 
 
-def get_user_in_organization(db: Session, user_id: int, organization_id: int) -> User | None:
-    """Fetch a user belonging to the specified organization.
-    
-    Returns None if user doesn't exist or belongs to a different organization.
+def get_accessible_user(
+    db: Session,
+    current_user: User,
+    target_user_id: int,
+    active_org_id: int | None = None,
+) -> User:
+    """Fetch a user by ID, enforce check_user_access, and verify active_org_id scope for other users."""
+    from auth import check_user_access
+    from models import Team, user_teams
+
+    target_user = db.query(User).filter(User.id == target_user_id).first()
+    if not target_user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found",
+        )
+    if not check_user_access(db, current_user, target_user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied to this user",
+        )
+    if active_org_id is not None and target_user.id != current_user.id:
+        in_active_org = target_user.organization_id == active_org_id
+        if not in_active_org:
+            in_active_org = (
+                db.query(Team.id)
+                .join(user_teams, Team.id == user_teams.c.team_id)
+                .filter(
+                    user_teams.c.user_id == target_user.id,
+                    Team.organization_id == active_org_id,
+                )
+                .first()
+                is not None
+            )
+        if not in_active_org:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Target user does not belong to the active organization context",
+            )
+    return target_user
+
+
+def matched_query_id_in_scope(db: Session, query: UserQuery) -> int | None:
+    """Id of the row ``query`` matched, if it is about the same subject and asker.
+
+    The matched row counts only when it has the same organization, asker,
+    target user and language. Rows written before f6b9f84 can point at a row
+    about another target user (find_similar_query then filtered by organization
+    and language only), and that person's answer must never be served, or
+    rated, as if it were about this one.
     """
-    return (
-        db.query(User)
-        .filter(User.id == user_id, User.organization_id == organization_id)
+    if query.matched_query_id is None or query.target_user_id is None:
+        return None
+    matched = (
+        db.query(UserQuery.id)
+        .filter(
+            UserQuery.id == query.matched_query_id,
+            UserQuery.user_id == query.user_id,
+            UserQuery.organization_id == query.organization_id,
+            UserQuery.target_user_id == query.target_user_id,
+            UserQuery.language == query.language,
+        )
         .first()
     )
+    return matched.id if matched else None
+
+
+def discard_unanswered_query(db: Session, query_id: int) -> None:
+    """Delete a committed UserQuery whose answer could not be produced.
+
+    The query is committed before the LLM call (to release the daily-limit
+    lock), so without this a failed provider call would consume the user's
+    daily limit and shadow older answered rows in the exact-hash cache.
+    Errors here are logged, never raised: the caller re-raises the original.
+    """
+    try:
+        db.rollback()
+        has_answer = db.query(GeneratedAnswer.id).filter(GeneratedAnswer.query_id == query_id).exists()
+        db.query(UserQuery).filter(UserQuery.id == query_id, ~has_answer).delete(
+            synchronize_session=False
+        )
+        db.commit()
+    except Exception:
+        db.rollback()
+        logger.exception("Could not discard unanswered UserQuery %s", query_id)
+
+
+def enforce_daily_query_limit(db: Session, user_id: int, *, lock: bool = True) -> None:
+    """Enforce per-user 24h query limit configured via AppSetting.
+
+    With ``lock=False`` this is a cheap pre-check, run before the paid
+    embedding call so an over-limit user costs nothing. It does not hold the
+    row lock, so the authoritative ``lock=True`` check must still run right
+    before the UserQuery insert.
+    """
+    daily_limit_raw = get_setting(db, "daily_query_limit")
+    if not daily_limit_raw:
+        return
+    daily_limit = int(daily_limit_raw)
+    if daily_limit <= 0:
+        return
+    # Serialize concurrent queries of the same user: the row lock is held until
+    # the caller commits its UserQuery, so count-then-insert cannot overshoot
+    # the limit. Callers must insert and commit right after this call (no
+    # network I/O in between). FOR NO KEY UPDATE does not conflict with FK
+    # inserts referencing the user; it is a no-op on SQLite (tests).
+    if lock:
+        db.query(User.id).filter(User.id == user_id).with_for_update(key_share=True).first()
+    since = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=24)
+    usage_count = (
+        db.query(UserQuery)
+        .filter(
+            UserQuery.user_id == user_id,
+            UserQuery.created_at >= since,
+        )
+        .count()
+    )
+    if usage_count >= daily_limit:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Daily query limit exceeded.",
+        )

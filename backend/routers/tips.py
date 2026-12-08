@@ -6,7 +6,7 @@ from fastapi.responses import StreamingResponse
 from openai import OpenAIError
 from sqlalchemy.orm import Session
 
-from auth import get_current_user, check_user_access
+from auth import check_user_access, get_current_active_org_id, get_current_user
 from database import SessionLocal, get_db
 from models import AITip, User
 from schemas import DailyTipResponse, SynergyTipResponse, TipFeedbackRequest
@@ -96,6 +96,7 @@ def get_daily_tip(
     context: str = Query("general", description="Tip context: general, feedback, one_on_one, conflict, motivation"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    active_org_id: int = Depends(get_current_active_org_id),
 ):
     """Generate an AI-powered daily tip based on user's talents.
     
@@ -110,7 +111,13 @@ def get_daily_tip(
     if context not in valid_contexts:
         context = "general"
 
-    result = generate_daily_tip(db, current_user, context=context, language=current_user.language or "pl")
+    result = generate_daily_tip(
+        db,
+        current_user,
+        context=context,
+        language=current_user.language or "pl",
+        organization_id=active_org_id,
+    )
     return DailyTipResponse(**result)
 
 
@@ -119,6 +126,7 @@ def get_daily_tip_stream(
     context: str = Query("general", description="Tip context: general, feedback, one_on_one, conflict, motivation"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    active_org_id: int = Depends(get_current_active_org_id),
 ):
     """SSE streaming variant of /daily.
 
@@ -129,7 +137,13 @@ def get_daily_tip_stream(
         context = "general"
 
     language = current_user.language or "pl"
-    prep = prepare_daily_tip(db, current_user, context=context, language=language)
+    prep = prepare_daily_tip(
+        db,
+        current_user,
+        context=context,
+        language=language,
+        organization_id=active_org_id,
+    )
     streaming_enabled = get_setting(db, "qa_streaming_enabled").lower() == "true"
 
     meta = {
@@ -150,6 +164,7 @@ def get_synergy_tip(
     target_user_id: int,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    active_org_id: int = Depends(get_current_active_org_id),
 ):
     """Generate a synergy tip for interacting with a specific team member.
     
@@ -161,26 +176,29 @@ def get_synergy_tip(
             detail="Nie możesz wygenerować wskazówki relacji z samym sobą.",
         )
 
-    target_user = db.query(User).filter(
-        User.id == target_user_id,
-        User.organization_id == current_user.organization_id,
-    ).first()
+    target_user = db.query(User).filter(User.id == target_user_id).first()
 
     if not target_user:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Użytkownik nie został znaleziony w Twojej organizacji.",
+            detail="Użytkownik nie został znaleziony.",
         )
 
     # Restricts USER-role callers to teammates only, even within the same
-    # coach-workspace organization (see check_user_access docstring).
+    # coach-workspace organization, while allowing coaches cross-org access.
     if not check_user_access(db, current_user, target_user):
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Użytkownik nie został znaleziony w Twojej organizacji.",
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Brak dostępu do wybranego użytkownika.",
         )
 
-    result = generate_synergy_tip(db, current_user, target_user, language=current_user.language or "pl")
+    result = generate_synergy_tip(
+        db,
+        current_user,
+        target_user,
+        language=current_user.language or "pl",
+        organization_id=active_org_id,
+    )
     return SynergyTipResponse(**result)
 
 
@@ -189,6 +207,7 @@ def get_synergy_tip_stream(
     target_user_id: int,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    active_org_id: int = Depends(get_current_active_org_id),
 ):
     """SSE streaming variant of /synergy/{id}.
 
@@ -204,18 +223,26 @@ def get_synergy_tip_stream(
             detail="Nie możesz wygenerować wskazówki relacji z samym sobą.",
         )
 
-    target_user = db.query(User).filter(
-        User.id == target_user_id,
-        User.organization_id == current_user.organization_id,
-    ).first()
-    if not target_user or not check_user_access(db, current_user, target_user):
+    target_user = db.query(User).filter(User.id == target_user_id).first()
+    if not target_user:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Użytkownik nie został znaleziony w Twojej organizacji.",
+            detail="Użytkownik nie został znaleziony.",
+        )
+    if not check_user_access(db, current_user, target_user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Brak dostępu do wybranego użytkownika.",
         )
 
     language = current_user.language or "pl"
-    prep = prepare_synergy_tip(db, current_user, target_user, language=language)
+    prep = prepare_synergy_tip(
+        db,
+        current_user,
+        target_user,
+        language=language,
+        organization_id=active_org_id,
+    )
     streaming_enabled = get_setting(db, "qa_streaming_enabled").lower() == "true"
 
     meta = prep.get("compare") or {
@@ -239,6 +266,7 @@ def submit_tip_feedback(
     request: TipFeedbackRequest,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    _active_org_id: int = Depends(get_current_active_org_id),
 ):
     """Submit feedback (helpful/not helpful) for a tip."""
     tip = db.query(AITip).filter(

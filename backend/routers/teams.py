@@ -1,17 +1,19 @@
 """Teams router for CRUD operations."""
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 from typing import List
 
 from database import get_db
-from models import User, Team, UserRole, OrganizationAccess, Organization, UserTalent
+from models import User, Team, UserRole, OrganizationAccess, Organization, UserTalent, Talent
 from services.email_service import send_team_added_email
+from services.team_graph_service import compute_team_intelligence
 import secrets
 from datetime import datetime, timezone
 from schemas import (
     TeamCreate,
     TeamUpdate,
     TeamResponse,
+    TeamIntelligenceResponse,
     PublicTeamPresentationResponse,
     PresentationOrg,
     PresentationMember,
@@ -20,7 +22,15 @@ from schemas import (
     TeamPresentationLinkCreate,
     TeamPresentationLinkUpdate
 )
-from auth import get_current_user, require_role, get_current_active_org_id
+from auth import (
+    get_current_user,
+    require_role,
+    get_current_active_org_id,
+    check_org_access,
+    check_user_access,
+    require_smart_replace_role,
+    validate_smart_replace_targets,
+)
 from utils import compute_invitation_status
 from config import settings
 import httpx
@@ -29,7 +39,7 @@ from pydantic import BaseModel
 
 def _accessible_org_ids(db: Session, user: User) -> set[int]:
     """Return the set of organization IDs the user can access for team operations."""
-    if user.role == UserRole.ADMIN:
+    if getattr(user, "is_superadmin", False):
         return {org_id for (org_id,) in db.query(Organization.id).all()}
     org_ids = {user.organization_id}
     if user.role == UserRole.COACH:
@@ -38,6 +48,27 @@ def _accessible_org_ids(db: Session, user: User) -> set[int]:
         ).all()
         org_ids.update(org_id for (org_id,) in access_rows)
     return org_ids
+
+
+def _validate_team_manager(
+    db: Session, current_user: User, manager_id: int | None, organization_id: int
+) -> None:
+    """Ensure assigned team manager exists and is accessible within the target organization."""
+    if manager_id is None:
+        return
+    manager = db.query(User).filter(User.id == manager_id).first()
+    if not manager:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Manager user not found")
+    if not check_user_access(db, current_user, manager):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied to manager user")
+    in_org = manager.organization_id == organization_id or any(
+        t.organization_id == organization_id for t in manager.teams
+    )
+    if not in_org:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Manager does not belong to this organization",
+        )
 
 
 def _serialize_team(team: Team) -> dict:
@@ -90,6 +121,8 @@ def create_team(
             detail="Cannot create teams in a private workspace",
         )
 
+    _validate_team_manager(db, current_user, data.manager_id, target_org_id)
+
     team = Team(
         name=data.name,
         description=data.description,
@@ -112,15 +145,15 @@ def list_teams(
     """
     List teams visible to the current user.
 
-    - Admin: all teams across all organizations
+    - Superadmin: all teams across all organizations
     - Coach: teams across home organization + organizations they have access to
-    - Manager: teams in the active organization
+    - Org Admin / Manager: teams in the active organization
     - User: only the teams they belong to within the active organization
     """
-    if current_user.role in (UserRole.ADMIN, UserRole.COACH):
+    if current_user.is_superadmin or current_user.role == UserRole.COACH:
         org_ids = _accessible_org_ids(db, current_user)
         teams = db.query(Team).filter(Team.organization_id.in_(org_ids)).all()
-    elif current_user.role == UserRole.MANAGER:
+    elif current_user.role in (UserRole.ADMIN, UserRole.MANAGER):
         teams = db.query(Team).filter(Team.organization_id == active_org_id).all()
     else:
         teams = (
@@ -160,8 +193,65 @@ def get_team(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Access denied to this team"
         )
+    if (
+        current_user.role == UserRole.USER
+        and not current_user.is_superadmin
+        and not any(m.id == current_user.id for m in team.members)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied to this team"
+        )
     
-    return team
+    return _serialize_team(team)
+
+
+@router.get("/{team_id}/intelligence", response_model=TeamIntelligenceResponse)
+def get_team_intelligence(
+    team_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Return canonical server-side team intelligence (SPOF, resilience, weaknesses, pairs)."""
+    team = (
+        db.query(Team)
+        .options(
+            selectinload(Team.members)
+            .selectinload(User.user_talents)
+            .selectinload(UserTalent.talent)
+        )
+        .filter(Team.id == team_id)
+        .first()
+    )
+    if not team:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Team not found",
+        )
+
+    if not check_org_access(db, current_user, team.organization_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied to this team",
+        )
+
+    if (
+        current_user.role == UserRole.USER
+        and not current_user.is_superadmin
+        and not any(m.id == current_user.id for m in team.members)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied to this team",
+        )
+
+    all_talents = db.query(Talent).all()
+    intelligence = compute_team_intelligence(team.members, all_talents)
+    return TeamIntelligenceResponse(
+        team_id=team.id,
+        team_name=team.name,
+        **intelligence,
+    )
 
 
 @router.patch("/{team_id}", response_model=TeamResponse)
@@ -198,12 +288,13 @@ def update_team(
     if "description" in update_data:
         team.description = update_data["description"]
     if "manager_id" in update_data:
+        _validate_team_manager(db, current_user, update_data["manager_id"], team.organization_id)
         team.manager_id = update_data["manager_id"]
     
     db.commit()
     db.refresh(team)
     
-    return team
+    return _serialize_team(team)
 
 
 @router.delete("/{team_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -259,6 +350,15 @@ def get_team_matrix(
     # Check organization access
     accessible = _accessible_org_ids(db, current_user)
     if team.organization_id not in accessible:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied to this team"
+        )
+    if (
+        current_user.role == UserRole.USER
+        and not current_user.is_superadmin
+        and not any(m.id == current_user.id for m in team.members)
+    ):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Access denied to this team"
@@ -587,11 +687,11 @@ def replace_member(
     team_id: int,
     data: ReplaceMemberRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_role(["admin", "coach"])),
+    current_user: User = Depends(require_smart_replace_role),
 ):
-    """Replace a ghost user with an existing user in a team.
+    """Replace a pending ghost user (or merge a duplicate real account as org ADMIN/superadmin) in a team.
     
-    Transfers talents from the ghost to the existing user (if existing has none),
+    Transfers talents from the ghost to the existing user,
     adds the existing user to the team, removes/archives the ghost, and sends
     an email notification to the existing user.
     """
@@ -611,6 +711,7 @@ def replace_member(
     if not ghost_user or not existing_user:
         raise HTTPException(status_code=404, detail="User not found")
     
+    is_pending_ghost = validate_smart_replace_targets(db, current_user, ghost_user, existing_user)
     if ghost_user not in team.members:
         raise HTTPException(status_code=400, detail="Ghost user is not a member of this team")
 
@@ -641,15 +742,13 @@ def replace_member(
     if team.manager_id == ghost_user.id:
         team.manager_id = existing_user.id
 
-    # 7. Remove ghost from team and archive
+    # 7. Remove ghost from team and delete pending ghost (or soft-archive merged account)
     if ghost_user in team.members:
         team.members.remove(ghost_user)
-    
-    if ghost_user.is_ghost:
-        # Permanently delete ghost users
+
+    if is_pending_ghost:
         db.delete(ghost_user)
     else:
-        # Archive real users
         ghost_user.is_active = False
 
     db.commit()

@@ -6,6 +6,7 @@ import hashlib
 import tempfile
 from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, File, HTTPException, UploadFile, status, Depends, Query
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from typing import List, Literal
 
@@ -18,7 +19,9 @@ from services.gallup_pdf_parser import extract_gallup_rankings
 from services.email_service import send_invitation_email
 from services.plan_limits import assert_within_limit
 from auth import verify_api_key, hash_password
+from config import settings
 from database import get_db
+from utils import normalize_email
 from models import (
     Talent, TalentTranslation, ApiKey,
     Organization, Team, User, UserRole, UserTalent, TeamInvitation, InvitationStatus,
@@ -287,9 +290,12 @@ def provision_users(
     results: list[ExternalProvisionUserResult] = []
 
     for user_data in data.users:
+        normalized_email = normalize_email(user_data.email)
         try:
+            if normalized_email in settings.superadmin_emails_set:
+                raise ValueError("Cannot provision a reserved superadmin email")
             existing = db.query(User).filter(
-                User.email == user_data.email,
+                func.lower(User.email) == normalized_email,
                 User.organization_id == org.id,
             ).first()
 
@@ -302,7 +308,7 @@ def provision_users(
 
                 random_pw = secrets.token_urlsafe(24)
                 user = User(
-                    email=user_data.email,
+                    email=normalized_email,
                     hashed_password=hash_password(random_pw),
                     full_name=user_data.full_name,
                     role=UserRole.USER,
@@ -352,14 +358,14 @@ def provision_users(
 
             # Send invitation email (non-blocking — errors logged, not raised)
             send_invitation_email(
-                to_email=user_data.email,
+                to_email=normalized_email,
                 full_name=user_data.full_name,
                 invite_token=invite_token,
                 team_name=team.name,
             )
 
             results.append(ExternalProvisionUserResult(
-                email=user_data.email,
+                email=normalized_email,
                 full_name=user_data.full_name,
                 status=user_status,
                 user_id=user.id,
@@ -368,7 +374,7 @@ def provision_users(
         except Exception as exc:
             db.rollback()
             results.append(ExternalProvisionUserResult(
-                email=user_data.email,
+                email=normalized_email,
                 full_name=user_data.full_name,
                 status="error",
                 error=str(exc),

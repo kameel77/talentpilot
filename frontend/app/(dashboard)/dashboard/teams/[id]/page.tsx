@@ -14,7 +14,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { UserPlus, Trash2, ChevronDown, Check, Crown, Edit2, Upload, Search, FileText, X, Loader2, AlertTriangle, Share2 } from "lucide-react";
+import { TeamHeaderActions, isPrivilegedTeamRole } from "@/components/teams/TeamHeaderActions";
+import { UserPlus, Trash2, ChevronDown, Check, Crown, Edit2, Search, FileText, X, Loader2, AlertTriangle } from "lucide-react";
 import { GALLUP_TALENTS, getDomainStyle, GallupDomain } from "@/lib/gallup-data";
 import { isPlaceholderEmail, getApiErrorMessage } from "@/lib/utils";
 
@@ -94,11 +95,13 @@ export default function TeamDetailPage() {
     // PDF Import State
     const pdfImportRef = useRef<HTMLInputElement>(null);
     const triggerPdfImport = async () => {
+        if (!isPrivileged) return;
         const canAdd = await api.billing.checkLimit('profiles');
         if (!canAdd) return;
         pdfImportRef.current?.click();
     };
     const handleOpenAddMember = async () => {
+        if (!isPrivileged) return;
         const canAdd = await api.billing.checkLimit('profiles');
         if (!canAdd) return;
         setShowAddMember(true);
@@ -229,7 +232,7 @@ export default function TeamDetailPage() {
             await loadTeamData();
         } catch (err) {
             console.error(err);
-            alert(tCommon('error'));
+            alert(getApiErrorMessage(err, tCommon('error')));
         } finally {
             setReplacingMember(false);
         }
@@ -383,7 +386,7 @@ export default function TeamDetailPage() {
     }
 
     const currentUser = tokenManager.getUser();
-    const isPrivileged = !!currentUser && ['coach', 'admin', 'manager'].includes(currentUser.role);
+    const isPrivileged = isPrivilegedTeamRole(currentUser?.role);
     const isTeamLeader = !!currentUser && members.some(m => m.is_leader && Number(m.id) === currentUser.id);
     const canSeeRisks = isPrivileged || isTeamLeader;
 
@@ -436,31 +439,17 @@ export default function TeamDetailPage() {
                     )}
                 </div>
                 <div className="flex items-center gap-3">
-                    {isPrivileged && (
-                        <Button
-                            variant="secondary"
-                            onClick={() => setShowPresentationModal(true)}
-                            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white shadow-sm hover:bg-slate-50"
-                        >
-                            <Share2 className="h-4 w-4 text-slate-600" />
-                            {t('presentationLink')}
-                        </Button>
-                    )}
-                    <Button
-                        variant="secondary"
-                        onClick={triggerPdfImport}
-                        className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white shadow-sm"
-                    >
-                        <Upload className="h-4 w-4" />
-                        {t('importPdf')}
-                    </Button>
-                    <Button
-                        onClick={handleOpenAddMember}
-                        className="inline-flex items-center gap-2 rounded-xl bg-primary text-white shadow-sm"
-                    >
-                        <UserPlus className="h-4 w-4" />
-                        {t('addMember')}
-                    </Button>
+                    <TeamHeaderActions
+                        userRole={currentUser?.role}
+                        onOpenPresentationModal={() => setShowPresentationModal(true)}
+                        onTriggerPdfImport={triggerPdfImport}
+                        onOpenAddMember={handleOpenAddMember}
+                        labels={{
+                            presentationLink: t('presentationLink'),
+                            importPdf: t('importPdf'),
+                            addMember: t('addMember'),
+                        }}
+                    />
                     <Dialog open={showAddMember} onOpenChange={setShowAddMember}>
                         <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
                             <DialogHeader>

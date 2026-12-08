@@ -16,6 +16,7 @@ export interface User {
     job_title?: string;
     job_title_en?: string;
     role: 'admin' | 'manager' | 'coach' | 'user';
+    is_superadmin?: boolean;
     is_active: boolean;
     is_ghost: boolean;
     avatar_url?: string;
@@ -432,13 +433,35 @@ async function sseRequest(
     onEvent: (event: string, payload: any) => void,
 ): Promise<void> {
     const token = tokenManager.getToken();
-    const response = await fetch(`${API_BASE_URL}${path}`, {
+    const activeOrgId = tokenManager.getActiveOrgId();
+    const headers = new Headers(init.headers);
+    if (token) {
+        headers.set('Authorization', `Bearer ${token}`);
+    }
+    const autoOrgHeader = Boolean(activeOrgId) && !headers.has('X-Organization-Id');
+    if (autoOrgHeader) {
+        headers.set('X-Organization-Id', activeOrgId!.toString());
+    }
+    let response = await fetch(`${API_BASE_URL}${path}`, {
         ...init,
-        headers: {
-            ...(init.headers || {}),
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
+        headers,
     });
+
+    // Mirror the axios interceptor: a 403 caused by a stale active organization
+    // context clears it and retries once without the header.
+    if (response.status === 403 && autoOrgHeader) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const body: any = await response.clone().json().catch(() => null);
+        const detail = body?.detail;
+        if (typeof detail === 'string' && detail.includes('access to this organization context')) {
+            tokenManager.clearActiveOrgId();
+            headers.delete('X-Organization-Id');
+            response = await fetch(`${API_BASE_URL}${path}`, {
+                ...init,
+                headers,
+            });
+        }
+    }
 
     if (!response.ok || !response.body) {
         throw new Error(`Stream request failed: ${response.status}`);

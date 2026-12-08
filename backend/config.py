@@ -1,7 +1,9 @@
 """Application configuration using Pydantic Settings."""
+from typing import List
 from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from typing import List
+
+from utils import parse_superadmin_emails
 
 _ALLOWED_BILLING_PROVIDERS = {"disabled", "fake", "stripe"}
 
@@ -33,6 +35,7 @@ class Settings(BaseSettings):
     debug: bool = True
     cors_origins: str = "http://localhost:3000"
     frontend_url: str = "http://localhost:3000"
+    superadmin_emails: str = ""
     
     # Email / SMTP
     smtp_server: str = "smtp.gmail.com"
@@ -105,6 +108,11 @@ class Settings(BaseSettings):
         """Parse CORS origins string into list."""
         clean_origins = self.cors_origins.strip().strip('"').strip("'")
         return [origin.strip().rstrip("/") for origin in clean_origins.split(",") if origin.strip()]
+
+    @property
+    def superadmin_emails_set(self) -> set[str]:
+        """Normalized lowercase emails granted Platform Superadmin privileges."""
+        return parse_superadmin_emails(self.superadmin_emails)
 
     @field_validator("billing_provider")
     @classmethod
