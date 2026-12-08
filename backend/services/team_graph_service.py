@@ -85,6 +85,13 @@ def talent_buckets(ranks: Iterable[int]) -> Dict[str, int]:
     return result
 
 
+def _is_int_rank(value: Any) -> bool:
+    """Match JavaScript Number.isInteger semantics (e.g. both 3 and 3.0 count as integer)."""
+    return (isinstance(value, int) and not isinstance(value, bool)) or (
+        isinstance(value, float) and value.is_integer()
+    )
+
+
 def _compare_gm_items(a: Dict[str, Any], b: Dict[str, Any]) -> int:
     """Compare two talent-rank entries by exact geometric mean, breaking ties by idx."""
     if a["is_int"] and b["is_int"]:
@@ -122,8 +129,8 @@ def team_talent_ranks(
             continue
 
         gm = _geometric_mean(ranks)
-        is_int = all(isinstance(r, int) and not isinstance(r, bool) for r in ranks)
-        prod = math.prod(ranks) if is_int else 1
+        is_int = all(_is_int_rank(r) for r in ranks)
+        prod = math.prod(int(r) for r in ranks) if is_int else 1
         avg_rank = sum(ranks) / len(ranks)
         scores.append(
             {

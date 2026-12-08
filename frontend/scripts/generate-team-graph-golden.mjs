@@ -92,8 +92,9 @@ function buildBoundary1516UlpFlipTeam() {
     // Direct V8 vs CPython ULP flip at the 15/16 boundary:
     // 14 talents (excluding command & strategic) at ranks 1..14 -> GMs 1..14
     // Then:
-    // - command (influencing): [18] => exact GM = 18 (V8: 17.999999999999996, CPython: 17.999999999999996)
-    // - strategic (strategic_thinking): [12, 27, 18] => exact GM = 18 (V8: 17.99999999999999, CPython: 18.000000000000004)
+    // - command (influencing): [18] => exact GM = 18
+    // - strategic (strategic_thinking): [12, 27, 18] => exact GM = 18
+    //   (exp(sum(log)/n) can diverge by 1-2 ULP between V8 and CPython libm)
     const base14 = talentCodes
         .filter((c) => !["command", "strategic"].includes(c))
         .slice(0, 14);

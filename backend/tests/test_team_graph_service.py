@@ -235,6 +235,10 @@ class TestEdgeCasesAndFullProfileDenominator:
         assert len(w_03) == 10
         assert len(w_05) < len(w_03)
 
+    def test_float_integer_ranks_match_integer_tie_breaking(self):
+        ranks = team_talent_ranks([{"learner": 3.0}, {"maximizer": 9.0, "learner": 27.0}], TALENT_CODES)
+        assert [r["talent"] for r in ranks] == ["maximizer", "learner"]
+
 
 def _auth_headers(user: User) -> dict[str, str]:
     token = create_access_token({"sub": str(user.id)})
@@ -495,3 +499,79 @@ class TestTeamIntelligenceEndpointRBAC:
         assert only_empty["spof"] == []
         assert only_empty["resilience"] == {"percentage": 0, "covered_count": 0, "total_count": 0}
         assert only_empty["members"][0]["dominant_domain"] is None
+
+    def test_interleaved_empty_ghost_preserves_index_remapping(self, client, db_session):
+        talents = _seed_all_talents(db_session)
+
+        org = Organization(name="Interleaved Ghost Org")
+        db_session.add(org)
+        db_session.flush()
+
+        admin = User(
+            email="admin@interleaved.test",
+            hashed_password=hash_password("password123"),
+            full_name="Admin",
+            role=UserRole.ADMIN,
+            organization_id=org.id,
+        )
+        member_a = User(
+            email="a@interleaved.test",
+            hashed_password=hash_password("password123"),
+            full_name="Member A",
+            role=UserRole.USER,
+            organization_id=org.id,
+        )
+        empty_ghost = User(
+            email="ghost-mid@placeholder.talentpilot.local",
+            hashed_password=hash_password("password123"),
+            full_name="Middle Ghost",
+            role=UserRole.USER,
+            is_active=False,
+            is_ghost=True,
+            organization_id=org.id,
+        )
+        member_b = User(
+            email="b@interleaved.test",
+            hashed_password=hash_password("password123"),
+            full_name="Member B",
+            role=UserRole.USER,
+            organization_id=org.id,
+        )
+        # Flush sequentially to guarantee member_a.id < empty_ghost.id < member_b.id
+        db_session.add(admin)
+        db_session.add(member_a)
+        db_session.flush()
+        db_session.add(empty_ghost)
+        db_session.flush()
+        db_session.add(member_b)
+        db_session.flush()
+        assert member_a.id < empty_ghost.id < member_b.id
+
+        _assign_full34(db_session, member_a, talents, reverse=False)
+        _assign_full34(db_session, member_b, talents, reverse=True)
+
+        team = Team(name="Interleaved", organization_id=org.id)
+        team.members.extend([member_a, empty_ghost, member_b])
+        db_session.add(team)
+        db_session.commit()
+
+        resp = client.get(f"/api/teams/{team.id}/intelligence", headers=_auth_headers(admin))
+        assert resp.status_code == 200
+        payload = resp.json()
+
+        assert payload["member_count"] == 3
+        assert payload["analyzed_member_count"] == 2
+        assert len(payload["spof"]) > 0
+        assert {s["user_id"] for s in payload["spof"]} == {member_a.id, member_b.id}
+        assert empty_ghost.id not in {s["user_id"] for s in payload["spof"]}
+
+        assert len(payload["complementary_pairs"]) == 1
+        pair = payload["complementary_pairs"][0]
+        assert pair["member_a_id"] == member_a.id
+        assert pair["member_b_id"] == member_b.id
+
+        members_by_id = {m["user_id"]: m for m in payload["members"]}
+        assert members_by_id[empty_ghost.id]["dominant_domain"] is None
+        assert members_by_id[empty_ghost.id]["unique_contributions"] == []
+        assert len(members_by_id[member_a.id]["unique_contributions"]) > 0
+        assert len(members_by_id[member_b.id]["unique_contributions"]) > 0
