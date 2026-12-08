@@ -128,7 +128,14 @@ class TestPgvectorIterativeScan:
         monkeypatch.setattr(Vector.comparator_factory, "cosine_distance", lambda self, other: sa.literal(0.1))
 
         retrieve_knowledge(mock_db, organization_id=1, embedding=[0.1] * 1536, language="pl")
-        find_similar_query(mock_db, organization_id=1, embedding=[0.1] * 1536, language="pl", target_user_id=2)
+        find_similar_query(
+            mock_db,
+            organization_id=1,
+            embedding=[0.1] * 1536,
+            language="pl",
+            target_user_id=2,
+            user_id=1,
+        )
 
         assert executed == [
             "SET LOCAL hnsw.iterative_scan = strict_order",
@@ -196,7 +203,17 @@ class TestPgvectorIterativeScan:
             chain.order_by.return_value = chain
             chain.first.return_value = None
             mp.setattr(db_session, "query", mock_query)
-            assert find_similar_query(db_session, test_organization.id, [0.1] * 1536, "pl", target_user_id=1) is None
+            assert (
+                find_similar_query(
+                    db_session,
+                    test_organization.id,
+                    [0.1] * 1536,
+                    "pl",
+                    target_user_id=1,
+                    user_id=1,
+                )
+                is None
+            )
 
         assert executed_set_local == []
 
