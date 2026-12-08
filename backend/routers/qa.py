@@ -102,6 +102,21 @@ def _thread_context(thread: ConversationThread, viewer_id: int) -> str:
     return "self"
 
 
+def _can_access_thread_target(
+    db: Session,
+    current_user: User,
+    thread: ConversationThread,
+) -> bool:
+    """Return True if the thread's target user is accessible to current_user."""
+    if thread.target_user_id is None:
+        return thread.context == "self"
+    if thread.target_user_id == current_user.id:
+        return True
+    if thread.target_user is None:
+        return False
+    return check_user_access(db, current_user, thread.target_user)
+
+
 def _resolve_thread_context(
     db: Session,
     *,
@@ -116,18 +131,20 @@ def _resolve_thread_context(
 
     thread = (
         db.query(ConversationThread)
-        .options(selectinload(ConversationThread.messages))
+        .options(
+            selectinload(ConversationThread.target_user),
+            selectinload(ConversationThread.messages),
+        )
         .filter(ConversationThread.id == thread_id)
         .first()
     )
-    if not thread or thread.user_id != current_user.id or thread.organization_id != active_org_id:
+    if (
+        not thread
+        or thread.user_id != current_user.id
+        or thread.organization_id != active_org_id
+        or not _can_access_thread_target(db, current_user, thread)
+    ):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Thread not found")
-
-    if thread.context == "team" and thread.target_user_id is None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Target user for this conversation thread no longer exists",
-        )
 
     if thread.context == "self":
         if request.target_user_id is not None and request.target_user_id != current_user.id:
@@ -753,19 +770,18 @@ def list_threads(
             ConversationThread.organization_id == active_org_id,
         )
         .order_by(ConversationThread.updated_at.desc(), ConversationThread.id.desc())
-        .offset(offset)
-        .limit(limit)
         .all()
     )
 
+    visible_rows = [
+        (thread, msg_count)
+        for thread, msg_count in rows
+        if _can_access_thread_target(db, current_user, thread)
+    ]
+
     summaries: list[QAThreadSummary] = []
-    for thread, msg_count in rows:
-        target_name = None
-        if thread.target_user is not None and (
-            thread.target_user.id == current_user.id
-            or check_user_access(db, current_user, thread.target_user)
-        ):
-            target_name = thread.target_user.full_name
+    for thread, msg_count in visible_rows[offset : offset + limit]:
+        target_name = thread.target_user.full_name if thread.target_user is not None else None
         summaries.append(
             QAThreadSummary(
                 id=thread.id,
@@ -799,7 +815,12 @@ def get_thread(
         .filter(ConversationThread.id == thread_id)
         .first()
     )
-    if not thread or thread.user_id != current_user.id or thread.organization_id != active_org_id:
+    if (
+        not thread
+        or thread.user_id != current_user.id
+        or thread.organization_id != active_org_id
+        or not _can_access_thread_target(db, current_user, thread)
+    ):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Thread not found")
 
     query_ids = [m.query_id for m in thread.messages if m.query_id is not None]
@@ -853,12 +874,7 @@ def get_thread(
             )
         )
 
-    target_name = None
-    if thread.target_user is not None and (
-        thread.target_user.id == current_user.id
-        or check_user_access(db, current_user, thread.target_user)
-    ):
-        target_name = thread.target_user.full_name
+    target_name = thread.target_user.full_name if thread.target_user is not None else None
 
     return QAThreadDetail(
         id=thread.id,

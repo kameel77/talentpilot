@@ -666,7 +666,7 @@ class TestConversationThreadsEndpoints:
         thread_row.target_user_id = None
         db_session.commit()
 
-        # Appending with another target (Bob) OR without target must both fail with 4xx
+        # Appending with another target (Bob) OR without target must both fail with 404
         append_bob = client.post(
             "/api/v1/qa/query",
             json={
@@ -677,7 +677,7 @@ class TestConversationThreadsEndpoints:
             },
             headers=_auth_headers(coach, org.id),
         )
-        assert 400 <= append_bob.status_code < 500
+        assert append_bob.status_code == 404
 
         append_no_target = client.post(
             "/api/v1/qa/query",
@@ -688,7 +688,7 @@ class TestConversationThreadsEndpoints:
             },
             headers=_auth_headers(coach, org.id),
         )
-        assert 400 <= append_no_target.status_code < 500
+        assert append_no_target.status_code == 404
 
         append_stream_no_target = client.post(
             "/api/v1/qa/query/stream",
@@ -699,11 +699,218 @@ class TestConversationThreadsEndpoints:
             },
             headers=_auth_headers(coach, org.id),
         )
-        assert 400 <= append_stream_no_target.status_code < 500
+        assert append_stream_no_target.status_code == 404
 
-        # Detail still preserves context='team'
-        detail = client.get(f"/api/v1/qa/threads/{tid}", headers=_auth_headers(coach, org.id)).json()
-        assert detail["context"] == "team"
+        # Team thread with deleted target is inaccessible (404 on detail, absent from list)
+        # while owner can still delete it
+        assert client.get(f"/api/v1/qa/threads/{tid}", headers=_auth_headers(coach, org.id)).status_code == 404
+        assert client.get("/api/v1/qa/threads", headers=_auth_headers(coach, org.id)).json() == []
+        assert client.delete(f"/api/v1/qa/threads/{tid}", headers=_auth_headers(coach, org.id)).status_code == 204
+
+    def test_thread_target_access_revocation_restoration_and_self_visibility(
+        self, client, db_session, monkeypatch
+    ):
+        org = Organization(name="Target Access Org")
+        db_session.add(org)
+        db_session.flush()
+
+        manager = User(
+            email="mgr@access.test",
+            hashed_password=hash_password("password123"),
+            full_name="Manager Ewa",
+            role=UserRole.MANAGER,
+            organization_id=org.id,
+        )
+        member = User(
+            email="member@access.test",
+            hashed_password=hash_password("password123"),
+            full_name="Jan Kowalski",
+            role=UserRole.USER,
+            organization_id=org.id,
+        )
+        db_session.add_all([manager, member])
+        db_session.flush()
+
+        team = Team(name="Alpha", organization_id=org.id, manager_id=manager.id)
+        team.members.extend([manager, member])
+        db_session.add(team)
+        db_session.commit()
+
+        _patch_qa_mocks(
+            monkeypatch,
+            db_session,
+            responses=[
+                "Odpowiedź o Janie",
+                "Odpowiedź o sobie",
+                "Kontynuacja o sobie",
+                "Kontynuacja o Janie po przywróceniu",
+            ],
+        )
+
+        # Manager creates a team thread about member and a self thread
+        r_team = client.post(
+            "/api/v1/qa/query",
+            json={"context": "team", "target_user_id": member.id, "question": "Jak wspierać Jana?"},
+            headers=_auth_headers(manager, org.id),
+        )
+        assert r_team.status_code == 200
+        team_tid = r_team.json()["thread_id"]
+
+        r_self = client.post(
+            "/api/v1/qa/query",
+            json={"context": "self", "question": "Jak użyć moich talentów?"},
+            headers=_auth_headers(manager, org.id),
+        )
+        assert r_self.status_code == 200
+        self_tid = r_self.json()["thread_id"]
+
+        # Legacy/nullable self thread (target_user_id=None, context="self") is also always visible
+        legacy_self = ConversationThread(
+            user_id=manager.id,
+            organization_id=org.id,
+            context="self",
+            target_user_id=None,
+            title="Self bez target_user_id",
+        )
+        db_session.add(legacy_self)
+        db_session.commit()
+        legacy_self_tid = legacy_self.id
+
+        # Initially all three threads are visible and detail returns target_user_name
+        initial_ids = {t["id"] for t in client.get("/api/v1/qa/threads", headers=_auth_headers(manager, org.id)).json()}
+        assert initial_ids == {team_tid, self_tid, legacy_self_tid}
+        initial_detail = client.get(f"/api/v1/qa/threads/{team_tid}", headers=_auth_headers(manager, org.id))
+        assert initial_detail.status_code == 200
+        assert initial_detail.json()["target_user_name"] == "Jan Kowalski"
+
+        # Revoke access: demote manager to USER and remove from team
+        manager.role = UserRole.USER
+        team.members.remove(manager)
+        db_session.commit()
+
+        # Team thread is hidden from list, returns 404 on detail and on sync/stream append
+        listed_after_revoke = client.get("/api/v1/qa/threads", headers=_auth_headers(manager, org.id)).json()
+        assert {t["id"] for t in listed_after_revoke} == {self_tid, legacy_self_tid}
+
+        detail_revoked = client.get(f"/api/v1/qa/threads/{team_tid}", headers=_auth_headers(manager, org.id))
+        assert detail_revoked.status_code == 404
+        assert detail_revoked.json()["detail"] == "Thread not found"
+
+        append_sync_revoked = client.post(
+            "/api/v1/qa/query",
+            json={"context": "team", "target_user_id": member.id, "thread_id": team_tid, "question": "Kolejne pytanie?"},
+            headers=_auth_headers(manager, org.id),
+        )
+        assert append_sync_revoked.status_code == 404
+        assert append_sync_revoked.json()["detail"] == "Thread not found"
+
+        append_stream_revoked = client.post(
+            "/api/v1/qa/query/stream",
+            json={"context": "team", "target_user_id": member.id, "thread_id": team_tid, "question": "Kolejne stream?"},
+            headers=_auth_headers(manager, org.id),
+        )
+        assert append_stream_revoked.status_code == 404
+        assert append_stream_revoked.json()["detail"] == "Thread not found"
+
+        # Self threads remain visible and appendable
+        assert client.get(f"/api/v1/qa/threads/{self_tid}", headers=_auth_headers(manager, org.id)).status_code == 200
+        legacy_detail = client.get(f"/api/v1/qa/threads/{legacy_self_tid}", headers=_auth_headers(manager, org.id))
+        assert legacy_detail.status_code == 200
+        assert legacy_detail.json()["target_user_name"] is None
+        assert client.post(
+            "/api/v1/qa/query",
+            json={"context": "self", "thread_id": self_tid, "question": "Dalsze pytanie o sobie"},
+            headers=_auth_headers(manager, org.id),
+        ).status_code == 200
+
+        # Restore access (add back to team / restore role) -> thread becomes visible and usable again
+        manager.role = UserRole.MANAGER
+        team.members.append(manager)
+        db_session.commit()
+
+        listed_restored = client.get("/api/v1/qa/threads", headers=_auth_headers(manager, org.id)).json()
+        assert {t["id"] for t in listed_restored} == {team_tid, self_tid, legacy_self_tid}
+        restored_detail = client.get(f"/api/v1/qa/threads/{team_tid}", headers=_auth_headers(manager, org.id))
+        assert restored_detail.status_code == 200
+        assert restored_detail.json()["target_user_name"] == "Jan Kowalski"
+        assert client.post(
+            "/api/v1/qa/query",
+            json={"context": "team", "target_user_id": member.id, "thread_id": team_tid, "question": "Kontynuacja po powrocie"},
+            headers=_auth_headers(manager, org.id),
+        ).status_code == 200
+
+    def test_list_threads_pagination_skips_inaccessible_targets(self, client, db_session):
+        from datetime import datetime, timedelta, timezone
+
+        org = Organization(name="Pagination Access Org")
+        db_session.add(org)
+        db_session.flush()
+
+        viewer = User(
+            email="viewer@page.test",
+            hashed_password=hash_password("password123"),
+            full_name="Viewer",
+            role=UserRole.USER,
+            organization_id=org.id,
+        )
+        teammate = User(
+            email="mate@page.test",
+            hashed_password=hash_password("password123"),
+            full_name="Teammate",
+            role=UserRole.USER,
+            organization_id=org.id,
+        )
+        stranger = User(
+            email="stranger@page.test",
+            hashed_password=hash_password("password123"),
+            full_name="Stranger",
+            role=UserRole.USER,
+            organization_id=org.id,
+        )
+        db_session.add_all([viewer, teammate, stranger])
+        db_session.flush()
+
+        team = Team(name="Shared", organization_id=org.id, manager_id=viewer.id)
+        team.members.extend([viewer, teammate])
+        db_session.add(team)
+        db_session.flush()
+
+        base_ts = datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc)
+        # Interleave inaccessible threads at the newest positions
+        t_vis_old = ConversationThread(
+            user_id=viewer.id, organization_id=org.id, context="self", target_user_id=viewer.id,
+            title="Visible 1", updated_at=base_ts + timedelta(minutes=1),
+        )
+        t_hid_deleted = ConversationThread(
+            user_id=viewer.id, organization_id=org.id, context="team", target_user_id=None,
+            title="Hidden deleted target", updated_at=base_ts + timedelta(minutes=2),
+        )
+        t_vis_mid = ConversationThread(
+            user_id=viewer.id, organization_id=org.id, context="team", target_user_id=teammate.id,
+            title="Visible 2", updated_at=base_ts + timedelta(minutes=3),
+        )
+        t_hid_stranger = ConversationThread(
+            user_id=viewer.id, organization_id=org.id, context="team", target_user_id=stranger.id,
+            title="Hidden stranger", updated_at=base_ts + timedelta(minutes=4),
+        )
+        t_vis_new = ConversationThread(
+            user_id=viewer.id, organization_id=org.id, context="self", target_user_id=viewer.id,
+            title="Visible 3", updated_at=base_ts + timedelta(minutes=5),
+        )
+        t_hid_top = ConversationThread(
+            user_id=viewer.id, organization_id=org.id, context="team", target_user_id=stranger.id,
+            title="Hidden top stranger", updated_at=base_ts + timedelta(minutes=6),
+        )
+        db_session.add_all([t_vis_old, t_hid_deleted, t_vis_mid, t_hid_stranger, t_vis_new, t_hid_top])
+        db_session.commit()
+
+        page_1 = client.get("/api/v1/qa/threads?limit=2&offset=0", headers=_auth_headers(viewer, org.id))
+        assert page_1.status_code == 200
+        assert [item["id"] for item in page_1.json()] == [t_vis_new.id, t_vis_mid.id]
+
+        page_2 = client.get("/api/v1/qa/threads?limit=2&offset=2", headers=_auth_headers(viewer, org.id))
+        assert page_2.status_code == 200
+        assert [item["id"] for item in page_2.json()] == [t_vis_old.id]
 
 
 def test_alembic_conversation_threads_migration_upgrade_and_downgrade(tmp_path, monkeypatch):
