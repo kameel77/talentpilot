@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "verify:team-graph": "node scripts/verify-team-graph-golden.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.2.2",
