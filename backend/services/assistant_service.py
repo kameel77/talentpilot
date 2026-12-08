@@ -22,6 +22,7 @@ logger = logging.getLogger(__name__)
 DEFAULT_LANGUAGE = "pl"
 DEFAULT_RENDER_MODE = "freeform"
 TOP_K_SOURCES_DEFAULT = 8
+MAX_COSINE_DISTANCE_DEFAULT = 0.75
 
 
 def normalize_render_mode(value: object, *, default: str = DEFAULT_RENDER_MODE) -> str:
@@ -121,27 +122,55 @@ def _base_knowledge_query(
     )
 
 
+def _resolve_max_cosine_distance(db: Session, override: float | None) -> float:
+    """Resolve and validate the max cosine distance cutoff in (0.0, 2.0]."""
+    if override is not None:
+        val = float(override)
+        if 0.0 < val <= 2.0:
+            return val
+        logger.warning("Invalid max_cosine_distance override %r; falling back to %s", override, MAX_COSINE_DISTANCE_DEFAULT)
+        return MAX_COSINE_DISTANCE_DEFAULT
+
+    raw = get_setting(db, "rag_max_cosine_distance")
+    if not raw:
+        return MAX_COSINE_DISTANCE_DEFAULT
+    try:
+        val = float(raw)
+        if 0.0 < val <= 2.0:
+            return val
+    except (TypeError, ValueError):
+        pass
+    logger.warning("Invalid rag_max_cosine_distance setting %r; falling back to %s", raw, MAX_COSINE_DISTANCE_DEFAULT)
+    return MAX_COSINE_DISTANCE_DEFAULT
+
+
 def retrieve_knowledge(
     db: Session,
     organization_id: int,
     embedding: list[float],
     language: str,
     top_k: int | None = None,
+    max_cosine_distance: float | None = None,
 ) -> list[KnowledgeItem]:
-    """Retrieve curated knowledge items using vector similarity.
+    """Retrieve curated knowledge items using vector similarity with a relevance cutoff.
     
-    Returns both global knowledge (organization_id=null) and org-specific knowledge.
+    Returns both global knowledge (organization_id=null) and org-specific knowledge
+    whose cosine distance to `embedding` is <= `max_cosine_distance`.
     Global knowledge contains general talent management advice.
     Org-specific knowledge contains cultural/team-specific context added by org admins.
     
     If top_k is not provided, reads from app_settings (rag_top_k) or defaults to 8.
+    If max_cosine_distance is not provided, reads rag_max_cosine_distance or defaults to 0.75.
     """
     if top_k is None:
         top_k = int(get_setting(db, "rag_top_k") or str(TOP_K_SOURCES_DEFAULT))
+    cutoff = _resolve_max_cosine_distance(db, max_cosine_distance)
+    distance_expr = KnowledgeItem.embedding.cosine_distance(embedding)
 
     return (
         _base_knowledge_query(db, organization_id, language)
-        .order_by(KnowledgeItem.embedding.cosine_distance(embedding))
+        .filter(distance_expr <= cutoff)
+        .order_by(distance_expr)
         .limit(top_k)
         .all()
     )
