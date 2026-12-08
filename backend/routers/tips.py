@@ -164,7 +164,7 @@ def get_synergy_tip(
     target_user_id: int,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
-    _active_org_id: int = Depends(get_current_active_org_id),
+    active_org_id: int = Depends(get_current_active_org_id),
 ):
     """Generate a synergy tip for interacting with a specific team member.
     
@@ -192,7 +192,13 @@ def get_synergy_tip(
             detail="Brak dostępu do wybranego użytkownika.",
         )
 
-    result = generate_synergy_tip(db, current_user, target_user, language=current_user.language or "pl")
+    result = generate_synergy_tip(
+        db,
+        current_user,
+        target_user,
+        language=current_user.language or "pl",
+        organization_id=active_org_id,
+    )
     return SynergyTipResponse(**result)
 
 
@@ -201,7 +207,7 @@ def get_synergy_tip_stream(
     target_user_id: int,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
-    _active_org_id: int = Depends(get_current_active_org_id),
+    active_org_id: int = Depends(get_current_active_org_id),
 ):
     """SSE streaming variant of /synergy/{id}.
 
@@ -230,7 +236,13 @@ def get_synergy_tip_stream(
         )
 
     language = current_user.language or "pl"
-    prep = prepare_synergy_tip(db, current_user, target_user, language=language)
+    prep = prepare_synergy_tip(
+        db,
+        current_user,
+        target_user,
+        language=language,
+        organization_id=active_org_id,
+    )
     streaming_enabled = get_setting(db, "qa_streaming_enabled").lower() == "true"
 
     meta = prep.get("compare") or {

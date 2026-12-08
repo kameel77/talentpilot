@@ -66,6 +66,7 @@ def query_assistant(
         db.query(UserQuery)
         .filter(
             UserQuery.organization_id == active_org_id,
+            UserQuery.user_id == current_user.id,
             UserQuery.target_user_id == target_user.id,
             UserQuery.question_hash == question_hash,
             UserQuery.language == language,
@@ -106,6 +107,7 @@ def query_assistant(
         language,
         target_user_id=target_user.id,
         threshold=0.9,
+        user_id=current_user.id,
     )
     similar_answer = latest_answer_for(db, similar_query) if similar_query else None
 

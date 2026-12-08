@@ -588,6 +588,7 @@ class QAQueryRequest(BaseModel):
     context: str = Field(..., description="'self' or 'team'")
     question: str = Field(..., min_length=1, max_length=2000)
     target_user_id: Optional[int] = None
+    team_id: Optional[int] = None
     language: str = Field(default="pl", min_length=2, max_length=10)
 
 

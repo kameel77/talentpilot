@@ -95,6 +95,7 @@ def _patch_sqlite_ai_pipeline(monkeypatch, db_session, *, answer_prefix="Talent:
         "retrieve_knowledge_orgs": [],
         "find_similar_calls": [],
         "generate_calls": 0,
+        "qa_messages": [],
     }
 
     def fake_embedding(_db, _text):
@@ -104,9 +105,22 @@ def _patch_sqlite_ai_pipeline(monkeypatch, db_session, *, answer_prefix="Talent:
         captured["retrieve_knowledge_orgs"].append((organization_id, language))
         return []
 
-    def fake_find_similar_query(_db, organization_id, _embedding, language, target_user_id, threshold=0.9):
+    def fake_find_similar_query(
+        _db,
+        organization_id,
+        _embedding,
+        language,
+        target_user_id,
+        user_id,
+        threshold=0.9,
+    ):
         captured["find_similar_calls"].append(
-            {"organization_id": organization_id, "language": language, "target_user_id": target_user_id}
+            {
+                "organization_id": organization_id,
+                "language": language,
+                "target_user_id": target_user_id,
+                "user_id": user_id,
+            }
         )
         return None
 
@@ -116,8 +130,18 @@ def _patch_sqlite_ai_pipeline(monkeypatch, db_session, *, answer_prefix="Talent:
     def fake_retrieve_instruction(_db, _intent, _language):
         return None, "structured"
 
-    def fake_generate_answer(_db, question, talents, _knowledge, _language, instruction_content=None):
+    def fake_generate_answer(
+        _db,
+        question,
+        talents,
+        _knowledge,
+        _language,
+        instruction_content=None,
+        messages_override=None,
+    ):
         captured["generate_calls"] += 1
+        if messages_override is not None:
+            captured["qa_messages"].append(messages_override)
         talent_names = ",".join(t["name"] for t in talents) or "none"
         return f"{answer_prefix} [talents={talent_names}; q={question}]", "test-model"
 
@@ -479,10 +503,10 @@ class TestBypass4AssistantCacheIsolation:
         assert res1_repeat.json()["answer_id"] == d1["answer_id"]
         assert captured["generate_calls"] == 2
 
-        # Verify find_similar_query was invoked with target_user_id and active_org_id
+        # Verify find_similar_query was invoked with target_user_id, active_org_id, and user_id
         assert captured["find_similar_calls"] == [
-            {"organization_id": org.id, "language": "pl", "target_user_id": emp1.id},
-            {"organization_id": org.id, "language": "pl", "target_user_id": emp2.id},
+            {"organization_id": org.id, "language": "pl", "target_user_id": emp1.id, "user_id": coach.id},
+            {"organization_id": org.id, "language": "pl", "target_user_id": emp2.id, "user_id": coach.id},
         ]
 
     def test_cache_does_not_leak_across_active_org_contexts(self, client, db_session, monkeypatch):
@@ -536,9 +560,16 @@ class TestBypass4AssistantCacheIsolation:
             chain.order_by.return_value = chain
             chain.first.return_value = None
 
-            find_similar_query(db_session, organization_id=7, embedding=[0.1] * 1536, language="pl", target_user_id=42)
+            find_similar_query(
+                db_session,
+                organization_id=7,
+                embedding=[0.1] * 1536,
+                language="pl",
+                target_user_id=42,
+                user_id=99,
+            )
 
-            # Single filter call with org, language, target_user_id, and cosine_distance
+            # Single filter call with org, language, target_user_id, user_id, and cosine_distance
             assert chain.filter.call_count == 1
             compiled = " ".join(
                 str(arg.compile(compile_kwargs={"literal_binds": True}))
@@ -546,6 +577,69 @@ class TestBypass4AssistantCacheIsolation:
             )
             assert "user_queries.organization_id = 7" in compiled
             assert "user_queries.target_user_id = 42" in compiled
+            assert "user_queries.user_id = 99" in compiled
+
+    def test_qa_answer_does_not_leak_to_target_via_assistant_cache(self, client, db_session, monkeypatch):
+        """Manager M querying /v1/qa about T must not populate /assistant/query cache for T (KAM-511 B1)."""
+        from models import Team
+
+        captured = _patch_sqlite_ai_pipeline(monkeypatch, db_session)
+
+        org = Organization(name="Cache Asker Isolation Org")
+        db_session.add(org)
+        db_session.commit()
+        db_session.refresh(org)
+
+        t_achiever = _seed_talent(db_session, "achiever", "Osiąganie", GallupDomain.EXECUTING)
+        t_strategic = _seed_talent(db_session, "strategic", "Strateg", GallupDomain.STRATEGIC_THINKING)
+
+        manager = _create_user(
+            db_session,
+            email="mgr-cache@example.com",
+            full_name="Manager Cache",
+            role=UserRole.MANAGER,
+            organization_id=org.id,
+            talent=t_strategic,
+        )
+        target = _create_user(
+            db_session,
+            email="target-cache@example.com",
+            full_name="Target Cache",
+            role=UserRole.USER,
+            organization_id=org.id,
+            talent=t_achiever,
+        )
+        secret_team = Team(name="Executive Insights", organization_id=org.id, manager_id=manager.id)
+        secret_team.members.append(target)
+        db_session.add(secret_team)
+        db_session.commit()
+
+        question = "Jak pracować z tymi talentami na co dzień?"
+
+        # 1. Manager asks /api/v1/qa/query about Target (includes L1 Manager Strateg, L3 delta, L4 team)
+        res_m = client.post(
+            "/api/v1/qa/query",
+            json={"context": "team", "question": question, "target_user_id": target.id},
+            headers=_auth_headers(manager),
+        )
+        assert res_m.status_code == 200, res_m.text
+        assert len(captured["qa_messages"]) == 1
+        qa_user_prompt = captured["qa_messages"][0][1]["content"]
+        assert "Strateg" in qa_user_prompt
+        assert "Osiąganie" in qa_user_prompt
+        assert "Executive Insights" in qa_user_prompt
+
+        # 2. Target (USER) asks /api/assistant/query with the exact same question about self:
+        #    must trigger a fresh LLM call, NEVER return Manager's cached answer_id.
+        res_t = client.post(
+            "/api/assistant/query",
+            json={"question": question},
+            headers=_auth_headers(target),
+        )
+        assert res_t.status_code == 200, res_t.text
+        assert captured["generate_calls"] == 2
+        assert res_t.json()["answer_id"] != res_m.json()["answer_id"]
+        assert captured["find_similar_calls"][-1]["user_id"] == target.id
 
 
 class TestBypass5CoachPositivePathAndLimits:

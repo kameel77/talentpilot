@@ -358,11 +358,13 @@ def generate_answer(
     knowledge_items: Iterable[KnowledgeItem],
     language: str,
     instruction_content: str | None = None,
+    messages_override: list[dict] | None = None,
 ) -> tuple[str, str]:
     """Generate answer using LLM.
     
     Args:
         instruction_content: Optional format instruction from KB.
+        messages_override: Optional pre-built chat messages (e.g. from ContextAssembler).
     
     Raises:
         HTTPException: If LLM API call fails.
@@ -370,9 +372,13 @@ def generate_answer(
     try:
         client = get_openrouter_client()
         model_name = get_setting(db, "openrouter_chat_model")
-        messages = build_prompt(
-            db, question, talents, knowledge_items, language,
-            instruction_content=instruction_content,
+        messages = (
+            messages_override
+            if messages_override is not None
+            else build_prompt(
+                db, question, talents, knowledge_items, language,
+                instruction_content=instruction_content,
+            )
         )
         
         total_chars = sum(len(m.get("content", "")) for m in messages)
@@ -429,9 +435,10 @@ def find_similar_query(
     embedding: list[float],
     language: str,
     target_user_id: int,
+    user_id: int,
     threshold: float = 0.9,
 ) -> UserQuery | None:
-    """Find a semantically similar query scoped to organization, language, and target_user."""
+    """Find a semantically similar query scoped to organization, language, target_user, and asker."""
     max_distance = 1 - threshold
     _enable_pgvector_iterative_scan(db, max_scan_tuples=1000)
     return (
@@ -440,6 +447,7 @@ def find_similar_query(
             UserQuery.organization_id == organization_id,
             UserQuery.language == language,
             UserQuery.target_user_id == target_user_id,
+            UserQuery.user_id == user_id,
             UserQuery.embedding.cosine_distance(embedding) <= max_distance,
         )
         .order_by(UserQuery.embedding.cosine_distance(embedding))
@@ -490,13 +498,13 @@ def get_accessible_user(
 
 
 def matched_query_id_in_scope(db: Session, query: UserQuery) -> int | None:
-    """Id of the row ``query`` matched, if it is about the same subject.
+    """Id of the row ``query`` matched, if it is about the same subject and asker.
 
-    The matched row counts only when it has the same organization, target
-    user and language. Rows written before f6b9f84 can point at a row about
-    another target user (find_similar_query then filtered by organization and
-    language only), and that person's answer must never be served, or rated,
-    as if it were about this one.
+    The matched row counts only when it has the same organization, asker,
+    target user and language. Rows written before f6b9f84 can point at a row
+    about another target user (find_similar_query then filtered by organization
+    and language only), and that person's answer must never be served, or
+    rated, as if it were about this one.
     """
     if query.matched_query_id is None or query.target_user_id is None:
         return None
@@ -504,6 +512,7 @@ def matched_query_id_in_scope(db: Session, query: UserQuery) -> int | None:
         db.query(UserQuery.id)
         .filter(
             UserQuery.id == query.matched_query_id,
+            UserQuery.user_id == query.user_id,
             UserQuery.organization_id == query.organization_id,
             UserQuery.target_user_id == query.target_user_id,
             UserQuery.language == query.language,
