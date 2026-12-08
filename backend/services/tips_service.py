@@ -119,8 +119,12 @@ def prepare_daily_tip(
             db, org_id, query_embedding, language, top_k=3
         )
         knowledge_section = "\n".join(f"- {item.content}" for item in knowledge_items) if knowledge_items else ""
-    except Exception:
-        db.rollback()
+    except Exception as exc:
+        logger.warning("Daily tip RAG retrieval failed; continuing without KB context: %s", exc)
+        try:
+            db.rollback()
+        except Exception:
+            pass
         knowledge_section = ""
 
     user_message = (

@@ -368,6 +368,15 @@ class AppSetting(Base):
 class KnowledgeItem(Base):
     """Curated knowledge items for RAG with embeddings."""
     __tablename__ = "knowledge_items"
+    __table_args__ = (
+        Index(
+            "ix_knowledge_items_embedding_hnsw",
+            "embedding",
+            postgresql_using="hnsw",
+            postgresql_with={"m": 16, "ef_construction": 64},
+            postgresql_ops={"embedding": "vector_cosine_ops"},
+        ),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
     title = Column(String(200), nullable=False, default="Wpis bez tytułu")
@@ -393,6 +402,21 @@ class KnowledgeItem(Base):
 class UserQuery(Base):
     """User queries stored for learning and analytics."""
     __tablename__ = "user_queries"
+    __table_args__ = (
+        Index(
+            "ix_user_queries_embedding_hnsw",
+            "embedding",
+            postgresql_using="hnsw",
+            postgresql_with={"m": 16, "ef_construction": 64},
+            postgresql_ops={"embedding": "vector_cosine_ops"},
+        ),
+        Index(
+            "ix_user_queries_scope",
+            "organization_id",
+            "target_user_id",
+            "language",
+        ),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey('users.id', ondelete='CASCADE'), nullable=False)

@@ -8,10 +8,11 @@ import sqlalchemy as sa
 from alembic import command
 from alembic.config import Config
 from pgvector.sqlalchemy import Vector
-from sqlalchemy.exc import OperationalError
+import pytest
+from sqlalchemy.exc import IntegrityError, OperationalError
 
 from config import settings
-from models import AppSetting, KnowledgeItem
+from models import AppSetting, KnowledgeItem, UserQuery
 from services.assistant_service import (
     MAX_COSINE_DISTANCE_DEFAULT,
     _enable_pgvector_iterative_scan,
@@ -89,6 +90,21 @@ def test_alembic_hnsw_migration_emits_pg_indexes_on_postgresql(monkeypatch):
     ]
 
 
+def test_models_declare_hnsw_and_scope_indexes_matching_migration():
+    """SQLAlchemy models declare the same HNSW and B-tree indexes as migration f6a7b8c9d0e1."""
+    ki_indexes = {idx.name for idx in KnowledgeItem.__table__.indexes}
+    uq_indexes = {idx.name: idx for idx in UserQuery.__table__.indexes}
+
+    assert "ix_knowledge_items_embedding_hnsw" in ki_indexes
+    assert "ix_user_queries_embedding_hnsw" in uq_indexes
+    assert "ix_user_queries_scope" in uq_indexes
+    assert [col.name for col in uq_indexes["ix_user_queries_scope"].columns] == [
+        "organization_id",
+        "target_user_id",
+        "language",
+    ]
+
+
 class TestPgvectorIterativeScan:
     """Verify SET LOCAL hnsw.iterative_scan runs only on PostgreSQL dialect."""
 
@@ -118,6 +134,7 @@ class TestPgvectorIterativeScan:
             "SET LOCAL hnsw.iterative_scan = strict_order",
             "query:knowledge_items",
             "SET LOCAL hnsw.iterative_scan = strict_order",
+            "SET LOCAL hnsw.max_scan_tuples = 1000",
             "query:user_queries",
         ]
         assert mock_db.begin_nested.call_count == 2
@@ -125,6 +142,7 @@ class TestPgvectorIterativeScan:
     def test_savepoint_fallback_when_guc_unsupported(self, caplog, monkeypatch):
         mock_db = MagicMock()
         mock_db.get_bind.return_value = SimpleNamespace(dialect=SimpleNamespace(name="postgresql"))
+        savepoint = mock_db.begin_nested.return_value.__enter__.return_value
         mock_db.execute.side_effect = OperationalError(
             "SET LOCAL hnsw.iterative_scan = strict_order", {}, Exception("unrecognized configuration parameter")
         )
@@ -144,7 +162,16 @@ class TestPgvectorIterativeScan:
             assert retrieve_knowledge(mock_db, organization_id=1, embedding=[0.1] * 1536, language="pl") == []
 
         mock_db.begin_nested.assert_called_once()
+        savepoint.rollback.assert_called_once()
         assert "hnsw.iterative_scan" in caplog.text
+
+    def test_begin_nested_flush_error_is_not_swallowed(self):
+        mock_db = MagicMock()
+        mock_db.get_bind.return_value = SimpleNamespace(dialect=SimpleNamespace(name="postgresql"))
+        mock_db.begin_nested.side_effect = IntegrityError("INSERT", {}, Exception("duplicate key"))
+
+        with pytest.raises(IntegrityError):
+            _enable_pgvector_iterative_scan(mock_db)
 
     def test_skips_set_local_on_sqlite(self, db_session, test_organization, monkeypatch):
         executed_set_local: list[str] = []
@@ -246,3 +273,16 @@ class TestRetrieveKnowledgeCutoff:
                 max_cosine_distance=bad_override,  # type: ignore[arg-type]
             )
             assert [item.title for item in results] == ["near", "boundary"]
+
+        # Invalid override should fall back to AppSetting before code default
+        setting = db_session.query(AppSetting).filter_by(key="rag_max_cosine_distance").first()
+        setting.value = "0.50"
+        db_session.commit()
+        results = retrieve_knowledge(
+            db_session,
+            test_organization.id,
+            [0.1] * 1536,
+            "pl",
+            max_cosine_distance=-1.0,
+        )
+        assert [item.title for item in results] == ["near"]

@@ -140,8 +140,10 @@ def _resolve_max_cosine_distance(db: Session, override: float | None) -> float:
         parsed = _parse_valid_cosine_distance(override)
         if parsed is not None:
             return parsed
-        logger.warning("Invalid max_cosine_distance override %r; falling back to %s", override, MAX_COSINE_DISTANCE_DEFAULT)
-        return MAX_COSINE_DISTANCE_DEFAULT
+        logger.warning(
+            "Invalid max_cosine_distance override %r; falling back to configured setting/default",
+            override,
+        )
 
     raw = get_setting(db, "rag_max_cosine_distance")
     if not raw:
@@ -153,16 +155,23 @@ def _resolve_max_cosine_distance(db: Session, override: float | None) -> float:
     return MAX_COSINE_DISTANCE_DEFAULT
 
 
-def _enable_pgvector_iterative_scan(db: Session) -> None:
+def _enable_pgvector_iterative_scan(
+    db: Session,
+    *,
+    max_scan_tuples: int | None = None,
+) -> None:
     """Enable pgvector HNSW iterative scan on PostgreSQL to prevent post-filter truncation."""
     bind = db.get_bind()
     if bind is None or bind.dialect.name != "postgresql":
         return
-    try:
-        with db.begin_nested():
+    with db.begin_nested() as savepoint:
+        try:
             db.execute(text("SET LOCAL hnsw.iterative_scan = strict_order"))
-    except SQLAlchemyError as exc:
-        logger.warning("Could not enable hnsw.iterative_scan (pgvector < 0.8.0?): %s", exc)
+            if max_scan_tuples is not None:
+                db.execute(text(f"SET LOCAL hnsw.max_scan_tuples = {int(max_scan_tuples)}"))
+        except SQLAlchemyError as exc:
+            savepoint.rollback()
+            logger.warning("Could not enable hnsw.iterative_scan (pgvector < 0.8.0?): %s", exc)
 
 
 def retrieve_knowledge(
@@ -424,7 +433,7 @@ def find_similar_query(
 ) -> UserQuery | None:
     """Find a semantically similar query scoped to organization, language, and target_user."""
     max_distance = 1 - threshold
-    _enable_pgvector_iterative_scan(db)
+    _enable_pgvector_iterative_scan(db, max_scan_tuples=1000)
     return (
         db.query(UserQuery)
         .filter(
