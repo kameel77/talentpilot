@@ -95,9 +95,11 @@ def _build_thread_title(question: str, *, max_len: int = 120) -> str:
 
 
 def _thread_context(thread: ConversationThread, viewer_id: int) -> str:
-    if thread.target_user_id is None or thread.target_user_id == viewer_id:
-        return "self"
-    return "team"
+    if thread.context == "team" or (
+        thread.target_user_id is not None and thread.target_user_id != viewer_id
+    ):
+        return "team"
+    return "self"
 
 
 def _resolve_thread_context(
@@ -121,23 +123,39 @@ def _resolve_thread_context(
     if not thread or thread.user_id != current_user.id or thread.organization_id != active_org_id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Thread not found")
 
-    if request.target_user_id is not None:
-        if thread.target_user_id is not None and request.target_user_id != thread.target_user_id:
+    if thread.context == "team" and thread.target_user_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Target user for this conversation thread no longer exists",
+        )
+
+    if thread.context == "self":
+        if request.target_user_id is not None and request.target_user_id != current_user.id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Target user does not match conversation thread",
+            )
+        effective_target_user_id = thread.target_user_id or current_user.id
+    elif request.target_user_id is not None:
+        if request.target_user_id != thread.target_user_id:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Target user does not match conversation thread",
             )
         effective_target_user_id = request.target_user_id
-    elif thread.target_user_id is not None:
+    else:
         if request.context == "self" and thread.target_user_id != current_user.id:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Conversation thread belongs to a different target user",
             )
-        effective_target_user_id = thread.target_user_id
-    else:
-        effective_target_user_id = current_user.id
+        effective_target_user_id = thread.target_user_id  # type: ignore[assignment]
 
+    if request.team_id is not None and thread.team_id is not None and request.team_id != thread.team_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Team does not match conversation thread",
+        )
     effective_team_id = request.team_id if request.team_id is not None else thread.team_id
     history = [{"role": m.role, "content": m.content} for m in thread.messages]
     return thread.id, effective_target_user_id, effective_team_id, history
@@ -161,6 +179,7 @@ def _persist_thread_turn(
         thread = ConversationThread(
             user_id=user_id,
             organization_id=organization_id,
+            context="self" if target_user_id == user_id else "team",
             target_user_id=target_user_id,
             team_id=team_id,
             title=_build_thread_title(question),

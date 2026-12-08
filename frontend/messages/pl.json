@@ -644,6 +644,7 @@
     "messagesCount": "{count} wiad.",
     "threadLoadError": "Nie udało się wczytać wątku.",
     "threadDeleteError": "Nie udało się usunąć wątku.",
+    "threadDeletedReset": "Ten wątek został usunięty. Rozpoczęto nową rozmowę.",
     "activeThreadBadge": "Wątek #{id}",
     "teamBadge": "Zespół"
   },

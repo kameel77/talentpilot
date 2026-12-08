@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef, type MouseEvent } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
+import { isAxiosError } from "axios";
 import { MessageCircle, Sparkles, Users, Loader2, Send, Plus, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -186,7 +187,16 @@ export default function QACopilotPage() {
         } catch (err) {
             if (seq !== threadSelectSeqRef.current) return;
             console.error("Failed to load thread", err);
-            alert(t("threadLoadError"));
+            if (isAxiosError(err) && err.response?.status === 404) {
+                if (activeThreadId === threadSummary.id) {
+                    setActiveThreadId(null);
+                    setMessages([]);
+                }
+                void refreshThreads();
+                alert(t("threadDeletedReset"));
+            } else {
+                alert(t("threadLoadError"));
+            }
         } finally {
             if (seq === threadSelectSeqRef.current) {
                 loadingThreadIdRef.current = null;
@@ -248,9 +258,7 @@ export default function QACopilotPage() {
             query_id: number; answer_id: number; thread_id?: number | null; answer: QAAnswer;
             answer_raw?: string; render_mode?: string;
         }) => {
-            if (res.thread_id) {
-                setActiveThreadId(res.thread_id);
-            }
+            setActiveThreadId(res.thread_id ?? null);
             setAssistantMessage({
                 role: "assistant",
                 content: assistantPrefix,
@@ -287,6 +295,18 @@ export default function QACopilotPage() {
                 onDone: applyFinalResponse
             });
         } catch (streamErr) {
+            if (
+                activeThreadId !== null
+                && streamErr instanceof Error
+                && streamErr.message.includes("404")
+            ) {
+                setActiveThreadId(null);
+                setMessages(messages);
+                setQuestion(currentMsg);
+                void refreshThreads();
+                alert(t("threadDeletedReset"));
+                return;
+            }
             console.warn("Streaming failed, falling back to non-streaming", streamErr);
             try {
                 // Fallback: classic non-streaming request
@@ -294,7 +314,19 @@ export default function QACopilotPage() {
                 applyFinalResponse(res);
             } catch (err) {
                 console.error("Failed to fetch answer", err);
-                alert(t("errorGeneric"));
+                if (
+                    activeThreadId !== null
+                    && isAxiosError(err)
+                    && err.response?.status === 404
+                ) {
+                    setActiveThreadId(null);
+                    setMessages(messages);
+                    setQuestion(currentMsg);
+                    void refreshThreads();
+                    alert(t("threadDeletedReset"));
+                } else {
+                    alert(t("errorGeneric"));
+                }
             }
         } finally {
             setIsLoading(false);

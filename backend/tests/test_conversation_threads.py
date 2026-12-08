@@ -339,6 +339,19 @@ class TestConversationThreadsEndpoints:
             json={"context": "self", "thread_id": coach_thread_id, "question": "Cross-org append"},
             headers=_auth_headers(coach, org_b.id),
         ).status_code in (403, 404)
+        assert client.post(
+            "/api/v1/qa/query/stream",
+            json={"context": "self", "thread_id": coach_thread_id, "question": "Cross-org append stream"},
+            headers=_auth_headers(coach, org_b.id),
+        ).status_code in (403, 404)
+        assert client.delete(
+            f"/api/v1/qa/threads/{coach_thread_id}",
+            headers=_auth_headers(coach, org_b.id),
+        ).status_code in (403, 404)
+        assert client.get(
+            f"/api/v1/qa/threads/{coach_thread_id}",
+            headers=_auth_headers(coach, org_a.id),
+        ).status_code == 200
 
         # Owner can delete their own thread cleanly
         del_res = client.delete(f"/api/v1/qa/threads/{thread_a_id}", headers=_auth_headers(user_a, org_a.id))
@@ -565,6 +578,133 @@ class TestConversationThreadsEndpoints:
         assert assistant_msg["answer_id"] == d1["answer_id"]
         assert assistant_msg["feedback_sent"] is True
 
+    def test_deleted_target_thread_rejects_append_and_team_mismatch_returns_400(
+        self, client, db_session, monkeypatch
+    ):
+        org = Organization(name="Guard Thread Org")
+        db_session.add(org)
+        db_session.flush()
+
+        coach = User(
+            email="coach@guard.test",
+            hashed_password=hash_password("password123"),
+            full_name="Coach",
+            role=UserRole.COACH,
+            organization_id=org.id,
+        )
+        alice = User(
+            email="alice@guard.test",
+            hashed_password=hash_password("password123"),
+            full_name="Alice",
+            role=UserRole.USER,
+            organization_id=org.id,
+        )
+        bob = User(
+            email="bob@guard.test",
+            hashed_password=hash_password("password123"),
+            full_name="Bob",
+            role=UserRole.USER,
+            organization_id=org.id,
+        )
+        db_session.add_all([coach, alice, bob])
+        db_session.flush()
+
+        team_x = Team(name="Team X", organization_id=org.id, manager_id=coach.id)
+        team_x.members.extend([coach, alice, bob])
+        team_y = Team(name="Team Y", organization_id=org.id, manager_id=coach.id)
+        team_y.members.extend([coach, alice, bob])
+        db_session.add_all([team_x, team_y])
+        db_session.commit()
+
+        _patch_qa_mocks(monkeypatch, db_session, responses=["Odpowiedź o Alice w Team X"])
+
+        # Create team thread for Alice + Team X
+        r1 = client.post(
+            "/api/v1/qa/query",
+            json={
+                "context": "team",
+                "target_user_id": alice.id,
+                "team_id": team_x.id,
+                "question": "Jak wspierać Alice w Team X?",
+            },
+            headers=_auth_headers(coach, org.id),
+        )
+        assert r1.status_code == 200
+        tid = r1.json()["thread_id"]
+
+        # Mismatched team_id in Turn 2 -> 400 on both sync and stream
+        bad_team_sync = client.post(
+            "/api/v1/qa/query",
+            json={
+                "context": "team",
+                "target_user_id": alice.id,
+                "team_id": team_y.id,
+                "thread_id": tid,
+                "question": "A w Team Y?",
+            },
+            headers=_auth_headers(coach, org.id),
+        )
+        assert bad_team_sync.status_code == 400
+
+        bad_team_stream = client.post(
+            "/api/v1/qa/query/stream",
+            json={
+                "context": "team",
+                "target_user_id": alice.id,
+                "team_id": team_y.id,
+                "thread_id": tid,
+                "question": "A w Team Y stream?",
+            },
+            headers=_auth_headers(coach, org.id),
+        )
+        assert bad_team_stream.status_code == 400
+
+        # Simulate target user deletion (ondelete=SET NULL)
+        thread_row = db_session.query(ConversationThread).filter(ConversationThread.id == tid).first()
+        assert thread_row is not None
+        assert thread_row.context == "team"
+        thread_row.target_user_id = None
+        db_session.commit()
+
+        # Appending with another target (Bob) OR without target must both fail with 4xx
+        append_bob = client.post(
+            "/api/v1/qa/query",
+            json={
+                "context": "team",
+                "target_user_id": bob.id,
+                "thread_id": tid,
+                "question": "Kontynuuj dla Boba",
+            },
+            headers=_auth_headers(coach, org.id),
+        )
+        assert 400 <= append_bob.status_code < 500
+
+        append_no_target = client.post(
+            "/api/v1/qa/query",
+            json={
+                "context": "self",
+                "thread_id": tid,
+                "question": "Kontynuuj bez targetu",
+            },
+            headers=_auth_headers(coach, org.id),
+        )
+        assert 400 <= append_no_target.status_code < 500
+
+        append_stream_no_target = client.post(
+            "/api/v1/qa/query/stream",
+            json={
+                "context": "team",
+                "thread_id": tid,
+                "question": "Kontynuuj stream bez targetu",
+            },
+            headers=_auth_headers(coach, org.id),
+        )
+        assert 400 <= append_stream_no_target.status_code < 500
+
+        # Detail still preserves context='team'
+        detail = client.get(f"/api/v1/qa/threads/{tid}", headers=_auth_headers(coach, org.id)).json()
+        assert detail["context"] == "team"
+
 
 def test_alembic_conversation_threads_migration_upgrade_and_downgrade(tmp_path, monkeypatch):
     """Migration g7b8c9d0e1f2 creates conversation_threads & conversation_messages and downgrades cleanly."""
@@ -587,11 +727,13 @@ def test_alembic_conversation_threads_migration_upgrade_and_downgrade(tmp_path, 
     cfg.set_main_option("sqlalchemy.url", db_url)
     monkeypatch.setattr(settings, "database_url", db_url)
 
-    command.upgrade(cfg, "head")
+    command.upgrade(cfg, "g7b8c9d0e1f2")
     with engine.connect() as conn:
         tables = {row[0] for row in conn.execute(sa.text("SELECT name FROM sqlite_master WHERE type='table'")).fetchall()}
         assert "conversation_threads" in tables
         assert "conversation_messages" in tables
+        cols = {row[1] for row in conn.execute(sa.text("PRAGMA table_info(conversation_threads)")).fetchall()}
+        assert "context" in cols
 
     command.downgrade(cfg, "f6a7b8c9d0e1")
     with engine.connect() as conn:
