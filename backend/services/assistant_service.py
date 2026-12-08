@@ -9,7 +9,8 @@ from typing import Iterable, Sequence
 
 from fastapi import HTTPException, status
 from openai import OpenAI, OpenAIError
-from sqlalchemy import or_, func
+from sqlalchemy import func, or_, text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from config import settings
@@ -122,26 +123,46 @@ def _base_knowledge_query(
     )
 
 
+def _parse_valid_cosine_distance(value: object) -> float | None:
+    """Parse a finite cosine distance threshold in (0.0, 2.0], rejecting booleans/invalid values."""
+    if isinstance(value, bool):
+        return None
+    try:
+        val = float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+    return val if 0.0 < val <= 2.0 else None
+
+
 def _resolve_max_cosine_distance(db: Session, override: float | None) -> float:
     """Resolve and validate the max cosine distance cutoff in (0.0, 2.0]."""
     if override is not None:
-        val = float(override)
-        if 0.0 < val <= 2.0:
-            return val
+        parsed = _parse_valid_cosine_distance(override)
+        if parsed is not None:
+            return parsed
         logger.warning("Invalid max_cosine_distance override %r; falling back to %s", override, MAX_COSINE_DISTANCE_DEFAULT)
         return MAX_COSINE_DISTANCE_DEFAULT
 
     raw = get_setting(db, "rag_max_cosine_distance")
     if not raw:
         return MAX_COSINE_DISTANCE_DEFAULT
-    try:
-        val = float(raw)
-        if 0.0 < val <= 2.0:
-            return val
-    except (TypeError, ValueError):
-        pass
+    parsed = _parse_valid_cosine_distance(raw)
+    if parsed is not None:
+        return parsed
     logger.warning("Invalid rag_max_cosine_distance setting %r; falling back to %s", raw, MAX_COSINE_DISTANCE_DEFAULT)
     return MAX_COSINE_DISTANCE_DEFAULT
+
+
+def _enable_pgvector_iterative_scan(db: Session) -> None:
+    """Enable pgvector HNSW iterative scan on PostgreSQL to prevent post-filter truncation."""
+    bind = db.get_bind()
+    if bind is None or bind.dialect.name != "postgresql":
+        return
+    try:
+        with db.begin_nested():
+            db.execute(text("SET LOCAL hnsw.iterative_scan = strict_order"))
+    except SQLAlchemyError as exc:
+        logger.warning("Could not enable hnsw.iterative_scan (pgvector < 0.8.0?): %s", exc)
 
 
 def retrieve_knowledge(
@@ -166,6 +187,7 @@ def retrieve_knowledge(
         top_k = int(get_setting(db, "rag_top_k") or str(TOP_K_SOURCES_DEFAULT))
     cutoff = _resolve_max_cosine_distance(db, max_cosine_distance)
     distance_expr = KnowledgeItem.embedding.cosine_distance(embedding)
+    _enable_pgvector_iterative_scan(db)
 
     return (
         _base_knowledge_query(db, organization_id, language)
@@ -402,6 +424,7 @@ def find_similar_query(
 ) -> UserQuery | None:
     """Find a semantically similar query scoped to organization, language, and target_user."""
     max_distance = 1 - threshold
+    _enable_pgvector_iterative_scan(db)
     return (
         db.query(UserQuery)
         .filter(

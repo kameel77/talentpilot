@@ -120,6 +120,7 @@ def prepare_daily_tip(
         )
         knowledge_section = "\n".join(f"- {item.content}" for item in knowledge_items) if knowledge_items else ""
     except Exception:
+        db.rollback()
         knowledge_section = ""
 
     user_message = (

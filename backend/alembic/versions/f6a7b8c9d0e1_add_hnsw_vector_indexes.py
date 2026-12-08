@@ -29,10 +29,15 @@ def upgrade() -> None:
             "ON user_queries USING hnsw (embedding vector_cosine_ops) "
             "WITH (m = 16, ef_construction = 64)"
         )
+        op.execute(
+            "CREATE INDEX IF NOT EXISTS ix_user_queries_scope "
+            "ON user_queries (organization_id, target_user_id, language)"
+        )
 
 
 def downgrade() -> None:
     bind = op.get_bind()
     if bind.dialect.name == "postgresql":
+        op.execute("DROP INDEX IF EXISTS ix_user_queries_scope")
         op.execute("DROP INDEX IF EXISTS ix_user_queries_embedding_hnsw")
         op.execute("DROP INDEX IF EXISTS ix_knowledge_items_embedding_hnsw")
