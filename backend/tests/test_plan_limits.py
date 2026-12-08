@@ -573,7 +573,7 @@ def test_superadmin_bypasses_plan_limits(client, db_session, auth_headers_admin)
         assert res.status_code == 201, res.text
 
 
-def test_check_within_limit_non_coach_client_orgs_denied_on_free(db_session):
+def test_check_within_limit_non_coach_client_orgs_allowed_on_free(db_session):
     from services.plan_limits import check_within_limit
 
     org = Organization(
@@ -586,8 +586,8 @@ def test_check_within_limit_non_coach_client_orgs_denied_on_free(db_session):
     db_session.commit()
 
     res = check_within_limit(db_session, org, "client_orgs")
-    assert res["allowed"] is False
-    assert res["limit"] == 0
+    assert res["allowed"] is True
+    assert res["limit"] is None
 
 
 def test_company_registration_with_org_name_enforces_free_limit_after_trial(client, db_session):
@@ -653,9 +653,13 @@ def test_billing_status_and_checkout_for_coach_client_org(client, db_session):
     assert data["plan"] == "pro"
     assert data["subscription_status"] == "active"
     assert data["enabled"] is False
+    assert data["managed_by_coach"] is True
     assert data["plans"] == []
     assert data["payment_method_last4"] is None
     assert data["current_period_end"] is None
+
+    coach_status = client.get("/api/billing/status", headers=coach_headers).json()
+    assert coach_status["managed_by_coach"] is False
 
     checkout_res = client.post("/api/billing/checkout", json={"plan": "pro"}, headers=mgr_headers)
     assert checkout_res.status_code == 403
@@ -743,3 +747,139 @@ def test_billing_endpoints_reject_regular_user_with_403(client, db_session):
         ).status_code
         == 403
     )
+
+
+@patch("routers.gallup.extract_gallup_rankings")
+def test_parse_pdf_new_profile_for_regular_user_not_blocked_by_402(mock_extract, client, db_session):
+    """Regular USER calling parse-pdf?intent=new_profile should not get 402 even when org is at limit."""
+    from auth import create_access_token
+
+    mock_extract.return_value = ({"achiever": 1}, 5, GallupPersonInfo())
+    headers, admin_id = _register_personal_admin(client, db_session, email="pdf-user-owner@example.com")
+    org = _get_coach_org(db_session, admin_id)
+    _end_trial(db_session, admin_id)
+
+    emp = _create_direct_user(client, headers, "pdf-emp@example.com", "Employee", role="user")
+    assert emp.status_code == 201
+    for i in range(2):
+        assert _create_ghost(client, headers, org.id, f"Ghost {i}").status_code == 201
+
+    user_headers = {"Authorization": f"Bearer {create_access_token({'sub': str(emp.json()['id'])})}"}
+    res = client.post(
+        "/api/gallup/parse-pdf?intent=new_profile",
+        files={"file": ("test.pdf", b"%PDF-1.4 test", "application/pdf")},
+        headers=user_headers,
+    )
+    assert res.status_code == 200, res.text
+
+
+def test_external_provision_org_team_with_non_coach_free_key_succeeds(client, db_session):
+    """Non-coach Free org API key must not be blocked by client_orgs=0 on provision/org-team."""
+    from models import ApiKey
+
+    _, admin_id = _register_personal_admin(client, db_session, email="ext-company@example.com")
+    company_org = _get_coach_org(db_session, admin_id)
+    _end_trial(db_session, admin_id)
+
+    key = ApiKey(key="ext_company_free_key", name="Company Team App", is_active=True, organization_id=company_org.id)
+    db_session.add(key)
+    db_session.commit()
+
+    res = client.post(
+        "/api/external/v1/provision/org-team",
+        json={"org_name": "Provisioned Child Org", "team_name": "Core Team"},
+        headers={"X-API-Key": key.key},
+    )
+    assert res.status_code == 200, res.text
+    assert res.json()["org_created"] is True
+    assert res.json()["team_created"] is True
+
+
+def test_external_provision_users_counts_profiles_in_target_org(client, db_session):
+    """Non-coach API key provisioning users into a target org enforces the 3-profile limit on that target org."""
+    from models import ApiKey, Team
+
+    _, key_admin_id = _register_personal_admin(client, db_session, email="ext-key-owner@example.com")
+    key_org = _get_coach_org(db_session, key_admin_id)
+    _end_trial(db_session, key_admin_id)
+
+    # Target org is separate from key_org and is on Free (post-trial / no trial)
+    target_org = Organization(
+        name="Target Ext Org",
+        plan=PlanTier.FREE,
+        subscription_status=SubscriptionStatus.FREE,
+        trial_ends_at=None,
+    )
+    db_session.add(target_org)
+    db_session.flush()
+    target_team = Team(name="Ext Target Team", organization_id=target_org.id)
+    key = ApiKey(key="ext_target_limit_key", name="Ext App", is_active=True, organization_id=key_org.id)
+    db_session.add_all([target_team, key])
+    db_session.commit()
+
+    with patch("routers.external.send_invitation_email"):
+        res = client.post(
+            "/api/external/v1/provision/users",
+            json={
+                "org_id": target_org.id,
+                "team_id": target_team.id,
+                "users": [
+                    {"email": f"ext-u{i}@example.com", "full_name": f"Ext User {i}"}
+                    for i in range(4)
+                ],
+            },
+            headers={"X-API-Key": key.key},
+        )
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["created"] == 3
+    assert body["errors"] == 1
+    assert "402" in body["results"][3]["error"] or "plan_limit_exceeded" in body["results"][3]["error"]
+
+
+def test_move_user_organization_enforces_target_billing_limit(client, db_session):
+    """Moving a user into a different billing org on Free enforces its 3-profile cap;
+    moving within the same coach billing org does not double-count."""
+    from models import OrganizationAccess
+
+    # 1. Coach moves individual client into Coach's own client org (same billing org) -> allowed even on Free
+    coach_headers, coach_id = _register_coach(client, db_session, email="move-coach@example.com")
+    coach_org = _get_coach_org(db_session, coach_id)
+    client_org = _create_client_org(client, coach_headers, "Coach Client Org").json()
+    _end_trial(db_session, coach_id)
+
+    g1 = _create_ghost(client, coach_headers, coach_org.id, "Client 1")
+    g2 = _create_ghost(client, coach_headers, coach_org.id, "Client 2")
+    g3 = _create_ghost(client, coach_headers, coach_org.id, "Client 3")
+    assert g1.status_code == 201 and g2.status_code == 201 and g3.status_code == 201
+
+    same_billing_move = client.post(
+        f"/api/users/{g1.json()['user_id']}/move-organization",
+        json={"organization_id": client_org["id"]},
+        headers=coach_headers,
+    )
+    assert same_billing_move.status_code == 200, same_billing_move.text
+
+    # 2. Moving into a target org billed to a different FREE org at 3/3 limit -> 402
+    coach_a_headers, coach_a_id = _register_coach(client, db_session, email="move-coach-a@example.com")
+    coach_a_org = _get_coach_org(db_session, coach_a_id)
+    coach_a_org.plan = PlanTier.PRO
+    coach_a_org.subscription_status = SubscriptionStatus.ACTIVE
+    coach_a_org.trial_ends_at = None
+    db_session.commit()
+
+    user_from_a = _create_ghost(client, coach_a_headers, coach_a_org.id, "From Coach A")
+    assert user_from_a.status_code == 201
+
+    # Coach's client_org is billed to `coach_org` (FREE, already at 3/3 profiles from step 1)
+    # Grant coach_a secondary access to client_org; primary billing owner remains `coach_org`.
+    db_session.add(OrganizationAccess(user_id=coach_a_id, organization_id=client_org["id"]))
+    db_session.commit()
+
+    cross_billing_move = client.post(
+        f"/api/users/{user_from_a.json()['user_id']}/move-organization",
+        json={"organization_id": client_org["id"]},
+        headers=coach_a_headers,
+    )
+    assert cross_billing_move.status_code == 402, cross_billing_move.text
+    assert cross_billing_move.json()["detail"]["code"] == "plan_limit_exceeded"

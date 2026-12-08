@@ -661,8 +661,9 @@ export interface BillingPlanPrice {
 }
 
 export interface BillingStatus {
-    /** False when BILLING_PROVIDER=disabled — hide checkout/portal actions. */
+    /** False when BILLING_PROVIDER=disabled or managed by coach — hide checkout/portal actions. */
     enabled: boolean;
+    managed_by_coach?: boolean;
     plan: BillingPlan;
     subscription_status: 'trialing' | 'active' | 'past_due' | 'canceled' | 'free';
     trial_ends_at?: string | null;

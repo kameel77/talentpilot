@@ -78,6 +78,7 @@ def get_status(
 
     return BillingStatusResponse(
         enabled=provider is not None,
+        managed_by_coach=managed_by_coach,
         plan=billing_org.plan,
         subscription_status=billing_org.subscription_status,
         trial_ends_at=billing_org.trial_ends_at,

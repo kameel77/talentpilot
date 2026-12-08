@@ -64,6 +64,46 @@ def _owning_admin(db: Session, organization: Organization) -> User | None:
     )
 
 
+def has_owning_coach(db: Session, organization: Organization) -> bool:
+    """True when `organization` is a coach's workspace (owns a UserRole.COACH)."""
+    return _owning_coach(db, organization) is not None
+
+
+def has_own_paid_or_trial(organization: Organization) -> bool:
+    """True when `organization` carries its own paid plan or active trial."""
+    return (
+        organization.plan != PlanTier.FREE
+        or organization.subscription_status == SubscriptionStatus.ACTIVE
+        or is_trial_active(organization)
+    )
+
+
+def resolve_billing_organization_for_org(
+    db: Session,
+    organization: Organization,
+) -> Organization:
+    """Resolve the effective billing Organization for a target `organization`."""
+    # Never let a guest coach's OrganizationAccess override an organization's
+    # own paid subscription or active trial (KAM-506 audit).
+    if not has_own_paid_or_trial(organization):
+        owning_coach = (
+            db.query(User)
+            .join(OrganizationAccess, OrganizationAccess.user_id == User.id)
+            .filter(
+                OrganizationAccess.organization_id == organization.id,
+                User.role == UserRole.COACH,
+                User.is_active.is_(True),
+                User.organization_id.isnot(None),
+            )
+            .order_by(OrganizationAccess.id.asc())
+            .first()
+        )
+        if owning_coach is not None and owning_coach.organization is not None:
+            return owning_coach.organization
+
+    return organization
+
+
 def resolve_billing_organization(
     db: Session,
     user: User,
@@ -75,8 +115,8 @@ def resolve_billing_organization(
     - Coaches always bill against their own workspace (`user.organization`).
     - Non-coach roles (`ADMIN`, `MANAGER`) bill against the owning coach's
       workspace if `target_org_id` (or `user.organization_id`) is a coach's
-      client organization via `OrganizationAccess`; otherwise they bill
-      against the organization itself.
+      client organization via `OrganizationAccess` without its own paid/trial
+      plan; otherwise they bill against the organization itself.
     """
     if user.is_superadmin:
         return None
@@ -96,30 +136,7 @@ def resolve_billing_organization(
     if target_org is None:
         return None
 
-    # Never let a guest coach's OrganizationAccess override an organization's
-    # own paid subscription or active trial (KAM-506 audit).
-    has_own_paid_or_trial = (
-        target_org.plan != PlanTier.FREE
-        or target_org.subscription_status == SubscriptionStatus.ACTIVE
-        or is_trial_active(target_org)
-    )
-    if not has_own_paid_or_trial:
-        owning_coach = (
-            db.query(User)
-            .join(OrganizationAccess, OrganizationAccess.user_id == User.id)
-            .filter(
-                OrganizationAccess.organization_id == org_id,
-                User.role == UserRole.COACH,
-                User.is_active.is_(True),
-                User.organization_id.isnot(None),
-            )
-            .order_by(OrganizationAccess.id.asc())
-            .first()
-        )
-        if owning_coach is not None and owning_coach.organization is not None:
-            return owning_coach.organization
-
-    return target_org
+    return resolve_billing_organization_for_org(db, target_org)
 
 
 def _count_client_orgs(db: Session, organization: Organization) -> int:
@@ -204,6 +221,11 @@ def check_within_limit(db: Session, organization: Organization, resource: str, c
         raise ValueError(f"Unknown plan-limited resource: {resource!r}")
 
     if is_trial_active(organization):
+        return {"allowed": True, "resource": resource, "limit": None, "current": 0, "remaining": None, "requested": count}
+
+    # Client organizations are a coach-only capability; non-coach orgs are not
+    # subject to a `client_orgs` cap (preserves unscoped / company external provisioning).
+    if resource == "client_orgs" and _owning_coach(db, organization) is None:
         return {"allowed": True, "resource": resource, "limit": None, "current": 0, "remaining": None, "requested": count}
 
     limit = PLAN_LIMITS.get(organization.plan, {}).get(resource)

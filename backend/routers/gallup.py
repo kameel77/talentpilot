@@ -32,7 +32,10 @@ def parse_gallup_pdf(
     `intent="new_profile"` checks the billing organization's plan profile limit upfront.
     `intent="existing"` (default) allows updating existing members or personal profile without limit errors.
     """
-    if intent == "new_profile":
+    if (
+        intent == "new_profile"
+        and current_user.role in (UserRole.ADMIN, UserRole.MANAGER, UserRole.COACH)
+    ):
         billing_org = resolve_billing_organization(db, current_user)
         if billing_org is not None:
             assert_within_limit(db, billing_org, "profiles")

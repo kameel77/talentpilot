@@ -186,9 +186,11 @@ export default function BillingSettingsPage() {
 
                         {status === "free" && (
                             <p className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-600">
-                                {isCoach
-                                    ? "Plan Free: organizacje klienckie są niedostępne, a liczba klientów indywidualnych ograniczona do 3. Wybierz plan poniżej, aby zdjąć limity."
-                                    : "Plan Free: liczba profili w organizacji jest ograniczona do 3. Wybierz plan poniżej, aby zdjąć limity."}
+                                {billing?.managed_by_coach
+                                    ? "Plan zarządzany przez Twojego coacha — limit 3 profili w planie Free jest współdzielony z coachem."
+                                    : isCoach
+                                        ? "Plan Free: organizacje klienckie są niedostępne, a liczba klientów indywidualnych ograniczona do 3. Wybierz plan poniżej, aby zdjąć limity."
+                                        : "Plan Free: liczba profili w organizacji jest ograniczona do 3. Wybierz plan poniżej, aby zdjąć limity."}
                             </p>
                         )}
 
@@ -196,11 +198,22 @@ export default function BillingSettingsPage() {
                             <div className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
                                 <Info className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
                                 <div className="text-sm text-slate-600">
-                                    <p className="font-medium text-slate-700">Płatności nie są jeszcze włączone</p>
-                                    <p className="mt-0.5">
-                                        Okres testowy i limity planu działają, ale wybór planu i metoda płatności będą
-                                        dostępne po skonfigurowaniu dostawcy płatności w tym środowisku.
-                                    </p>
+                                    {billing?.managed_by_coach ? (
+                                        <>
+                                            <p className="font-medium text-slate-700">Plan zarządzany przez Twojego coacha</p>
+                                            <p className="mt-0.5">
+                                                Rozliczenia i zmiana planu tej organizacji odbywają się po stronie coacha.
+                                            </p>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <p className="font-medium text-slate-700">Płatności nie są jeszcze włączone</p>
+                                            <p className="mt-0.5">
+                                                Okres testowy i limity planu działają, ale wybór planu i metoda płatności będą
+                                                dostępne po skonfigurowaniu dostawcy płatności w tym środowisku.
+                                            </p>
+                                        </>
+                                    )}
                                 </div>
                             </div>
                         )}
