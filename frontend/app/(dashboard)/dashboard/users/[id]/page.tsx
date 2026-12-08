@@ -24,9 +24,12 @@ import {
     Power,
     UserCog,
     AlertTriangle,
+    Check,
+    Copy,
 } from "lucide-react";
 
 import { useTranslations } from "next-intl";
+import { copyTextToClipboard } from "@/lib/clipboard";
 import { isPlaceholderEmail, getApiErrorMessage } from "@/lib/utils";
 import { getLocaleFromCookie } from "@/lib/locale";
 import { Button } from "@/components/ui/button";
@@ -50,6 +53,8 @@ interface UserProfile {
     job_title?: string;
     is_active?: boolean;
     is_ghost?: boolean;
+    public_slug?: string | null;
+    public_token?: string | null;
     superpowers?: string;
     motivators?: string;
     blockers?: string;
@@ -233,6 +238,23 @@ export default function UserProfilePage() {
     const [editProfileData, setEditProfileData] = useState({ full_name: '', email: '', job_title: '' });
     const [editProfileSaving, setEditProfileSaving] = useState(false);
     const [editProfileError, setEditProfileError] = useState('');
+    const [profileLinkCopied, setProfileLinkCopied] = useState(false);
+    const [profileLinkCopyFallbackUrl, setProfileLinkCopyFallbackUrl] = useState<string | null>(null);
+
+    const publicHandle = user?.public_slug || user?.public_token || null;
+    const handleCopyProfileLink = async () => {
+        if (!publicHandle) return;
+        const url = `${window.location.origin}/aboutme/${publicHandle}`;
+        const copied = await copyTextToClipboard(url);
+        if (copied) {
+            setProfileLinkCopyFallbackUrl(null);
+            setProfileLinkCopied(true);
+            setTimeout(() => setProfileLinkCopied(false), 2000);
+            return;
+        }
+        setProfileLinkCopyFallbackUrl(url);
+        window.prompt(t('copyProfileLinkManual'), url);
+    };
     const [conflictData, setConflictData] = useState<{
         existingUser: { id: number; full_name: string; email: string };
     } | null>(null);
@@ -764,10 +786,30 @@ export default function UserProfilePage() {
                             <p className="text-sm text-muted-foreground mb-4">
                                 {t('shareProfileDesc', { name: user.full_name })}
                             </p>
-                            <Button variant="outline" className="w-full">
-                                {t('generateProfileLink')}
-                                <ChevronRight className="h-4 w-4" />
+                            <Button
+                                variant="outline"
+                                className="w-full gap-2"
+                                onClick={handleCopyProfileLink}
+                                disabled={!publicHandle}
+                            >
+                                {profileLinkCopied ? (
+                                    <>
+                                        <Check className="h-4 w-4 text-emerald-600" />
+                                        {tCommon('copied')}
+                                    </>
+                                ) : (
+                                    <>
+                                        {t('copyProfileLink')}
+                                        <Copy className="h-4 w-4" />
+                                    </>
+                                )}
                             </Button>
+                            {profileLinkCopyFallbackUrl && (
+                                <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900">
+                                    <p className="font-medium mb-1">{t('copyProfileLinkManual')}</p>
+                                    <p className="select-all break-all font-mono">{profileLinkCopyFallbackUrl}</p>
+                                </div>
+                            )}
                         </Card>
                     </div>
                 </div>

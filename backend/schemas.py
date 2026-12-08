@@ -6,7 +6,24 @@ from typing import Dict, List, Literal, Optional
 from datetime import datetime
 from enum import Enum
 
-from models import ReviewStatus, PlanTier, SubscriptionStatus
+from models import ALLOWED_RENDER_MODES, ReviewStatus, PlanTier, SubscriptionStatus
+
+
+def _validate_knowledge_metadata(value: Optional[dict]) -> Optional[dict]:
+    """Validate and normalize metadata_json.render_mode against ALLOWED_RENDER_MODES."""
+    if value is None or "render_mode" not in value:
+        return value
+    raw = value["render_mode"]
+    if raw is None or raw == "":
+        return value
+    if not isinstance(raw, str):
+        raise ValueError("metadata_json.render_mode must be a string ('structured' or 'freeform')")
+    normalized = raw.strip().lower()
+    if normalized not in ALLOWED_RENDER_MODES:
+        raise ValueError("metadata_json.render_mode must be 'structured' or 'freeform'")
+    copied = dict(value)
+    copied["render_mode"] = normalized
+    return copied
 
 
 def _validate_gallup_profile_url(value: Optional[str]) -> Optional[str]:
@@ -485,6 +502,11 @@ class KnowledgeItemCreate(BaseModel):
     language: str = Field(default="pl", min_length=2, max_length=10)
     metadata_json: dict = Field(default_factory=dict)
 
+    @field_validator("metadata_json")
+    @classmethod
+    def validate_metadata_json(cls, value: dict) -> dict:
+        return _validate_knowledge_metadata(value) or {}
+
 
 class KnowledgeItemUpdate(BaseModel):
     title: Optional[str] = Field(default=None, min_length=1, max_length=200)
@@ -495,6 +517,11 @@ class KnowledgeItemUpdate(BaseModel):
     language: Optional[str] = Field(default=None, min_length=2, max_length=10)
     is_active: Optional[bool] = None
     metadata_json: Optional[dict] = None
+
+    @field_validator("metadata_json")
+    @classmethod
+    def validate_metadata_json(cls, value: Optional[dict]) -> Optional[dict]:
+        return _validate_knowledge_metadata(value)
 
 
 class KnowledgeItemResponse(BaseModel):

@@ -28,6 +28,7 @@ from services.assistant_service import (
     get_embedding,
     get_user_talents,
     matched_query_id_in_scope,
+    normalize_render_mode,
     retrieve_instruction,
     retrieve_knowledge,
     stream_answer_chunks,
@@ -196,6 +197,7 @@ def query_qa(
         # Intent classification: classify question → retrieve matching instruction
         intent = classify_intent(db, request.question, language)
         instruction, render_mode = retrieve_instruction(db, intent, language)
+        render_mode = normalize_render_mode(render_mode, default="freeform")
         logger.info(f"--- INTENT: {intent}, RENDER_MODE: {render_mode}, INSTRUCTION: {'found' if instruction else 'none'} ---")
 
         answer_text, model_name = generate_answer(
@@ -213,6 +215,7 @@ def query_qa(
             answer_text=answer_text,
             model_name=model_name,
             sources=sources,
+            render_mode=render_mode,
         )
         db.add(generated_answer)
         db.commit()
@@ -300,6 +303,7 @@ def query_qa_stream(
 
         intent = classify_intent(db, request.question, language)
         instruction, render_mode = retrieve_instruction(db, intent, language)
+        render_mode = normalize_render_mode(render_mode, default="freeform")
         logger.info(f"--- STREAM INTENT: {intent}, RENDER_MODE: {render_mode} ---")
 
         streaming_enabled = get_setting(db, "qa_streaming_enabled").lower() == "true"
@@ -349,6 +353,7 @@ def query_qa_stream(
                     answer_text=answer_text,
                     model_name=model_name,
                     sources=sources,
+                    render_mode=render_mode,
                 )
                 session.add(generated_answer)
                 session.commit()
@@ -453,13 +458,23 @@ def get_history(
     
     history = []
     for q, a in results:
+        mode = normalize_render_mode(a.render_mode, default="structured")
+        if mode == "structured":
+            parsed_answer = parse_structured_answer(a.answer_text)
+        else:
+            parsed_answer = QAAnswer(
+                talent="",
+                competency="",
+                actions=[],
+                fallback=False,
+            )
         history.append(QAHistoryItem(
             query_id=q.id,
             question=q.question,
             context="self" if q.target_user_id == q.user_id else "team",
-            answer=parse_structured_answer(a.answer_text),
+            answer=parsed_answer,
             answer_raw=a.answer_text or "",
-            render_mode="structured",  # Historical entries default to structured
+            render_mode=mode,
             created_at=q.created_at
         ))
     
