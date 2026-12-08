@@ -6,6 +6,8 @@ from models import (
     GallupDomain,
     Organization,
     OrganizationAccess,
+    PlanTier,
+    SubscriptionStatus,
     Talent,
     Team,
     TeamInvitation,
@@ -441,3 +443,82 @@ class TestAddExistingTeamMember:
         assert res.status_code == 403, res.text
         assert "Foreign Dual User" not in res.text
         assert str(user_b.id) not in res.text
+
+    def test_coach_at_profiles_limit_gets_409_and_can_add_existing_member_while_new_profile_returns_402(
+        self, client, db_session
+    ):
+        """KAM-537: exhausted profiles limit must still allow 409 ACTIVE_USER_EXISTS + POST /teams/{id}/members,
+        while creating a new ghost profile remains blocked with 402 plan_limit_exceeded."""
+        coach_ws = Organization(
+            name="LimitedCoachWS",
+            is_workspace=True,
+            plan=PlanTier.FREE,
+            subscription_status=SubscriptionStatus.FREE,
+            trial_ends_at=None,
+        )
+        db_session.add(coach_ws)
+        db_session.flush()
+        client_org, team_1, team_2 = _seed_org_with_teams(db_session, "LimitedClientOrg")
+        coach = _seed_user(
+            db_session,
+            email="coach-limit@ws.pl",
+            organization_id=coach_ws.id,
+            role=UserRole.COACH,
+        )
+        db_session.add(OrganizationAccess(user_id=coach.id, organization_id=client_org.id))
+
+        # Seed 3 profiles under coach's billing scope (Free profiles limit = 3).
+        existing_active = _seed_user(
+            db_session,
+            email="existing@limit.pl",
+            organization_id=client_org.id,
+            role=UserRole.USER,
+            full_name="Existing Active",
+        )
+        team_1.members.append(existing_active)
+        _seed_user(
+            db_session,
+            email="other1@limit.pl",
+            organization_id=client_org.id,
+            role=UserRole.USER,
+            full_name="Other One",
+        )
+        _seed_user(
+            db_session,
+            email="other2@limit.pl",
+            organization_id=client_org.id,
+            role=UserRole.USER,
+            full_name="Other Two",
+        )
+        db_session.commit()
+
+        # 1. Existing active member email -> 409 ACTIVE_USER_EXISTS (NOT 402)
+        res_409 = client.post(
+            "/api/invitations/ghost",
+            headers=_auth_headers(coach),
+            json={"email": existing_active.email, "full_name": "Existing Active", "team_id": team_2.id},
+        )
+        assert res_409.status_code == 409, res_409.text
+        detail = res_409.json()["detail"]
+        assert detail["code"] == "ACTIVE_USER_EXISTS"
+        assert detail["existing_user"]["id"] == existing_active.id
+
+        # 2. Direct team addition succeeds despite exhausted profiles limit
+        res_add = client.post(
+            f"/api/teams/{team_2.id}/members",
+            headers=_auth_headers(coach),
+            json={"user_id": existing_active.id},
+        )
+        assert res_add.status_code == 200, res_add.text
+        assert res_add.json()["already_member"] is False
+        assert res_add.json()["user"]["id"] == existing_active.id
+
+        # 3. Creating a genuinely new profile at the limit is still blocked with 402
+        res_402 = client.post(
+            "/api/invitations/ghost",
+            headers=_auth_headers(coach),
+            json={"email": "brand-new@limit.pl", "full_name": "Brand New", "team_id": team_2.id},
+        )
+        assert res_402.status_code == 402, res_402.text
+        assert res_402.json()["detail"]["code"] == "plan_limit_exceeded"
+        assert res_402.json()["detail"]["resource"] == "profiles"
