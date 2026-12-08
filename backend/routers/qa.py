@@ -213,6 +213,7 @@ def query_qa(
             answer_text=answer_text,
             model_name=model_name,
             sources=sources,
+            render_mode=render_mode,
         )
         db.add(generated_answer)
         db.commit()
@@ -349,6 +350,7 @@ def query_qa_stream(
                     answer_text=answer_text,
                     model_name=model_name,
                     sources=sources,
+                    render_mode=render_mode,
                 )
                 session.add(generated_answer)
                 session.commit()
@@ -453,13 +455,23 @@ def get_history(
     
     history = []
     for q, a in results:
+        mode = a.render_mode or "structured"
+        if mode == "structured":
+            parsed_answer = parse_structured_answer(a.answer_text)
+        else:
+            parsed_answer = QAAnswer(
+                talent="",
+                competency="",
+                actions=[],
+                fallback=False,
+            )
         history.append(QAHistoryItem(
             query_id=q.id,
             question=q.question,
             context="self" if q.target_user_id == q.user_id else "team",
-            answer=parse_structured_answer(a.answer_text),
+            answer=parsed_answer,
             answer_raw=a.answer_text or "",
-            render_mode="structured",  # Historical entries default to structured
+            render_mode=mode,
             created_at=q.created_at
         ))
     

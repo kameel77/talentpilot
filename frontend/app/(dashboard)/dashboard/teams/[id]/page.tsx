@@ -94,11 +94,13 @@ export default function TeamDetailPage() {
     // PDF Import State
     const pdfImportRef = useRef<HTMLInputElement>(null);
     const triggerPdfImport = async () => {
+        if (!isPrivileged) return;
         const canAdd = await api.billing.checkLimit('profiles');
         if (!canAdd) return;
         pdfImportRef.current?.click();
     };
     const handleOpenAddMember = async () => {
+        if (!isPrivileged) return;
         const canAdd = await api.billing.checkLimit('profiles');
         if (!canAdd) return;
         setShowAddMember(true);
@@ -446,21 +448,25 @@ export default function TeamDetailPage() {
                             {t('presentationLink')}
                         </Button>
                     )}
-                    <Button
-                        variant="secondary"
-                        onClick={triggerPdfImport}
-                        className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white shadow-sm"
-                    >
-                        <Upload className="h-4 w-4" />
-                        {t('importPdf')}
-                    </Button>
-                    <Button
-                        onClick={handleOpenAddMember}
-                        className="inline-flex items-center gap-2 rounded-xl bg-primary text-white shadow-sm"
-                    >
-                        <UserPlus className="h-4 w-4" />
-                        {t('addMember')}
-                    </Button>
+                    {isPrivileged && (
+                        <>
+                            <Button
+                                variant="secondary"
+                                onClick={triggerPdfImport}
+                                className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white shadow-sm"
+                            >
+                                <Upload className="h-4 w-4" />
+                                {t('importPdf')}
+                            </Button>
+                            <Button
+                                onClick={handleOpenAddMember}
+                                className="inline-flex items-center gap-2 rounded-xl bg-primary text-white shadow-sm"
+                            >
+                                <UserPlus className="h-4 w-4" />
+                                {t('addMember')}
+                            </Button>
+                        </>
+                    )}
                     <Dialog open={showAddMember} onOpenChange={setShowAddMember}>
                         <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
                             <DialogHeader>

@@ -421,6 +421,7 @@ class GeneratedAnswer(Base):
     answer_text = Column(Text, nullable=False)
     model_name = Column(String(200), nullable=False)
     sources = Column(JSON, nullable=False, default=list)
+    render_mode = Column(String(32), nullable=False, default="structured", server_default="structured")
 
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
