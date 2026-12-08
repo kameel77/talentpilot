@@ -25,6 +25,13 @@ from services.assistant_service import (
     retrieve_knowledge,
     retrieve_knowledge_with_reranking,
 )
+from services.email_service import EmailService, send_invitation_email
+from services.gallup_pdf_parser import (
+    extract_pdf_pages_text,
+    extract_ranked_talents,
+    find_results_page,
+)
+from utils import mask_email
 
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -278,6 +285,128 @@ class TestRagInstructionExclusion:
         assert instruction_item.id not in result_ids
         assert all(item.section != "instructions" for item in results)
 
+    def test_retrieve_knowledge_excludes_intent_prompt_outside_instructions_section(
+        self, db_session, test_organization, monkeypatch
+    ):
+        _enable_sqlite_rag(db_session, monkeypatch)
+
+        intent_snake = KnowledgeItem(
+            title="Intent prompt snake_case outside instructions",
+            category="action_plan",
+            tags=[],
+            section="merytoryka",
+            content="SECRET_INTENT_PROMPT_SNAKE",
+            embedding=[0.1] * 1536,
+            language="pl",
+            is_active=True,
+            organization_id=None,
+            metadata_json={"content_type": "intent_prompt", "render_mode": "structured"},
+        )
+        intent_camel = KnowledgeItem(
+            title="Intent prompt camelCase outside instructions",
+            category="shadow_sides",
+            tags=[],
+            section="faq",
+            content="SECRET_INTENT_PROMPT_CAMEL",
+            embedding=[0.1] * 1536,
+            language="pl",
+            is_active=True,
+            organization_id=None,
+            metadata_json={"contentType": "intent_prompt"},
+        )
+        normal_qa = KnowledgeItem(
+            title="Normal QA item",
+            category="Talenty",
+            tags=[],
+            section="faq",
+            content="Normal QA knowledge.",
+            embedding=[0.1] * 1536,
+            language="pl",
+            is_active=True,
+            organization_id=None,
+            metadata_json={"content_type": "qa_pair"},
+        )
+        normal_empty_meta = KnowledgeItem(
+            title="Normal item without content_type",
+            category="Talenty",
+            tags=[],
+            section="merytoryka",
+            content="Normal merytoryka knowledge.",
+            embedding=[0.1] * 1536,
+            language="pl",
+            is_active=True,
+            organization_id=None,
+            metadata_json={},
+        )
+        db_session.add_all([intent_snake, intent_camel, normal_qa, normal_empty_meta])
+        db_session.commit()
+
+        results = retrieve_knowledge(db_session, test_organization.id, [0.1] * 1536, "pl", top_k=10)
+        result_ids = {item.id for item in results}
+
+        assert normal_qa.id in result_ids
+        assert normal_empty_meta.id in result_ids
+        assert intent_snake.id not in result_ids
+        assert intent_camel.id not in result_ids
+
+    def test_retrieve_knowledge_with_reranking_excludes_intent_prompt_outside_instructions_section(
+        self, db_session, test_organization, monkeypatch
+    ):
+        _enable_sqlite_rag(db_session, monkeypatch)
+
+        intent_snake = KnowledgeItem(
+            title="Intent prompt rerank snake_case",
+            category="action_plan",
+            tags=[],
+            section="merytoryka",
+            content="SECRET_INTENT_PROMPT_RERANK",
+            embedding=[0.1] * 1536,
+            language="pl",
+            is_active=True,
+            organization_id=None,
+            metadata_json={"domain": "executing", "content_type": "intent_prompt"},
+        )
+        intent_camel = KnowledgeItem(
+            title="Intent prompt rerank camelCase",
+            category="shadow_sides",
+            tags=[],
+            section="faq",
+            content="SECRET_INTENT_PROMPT_RERANK_CAMEL",
+            embedding=[0.1] * 1536,
+            language="pl",
+            is_active=True,
+            organization_id=None,
+            metadata_json={"domain": "executing", "contentType": "intent_prompt"},
+        )
+        normal_item = KnowledgeItem(
+            title="Normal reranked item",
+            category="Talenty",
+            tags=[],
+            section="merytoryka",
+            content="Useful talent insight.",
+            embedding=[0.1] * 1536,
+            language="pl",
+            is_active=True,
+            organization_id=test_organization.id,
+            metadata_json={"domain": "executing"},
+        )
+        db_session.add_all([intent_snake, intent_camel, normal_item])
+        db_session.commit()
+
+        results = retrieve_knowledge_with_reranking(
+            db_session,
+            test_organization.id,
+            [0.1] * 1536,
+            "pl",
+            top_k=10,
+            domain_hint="executing",
+        )
+        result_ids = {item.id for item in results}
+
+        assert normal_item.id in result_ids
+        assert intent_snake.id not in result_ids
+        assert intent_camel.id not in result_ids
+
 
 class TestQaPiiAndInstructionFlow:
     """Verify POST /api/v1/qa/query never leaks PII to INFO logs or instructions to sources."""
@@ -472,3 +601,195 @@ class TestQaPiiAndInstructionFlow:
         assert "Sekretny tekst" not in info_logs
         assert "Tajny" not in info_logs
         assert "chars=" in info_logs
+
+    def test_qa_query_excludes_intent_prompt_outside_instructions_from_context_and_sources(
+        self, client, db_session, test_organization, monkeypatch
+    ):
+        _enable_sqlite_rag(db_session, monkeypatch)
+
+        user = User(
+            email="rag.filter@example.com",
+            hashed_password=hash_password("password123"),
+            full_name="RAG Tester",
+            role=UserRole.USER,
+            organization_id=test_organization.id,
+            language="pl",
+        )
+        db_session.add(user)
+        db_session.flush()
+
+        instruction_marker = "INTENT_PROMPT_IN_MERYTORYKA_DO_NOT_LEAK"
+        intent_prompt_item = KnowledgeItem(
+            title="Instrukcja intencji w merytoryce",
+            category="action_plan",
+            tags=[],
+            section="merytoryka",
+            content=instruction_marker,
+            embedding=[0.1] * 1536,
+            language="pl",
+            is_active=True,
+            organization_id=None,
+            metadata_json={"content_type": "intent_prompt", "render_mode": "structured"},
+        )
+        merytoryka_item = KnowledgeItem(
+            title="Wiedza merytoryczna",
+            category="Talenty",
+            tags=[],
+            section="merytoryka",
+            content="Normalna wskazówka merytoryczna.",
+            embedding=[0.1] * 1536,
+            language="pl",
+            is_active=True,
+            organization_id=None,
+            metadata_json={"content_type": "qa_pair"},
+        )
+        db_session.add_all([intent_prompt_item, merytoryka_item])
+        db_session.commit()
+
+        token = create_access_token({"sub": str(user.id)})
+        headers = {"Authorization": f"Bearer {token}"}
+        json_llm_payload = json.dumps({"response": {"message": "Talent: Osiąganie\nKompetencja: Test\nAkcja:\n1) Krok"}})
+
+        with patch("services.assistant_service.get_openrouter_client") as mock_client_fn:
+            mock_instance = MagicMock()
+            emb_resp = MagicMock()
+            emb_resp.data = [MagicMock(embedding=[0.1] * 1536)]
+            mock_instance.embeddings.create.return_value = emb_resp
+
+            intent_resp = MagicMock()
+            intent_resp.choices = [MagicMock(message=MagicMock(content="action_plan"))]
+            chat_resp = MagicMock()
+            chat_resp.choices = [MagicMock(message=MagicMock(content=json_llm_payload))]
+            mock_instance.chat.completions.create.side_effect = [intent_resp, chat_resp]
+            mock_client_fn.return_value = mock_instance
+
+            response = client.post(
+                "/api/v1/qa/query",
+                json={"context": "self", "question": "Jak zaplanować działania?", "language": "pl"},
+                headers=headers,
+            )
+
+        assert response.status_code == 200
+        data = response.json()
+        assert data["render_mode"] == "structured"
+
+        answer_record = (
+            db_session.query(GeneratedAnswer)
+            .filter(GeneratedAnswer.id == data["answer_id"])
+            .first()
+        )
+        assert answer_record is not None
+        assert merytoryka_item.id in answer_record.sources
+        assert intent_prompt_item.id not in answer_record.sources
+
+        chat_call_messages = mock_instance.chat.completions.create.call_args_list[1].kwargs["messages"]
+        user_prompt = chat_call_messages[1]["content"]
+        rag_section = user_prompt.split("Kontekst wiedzy kuratorowanej:\n", 1)[1]
+        assert instruction_marker not in rag_section
+        assert "Normalna wskazówka merytoryczna." in rag_section
+
+
+class TestNonQaPiiLogging:
+    """Verify gallup_pdf_parser and email_service never leak PII to stdout or INFO+ logs (KAM-517)."""
+
+    def test_gallup_pdf_parser_no_talents_or_names_in_stdout_or_info_logs(self, caplog, capsys):
+        sample_text = (
+            "Twoje wyniki CliftonStrengths\n"
+            "1. Osiąganie\n"
+            "2. Strateg\n"
+            "15. Janina TajnaNazwaPII\n"
+        )
+        with caplog.at_level(logging.INFO):
+            match = find_results_page([sample_text])
+            assert match is not None
+            ranked = extract_ranked_talents(match.text)
+            assert ranked == {"achiever": 1, "strategic": 2}
+            extract_pdf_pages_text("/nonexistent/jan_kowalski_gallup.pdf")
+
+        captured = capsys.readouterr()
+        assert captured.out == ""
+        assert captured.err == ""
+
+        info_plus_logs = "\n".join(
+            rec.getMessage() for rec in caplog.records if rec.levelno >= logging.INFO
+        )
+        for sensitive in ("achiever", "strategic", "Osiąganie", "Strateg", "TajnaNazwaPII", "Janina"):
+            assert sensitive not in info_plus_logs
+
+        # Even at DEBUG level, talent map/dict and raw unmapped names must not be logged
+        caplog.clear()
+        with caplog.at_level(logging.DEBUG):
+            extract_ranked_talents(sample_text)
+        debug_logs = "\n".join(rec.getMessage() for rec in caplog.records)
+        for sensitive in ("achiever", "strategic", "TajnaNazwaPII", "Janina"):
+            assert sensitive not in debug_logs
+
+    def test_email_service_masks_email_and_omits_body_in_logs(self, caplog, monkeypatch):
+        raw_email = "jan.kowalski@example.com"
+        masked = "j***@example.com"
+
+        svc = EmailService()
+        svc.server = "smtp.example.com"
+        svc.port = 587
+        svc.username = "mailer"
+        svc.password = "secret"
+
+        with patch("services.email_service.smtplib.SMTP") as mock_smtp:
+            mock_conn = MagicMock()
+            mock_smtp.return_value.__enter__.return_value = mock_conn
+            with caplog.at_level(logging.INFO):
+                svc.send_email(raw_email, "Temat", "<p>Poufna treść wiadomości</p>")
+
+        info_logs = "\n".join(rec.getMessage() for rec in caplog.records if rec.levelno >= logging.INFO)
+        assert raw_email not in info_logs
+        assert "Poufna treść wiadomości" not in info_logs
+        assert masked in info_logs
+
+        # Error path must also mask recipient email (including inside exception text)
+        caplog.clear()
+        with patch("services.email_service.smtplib.SMTP") as mock_smtp:
+            mock_smtp.return_value.__enter__.side_effect = RuntimeError(f"550 {raw_email} rejected")
+            with caplog.at_level(logging.INFO):
+                svc.send_email(raw_email, "Temat", "<p>Treść</p>")
+
+        error_logs = "\n".join(rec.getMessage() for rec in caplog.records if rec.levelno >= logging.INFO)
+        assert raw_email not in error_logs
+        assert masked in error_logs
+
+        # Unconfigured SMTP mock path must not log raw email, full_name, or invite token
+        caplog.clear()
+        unconfigured_svc = EmailService()
+        unconfigured_svc.server = ""
+        unconfigured_svc.port = 0
+        unconfigured_svc.username = ""
+        unconfigured_svc.password = ""
+        monkeypatch.setattr("services.email_service.email_service", unconfigured_svc)
+
+        with caplog.at_level(logging.INFO):
+            send_invitation_email(
+                "anna.nowak@example.com",
+                "Anna Nowak",
+                "super-secret-invite-token-xyz",
+                "Zespół Alfa",
+            )
+            send_invitation_email(
+                "ghost.member@placeholder.talentpilot.local",
+                "Ghost Member",
+                "unused-token",
+                "Zespół Alfa",
+            )
+
+        all_logs = "\n".join(rec.getMessage() for rec in caplog.records if rec.levelno >= logging.INFO)
+        assert "anna.nowak@example.com" not in all_logs
+        assert "Anna Nowak" not in all_logs
+        assert "super-secret-invite-token-xyz" not in all_logs
+        assert "ghost.member@placeholder.talentpilot.local" not in all_logs
+        assert "a***@example.com" in all_logs
+        assert "g***@placeholder.talentpilot.local" in all_logs
+
+    def test_mask_email_edge_cases(self):
+        assert mask_email("kamil@example.com") == "k***@example.com"
+        assert mask_email("a@example.com") == "***@example.com"
+        assert mask_email("invalid-email") == "***"
+        assert mask_email("") == "***"
+        assert mask_email(None) == "***"

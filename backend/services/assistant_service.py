@@ -114,11 +114,13 @@ def _base_knowledge_query(
     organization_id: int,
     language: str,
 ):
-    """Build base RAG query excluding formatting instruction entries."""
+    """Build base RAG query excluding formatting instruction and intent_prompt entries."""
     return db.query(KnowledgeItem).filter(
         KnowledgeItem.is_active.is_(True),
         KnowledgeItem.language == language,
         KnowledgeItem.section != "instructions",
+        func.coalesce(func.json_extract_path_text(KnowledgeItem.metadata_json, "content_type"), "") != "intent_prompt",
+        func.coalesce(func.json_extract_path_text(KnowledgeItem.metadata_json, "contentType"), "") != "intent_prompt",
         (KnowledgeItem.organization_id.is_(None) | (KnowledgeItem.organization_id == organization_id)),
     )
 

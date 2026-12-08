@@ -1,10 +1,11 @@
 import smtplib
 from email.message import EmailMessage
 import logging
+import re
 from typing import Optional
 
 from config import settings
-from utils import is_placeholder_email
+from utils import is_placeholder_email, mask_email
 
 logger = logging.getLogger(__name__)
 
@@ -19,10 +20,13 @@ class EmailService:
 
     def send_email(self, to_email: str, subject: str, html_content: str):
         """Send an email using configured SMTP or mock if not fully configured."""
+        masked_email = mask_email(to_email)
         if not self.server or not self.port or not self.username or not self.password:
             logger.warning(
-                f"SMTP not fully configured. Mock sending email."
-                f"\nTo: {to_email}\nSubject: {subject}\nContent: {html_content}"
+                "SMTP not fully configured. Mock sending email to %s (subject_len=%s, content_len=%s)",
+                masked_email,
+                len(subject),
+                len(html_content),
             )
             return
 
@@ -33,7 +37,7 @@ class EmailService:
         msg.set_content(html_content, subtype='html')
 
         try:
-            logger.info(f"Attempting to send email to {to_email} via {self.server}:{self.port}")
+            logger.info("Attempting to send email to %s via %s:%s", masked_email, self.server, self.port)
             # We use SMTP (with STARTTLS) or SMTP_SSL depending on port, 
             # port 465 requires SMTP_SSL
             if self.port == 465:
@@ -45,9 +49,11 @@ class EmailService:
                     server.starttls()
                     server.login(self.username, self.password)
                     server.send_message(msg)
-            logger.info(f"Email sent successfully to {to_email}")
+            logger.info("Email sent successfully to %s", masked_email)
         except Exception as e:
-            logger.error(f"Failed to send email to {to_email} via {self.server}:{self.port}: {str(e)}")
+            cleaned_email = (to_email or "").strip()
+            error_msg = re.sub(re.escape(cleaned_email), masked_email, str(e), flags=re.IGNORECASE) if cleaned_email else str(e)
+            logger.error("Failed to send email to %s via %s:%s: %s", masked_email, self.server, self.port, error_msg)
             # Nie rzucamy błędu dalej żeby nie zablokować API, ale zalogujemy to
 
 
@@ -66,7 +72,7 @@ def send_invitation_email(
     Send invitation email in PL or EN based on organization language setting.
     """
     if is_placeholder_email(to_email):
-        logger.info(f"Skipping invitation email send to placeholder address: {to_email}")
+        logger.info("Skipping invitation email send to placeholder address: %s", mask_email(to_email))
         return
 
     frontend_url = getattr(settings, "frontend_url", "http://localhost:3000").rstrip("/")

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 from dataclasses import dataclass
 from typing import Dict, Iterable, List, Optional, Tuple
@@ -10,6 +11,8 @@ from typing import Dict, Iterable, List, Optional, Tuple
 import pdfplumber
 
 from services.talent_name_mapper import map_talent_name_to_code
+
+logger = logging.getLogger(__name__)
 
 RESULT_KEYWORDS = (
     "cliftonstrengths",
@@ -126,7 +129,7 @@ def extract_pdf_pages_text(pdf_path: str) -> List[str]:
                 else:
                     pages.append(text)
     except Exception as e:
-        print(f"Error reading PDF: {e}")
+        logger.warning("Error reading PDF: %s", type(e).__name__)
         return []
     return pages
 
@@ -155,7 +158,7 @@ def find_results_page(pages_text: List[str], keywords: Iterable[str] = RESULT_KE
             )
 
     if not candidates:
-        print("[PDF Parser] No results page candidates found")
+        logger.debug("[PDF Parser] No results page candidates found")
         return None
 
     # Sort by rank_count (primary) and keyword_hits (secondary)
@@ -163,7 +166,12 @@ def find_results_page(pages_text: List[str], keywords: Iterable[str] = RESULT_KE
         candidates,
         key=lambda match: (match.rank_count, match.keyword_hits),
     )
-    print(f"[PDF Parser] Selected page {best.index} with {best.rank_count} talent matches, {best.keyword_hits} keyword hits")
+    logger.debug(
+        "[PDF Parser] Selected page %s with %s talent matches, %s keyword hits",
+        best.index,
+        best.rank_count,
+        best.keyword_hits,
+    )
     return best
 
 
@@ -172,25 +180,25 @@ def extract_ranked_talents(text: str) -> Dict[str, int]:
     results: Dict[str, int] = {}
     text = _preprocess_text(text)
     matches = RANKED_TALENT_PATTERN.findall(text)
-    
-    print(f"[PDF Parser] Found {len(matches)} ranking matches in text")
-    
+
+    logger.debug("[PDF Parser] Found %s ranking matches in text", len(matches))
+
     for rank_str, raw_name in matches:
         rank = int(rank_str)
         if rank < 1 or rank > 34:
             continue
-        
+
         name = clean_talent_name(raw_name)
         if not name:
             continue
-            
+
         talent_code = map_talent_name_to_code(name)
         if talent_code:
             results[talent_code] = rank
         else:
-            print(f"[PDF Parser] Could not map talent: rank={rank}, name='{raw_name}' -> cleaned='{name}'")
-            
-    print(f"[PDF Parser] Mapped {len(results)} talents: {results}")
+            logger.debug("[PDF Parser] Could not map talent at rank=%s", rank)
+
+    logger.debug("[PDF Parser] Mapped %s talents", len(results))
     return results
 
 

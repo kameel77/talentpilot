@@ -28,6 +28,19 @@ def is_placeholder_email(email: Optional[str]) -> bool:
     return False
 
 
+def mask_email(email: Optional[str]) -> str:
+    """Mask an email address for safe logging (e.g. 'kamil@example.com' -> 'k***@example.com')."""
+    cleaned = (email or "").strip()
+    if "@" not in cleaned:
+        return "***"
+    local, domain = cleaned.split("@", 1)
+    if not domain:
+        return "***"
+    if len(local) <= 1:
+        return f"***@{domain}"
+    return f"{local[0]}***@{domain}"
+
+
 def compute_invitation_status(user) -> str:
     """Compute invitation status string for a user."""
     if user.is_active:
