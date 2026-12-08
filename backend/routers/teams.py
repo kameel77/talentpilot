@@ -1,17 +1,19 @@
 """Teams router for CRUD operations."""
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 from typing import List
 
 from database import get_db
-from models import User, Team, UserRole, OrganizationAccess, Organization, UserTalent
+from models import User, Team, UserRole, OrganizationAccess, Organization, UserTalent, Talent
 from services.email_service import send_team_added_email
+from services.team_graph_service import compute_team_intelligence
 import secrets
 from datetime import datetime, timezone
 from schemas import (
     TeamCreate,
     TeamUpdate,
     TeamResponse,
+    TeamIntelligenceResponse,
     PublicTeamPresentationResponse,
     PresentationOrg,
     PresentationMember,
@@ -24,6 +26,7 @@ from auth import (
     get_current_user,
     require_role,
     get_current_active_org_id,
+    check_org_access,
     check_user_access,
     require_smart_replace_role,
     validate_smart_replace_targets,
@@ -201,6 +204,54 @@ def get_team(
         )
     
     return _serialize_team(team)
+
+
+@router.get("/{team_id}/intelligence", response_model=TeamIntelligenceResponse)
+def get_team_intelligence(
+    team_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Return canonical server-side team intelligence (SPOF, resilience, weaknesses, pairs)."""
+    team = (
+        db.query(Team)
+        .options(
+            selectinload(Team.members)
+            .selectinload(User.user_talents)
+            .selectinload(UserTalent.talent)
+        )
+        .filter(Team.id == team_id)
+        .first()
+    )
+    if not team:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Team not found",
+        )
+
+    if not check_org_access(db, current_user, team.organization_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied to this team",
+        )
+
+    if (
+        current_user.role == UserRole.USER
+        and not current_user.is_superadmin
+        and not any(m.id == current_user.id for m in team.members)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied to this team",
+        )
+
+    all_talents = db.query(Talent).all()
+    intelligence = compute_team_intelligence(team.members, all_talents)
+    return TeamIntelligenceResponse(
+        team_id=team.id,
+        team_name=team.name,
+        **intelligence,
+    )
 
 
 @router.patch("/{team_id}", response_model=TeamResponse)

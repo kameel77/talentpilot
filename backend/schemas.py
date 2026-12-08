@@ -2,7 +2,7 @@
 from urllib.parse import urlparse
 
 from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
-from typing import List, Literal, Optional
+from typing import Dict, List, Literal, Optional
 from datetime import datetime
 from enum import Enum
 
@@ -1044,3 +1044,100 @@ class CoachDashboardOverview(BaseModel):
     individual_clients_with_talents: int
     totals: CoachDashboardTotals
     first_steps: CoachFirstSteps = CoachFirstSteps()
+
+
+# ─── Team Intelligence (S1.1 team_graph_service) ─────────────────────────────
+
+class IntelligenceBucketStats(BaseModel):
+    top_5: int
+    top_10: int
+    mid: int
+    bottom_5: int
+
+
+class IntelligenceDomainScore(BaseModel):
+    domain: str
+    score: float
+    max_possible: float
+    percentage: int
+
+
+class IntelligenceTalentRank(BaseModel):
+    talent: str
+    geometric_mean: float
+    team_rank: int
+    avg_rank: float
+    buckets: IntelligenceBucketStats
+
+
+class IntelligenceWeakness(BaseModel):
+    talent_code: str
+    bottom_count: int
+    total_members: int
+    percentage: int
+
+
+class IntelligenceSPOF(BaseModel):
+    talent_code: str
+    user_id: int
+    full_name: str
+    member_rank: int
+
+
+class IntelligencePairCoverage(BaseModel):
+    talent_code: str
+    covering_rank: int
+    covered_rank: int
+
+
+class IntelligenceComplementaryPair(BaseModel):
+    member_a_id: int
+    member_a_name: str
+    member_b_id: int
+    member_b_name: str
+    a_covers_b: List[IntelligencePairCoverage]
+    b_covers_a: List[IntelligencePairCoverage]
+    strength: int
+
+
+class IntelligenceResilience(BaseModel):
+    percentage: int
+    covered_count: int
+    total_count: int
+
+
+class IntelligenceDomainSpecialist(BaseModel):
+    is_specialist: bool
+    specialist_domain: Optional[str] = None
+    count: int
+
+
+class IntelligenceUniqueTalent(BaseModel):
+    talent_code: str
+    rank: int
+
+
+class IntelligenceMemberSummary(BaseModel):
+    user_id: int
+    full_name: str
+    profile_type: str
+    dominant_domain: str
+    top5_counts: Dict[str, int]
+    domain_specialist: IntelligenceDomainSpecialist
+    unique_contributions: List[IntelligenceUniqueTalent]
+
+
+class TeamIntelligenceResponse(BaseModel):
+    team_id: int
+    team_name: str
+    member_count: int
+    full_34_member_count: int
+    top5_only_member_count: int
+    domain_scores: List[IntelligenceDomainScore]
+    talent_ranks: List[IntelligenceTalentRank]
+    weaknesses: List[IntelligenceWeakness]
+    spof: List[IntelligenceSPOF]
+    complementary_pairs: List[IntelligenceComplementaryPair]
+    resilience: IntelligenceResilience
+    members: List[IntelligenceMemberSummary]
+
