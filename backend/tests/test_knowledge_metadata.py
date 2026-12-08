@@ -423,3 +423,121 @@ class TestAdminKnowledgePatchMetadataMerge:
         assert meta["render_mode"] == "structured"
         assert meta["source"] == "generated_answer"
         assert meta["query_id"] == 99
+
+    def test_patch_category_without_metadata_json_updates_metadata_category_and_preserves_other_keys(
+        self, client, auth_headers_admin, db_session
+    ):
+        item = KnowledgeItem(
+            title="Wpis do zmiany kategorii",
+            category="StaraKategoria",
+            tags=["stary"],
+            section="merytoryka",
+            content="Treść",
+            embedding=[0.1] * 1536,
+            language="pl",
+            is_active=True,
+            organization_id=None,
+            metadata_json={
+                "source": "generated_answer",
+                "query_id": 42,
+                "domain": "executing",
+                "category": "StaraKategoria",
+                "tags": ["stary"],
+            },
+        )
+        db_session.add(item)
+        db_session.commit()
+        db_session.refresh(item)
+
+        resp = client.patch(
+            f"/api/admin/knowledge/{item.id}",
+            json={"category": "NowaKategoria"},
+            headers=auth_headers_admin,
+        )
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["category"] == "NowaKategoria"
+        meta = data["metadata_json"]
+        assert meta["category"] == "NowaKategoria"
+        assert meta["tags"] == ["stary"]
+        assert meta["source"] == "generated_answer"
+        assert meta["query_id"] == 42
+        assert meta["domain"] == "executing"
+
+    def test_patch_tags_without_metadata_json_updates_metadata_tags_and_preserves_other_keys(
+        self, client, auth_headers_admin, db_session
+    ):
+        item = KnowledgeItem(
+            title="Wpis do zmiany tagów",
+            category="Kategoria",
+            tags=["stary"],
+            section="merytoryka",
+            content="Treść",
+            embedding=[0.1] * 1536,
+            language="pl",
+            is_active=True,
+            organization_id=None,
+            metadata_json={
+                "source": "generated_answer",
+                "query_id": 43,
+                "domain": "executing",
+                "category": "Kategoria",
+                "tags": ["stary"],
+            },
+        )
+        db_session.add(item)
+        db_session.commit()
+        db_session.refresh(item)
+
+        resp = client.patch(
+            f"/api/admin/knowledge/{item.id}",
+            json={"tags": ["nowy1", "nowy2"]},
+            headers=auth_headers_admin,
+        )
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["tags"] == ["nowy1", "nowy2"]
+        meta = data["metadata_json"]
+        assert meta["tags"] == ["nowy1", "nowy2"]
+        assert meta["category"] == "Kategoria"
+        assert meta["source"] == "generated_answer"
+        assert meta["query_id"] == 43
+        assert meta["domain"] == "executing"
+
+    def test_patch_empty_tags_without_metadata_json_clears_metadata_tags(
+        self, client, auth_headers_admin, db_session
+    ):
+        item = KnowledgeItem(
+            title="Wpis do wyczyszczenia tagów",
+            category="Kategoria",
+            tags=["stary"],
+            section="merytoryka",
+            content="Treść",
+            embedding=[0.1] * 1536,
+            language="pl",
+            is_active=True,
+            organization_id=None,
+            metadata_json={
+                "source": "generated_answer",
+                "query_id": 44,
+                "category": "Kategoria",
+                "tags": ["stary"],
+            },
+        )
+        db_session.add(item)
+        db_session.commit()
+        db_session.refresh(item)
+
+        resp = client.patch(
+            f"/api/admin/knowledge/{item.id}",
+            json={"tags": []},
+            headers=auth_headers_admin,
+        )
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["tags"] == []
+        meta = data["metadata_json"]
+        assert "tags" not in meta
+        assert meta["category"] == "Kategoria"
+        assert meta["source"] == "generated_answer"
+        assert meta["query_id"] == 44
