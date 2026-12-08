@@ -1826,3 +1826,182 @@ class TestKam519SmartReplaceScope:
         assert [ut.talent_id for ut in db_session.query(UserTalent).filter(UserTalent.user_id == existing.id).all()] == [
             talent_ghost.id
         ]
+
+    def test_admin_blocked_when_ghost_only_manages_foreign_org_team_403(self, client, db_session):
+        admin_a_headers, admin_a_me = _register_admin(client, "admin-a-mgronly@org-a.pl", "Admin A MgrOnly")
+        org_a_id = admin_a_me["organization_id"]
+        assert (
+            client.post(
+                f"/api/organizations/{org_a_id}/upgrade",
+                headers=admin_a_headers,
+                json={"name": "Org A MgrOnly"},
+            ).status_code
+            == 200
+        )
+
+        org_x = Organization(name="Foreign Org X MgrOnly")
+        db_session.add(org_x)
+        db_session.flush()
+
+        user_u = User(
+            email="u-mgronly@org-a.pl",
+            hashed_password=hash_password("password123"),
+            full_name="User U MgrOnly",
+            role=UserRole.USER,
+            is_active=True,
+            is_ghost=False,
+            organization_id=org_a_id,
+        )
+        user_v = User(
+            email="v-mgronly@org-a.pl",
+            hashed_password=hash_password("password123"),
+            full_name="User V MgrOnly",
+            role=UserRole.USER,
+            is_active=True,
+            is_ghost=False,
+            organization_id=org_a_id,
+        )
+        db_session.add_all([user_u, user_v])
+        db_session.flush()
+
+        team_a = Team(name="Team A MgrOnly", organization_id=org_a_id, members=[user_u])
+        team_x_managed_only = Team(
+            name="Team X Managed Only",
+            organization_id=org_x.id,
+            manager_id=user_u.id,
+            members=[],
+        )
+        db_session.add_all([team_a, team_x_managed_only])
+        db_session.commit()
+
+        res = client.post(
+            f"/api/users/{user_u.id}/replace",
+            headers=admin_a_headers,
+            json={"existing_user_id": user_v.id},
+        )
+        assert res.status_code == 403, res.text
+        assert res.json()["detail"] == "Ghost belongs to teams outside your organizations"
+
+        db_session.expire_all()
+        refreshed_u = db_session.query(User).filter(User.id == user_u.id).first()
+        refreshed_team_a = db_session.query(Team).filter(Team.id == team_a.id).first()
+        refreshed_team_x = db_session.query(Team).filter(Team.id == team_x_managed_only.id).first()
+        assert refreshed_u.is_active is True
+        assert user_u in refreshed_team_a.members and user_v not in refreshed_team_a.members
+        assert refreshed_team_x.manager_id == user_u.id
+
+    def test_replace_transfers_manager_id_for_managed_only_team_200(self, client, db_session):
+        admin_a_headers, admin_a_me = _register_admin(client, "admin-a-mgrok@org-a.pl", "Admin A MgrOK")
+        org_a_id = admin_a_me["organization_id"]
+        assert (
+            client.post(
+                f"/api/organizations/{org_a_id}/upgrade",
+                headers=admin_a_headers,
+                json={"name": "Org A MgrOK"},
+            ).status_code
+            == 200
+        )
+
+        ghost = User(
+            email="ghost-mgrok@placeholder.talentpilot.local",
+            hashed_password=hash_password("unused"),
+            full_name="Ghost MgrOK",
+            role=UserRole.USER,
+            is_active=False,
+            is_ghost=True,
+            organization_id=org_a_id,
+        )
+        user_v = User(
+            email="v-mgrok@org-a.pl",
+            hashed_password=hash_password("password123"),
+            full_name="User V MgrOK",
+            role=UserRole.USER,
+            is_active=True,
+            is_ghost=False,
+            organization_id=org_a_id,
+        )
+        db_session.add_all([ghost, user_v])
+        db_session.flush()
+
+        team_member = Team(name="Member Team", organization_id=org_a_id, members=[ghost])
+        team_managed_only = Team(
+            name="Managed Only Team",
+            organization_id=org_a_id,
+            manager_id=ghost.id,
+            members=[],
+        )
+        db_session.add_all([team_member, team_managed_only])
+        db_session.commit()
+
+        res = client.post(
+            f"/api/users/{ghost.id}/replace",
+            headers=admin_a_headers,
+            json={"existing_user_id": user_v.id},
+        )
+        assert res.status_code == 200, res.text
+
+        db_session.expire_all()
+        assert db_session.query(User).filter(User.id == ghost.id).first() is None
+        refreshed_member_team = db_session.query(Team).filter(Team.id == team_member.id).first()
+        refreshed_managed = db_session.query(Team).filter(Team.id == team_managed_only.id).first()
+        assert user_v in refreshed_member_team.members
+        assert refreshed_managed.manager_id == user_v.id
+        assert user_v not in refreshed_managed.members
+
+    def test_coach_replaces_talentless_ghost_into_existing_user_with_talents_200(self, client, db_session):
+        talent_existing = _seed_talent(db_session, "harmony")
+
+        coach_headers, _ = _register_coach(client, "coach-519-notalent@coach.pl", "Coach NoTalent Ghost")
+        org_res = client.post("/api/organizations", headers=coach_headers, json={"name": "Client Org NoTalent"})
+        assert org_res.status_code == 201, org_res.text
+        org_x_id = org_res.json()["id"]
+
+        team_res = client.post(
+            "/api/teams",
+            headers=coach_headers,
+            json={"name": "Client Team NoTalent", "organization_id": org_x_id},
+        )
+        assert team_res.status_code == 201, team_res.text
+        team_x_id = team_res.json()["id"]
+
+        existing_with_talents = User(
+            email="existing-talents-519@client.pl",
+            hashed_password=hash_password("password123"),
+            full_name="Existing With Talents",
+            role=UserRole.ADMIN,
+            is_active=True,
+            is_ghost=False,
+            organization_id=org_x_id,
+        )
+        db_session.add(existing_with_talents)
+        db_session.commit()
+        db_session.refresh(existing_with_talents)
+        _assign_talent(db_session, existing_with_talents, talent_existing, rank=1)
+
+        ghost_res = client.post(
+            "/api/invitations/ghost",
+            headers=coach_headers,
+            json={
+                "full_name": "Ghost Without Talents",
+                "team_id": team_x_id,
+            },
+        )
+        assert ghost_res.status_code == 201, ghost_res.text
+        ghost_id = ghost_res.json()["user_id"]
+
+        res = client.post(
+            f"/api/users/{ghost_id}/replace",
+            headers=coach_headers,
+            json={"existing_user_id": existing_with_talents.id},
+        )
+        assert res.status_code == 200, res.text
+        assert res.json()["talents_transferred"] == 0
+
+        db_session.expire_all()
+        assert db_session.query(User).filter(User.id == ghost_id).first() is None
+        assert [
+            ut.talent_id
+            for ut in db_session.query(UserTalent).filter(UserTalent.user_id == existing_with_talents.id).all()
+        ] == [talent_existing.id]
+        refreshed_team = db_session.query(Team).filter(Team.id == team_x_id).first()
+        assert existing_with_talents in refreshed_team.members
