@@ -85,8 +85,9 @@ SUBSCRIPTION_STATUS_ENUM = SQLEnum(
 user_teams = Table(
     'user_teams',
     Base.metadata,
-    Column('user_id', Integer, ForeignKey('users.id', ondelete='CASCADE')),
-    Column('team_id', Integer, ForeignKey('teams.id', ondelete='CASCADE'))
+    Column('user_id', Integer, ForeignKey('users.id', ondelete='CASCADE'), nullable=False),
+    Column('team_id', Integer, ForeignKey('teams.id', ondelete='CASCADE'), nullable=False),
+    UniqueConstraint('user_id', 'team_id', name='uq_user_teams_user_team'),
 )
 
 
