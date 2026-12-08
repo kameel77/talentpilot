@@ -6,6 +6,7 @@ from typing import List
 from database import get_db
 from models import User, Team, UserRole, OrganizationAccess, Organization, UserTalent, Talent
 from services.email_service import send_team_added_email
+from services.smart_replace_service import perform_smart_replace
 from services.team_graph_service import compute_team_intelligence
 import secrets
 from datetime import datetime, timezone
@@ -23,6 +24,7 @@ from schemas import (
     TeamPresentationLinkUpdate
 )
 from auth import (
+    accessible_org_ids as _accessible_org_ids,
     get_current_user,
     require_role,
     get_current_active_org_id,
@@ -35,19 +37,6 @@ from utils import compute_invitation_status
 from config import settings
 import httpx
 from pydantic import BaseModel
-
-
-def _accessible_org_ids(db: Session, user: User) -> set[int]:
-    """Return the set of organization IDs the user can access for team operations."""
-    if getattr(user, "is_superadmin", False):
-        return {org_id for (org_id,) in db.query(Organization.id).all()}
-    org_ids = {user.organization_id}
-    if user.role == UserRole.COACH:
-        access_rows = db.query(OrganizationAccess.organization_id).filter(
-            OrganizationAccess.user_id == user.id
-        ).all()
-        org_ids.update(org_id for (org_id,) in access_rows)
-    return org_ids
 
 
 def _validate_team_manager(
@@ -715,45 +704,16 @@ def replace_member(
     if ghost_user not in team.members:
         raise HTTPException(status_code=400, detail="Ghost user is not a member of this team")
 
-    # 3. Transfer talents from ghost → existing (overwrite)
-    ghost_talents = db.query(UserTalent).filter(UserTalent.user_id == ghost_user.id).all()
-    if ghost_talents:
-        # Remove existing user's current talents
-        db.query(UserTalent).filter(UserTalent.user_id == existing_user.id).delete()
-        # Re-assign ghost's talents to existing user
-        for ut in ghost_talents:
-            ut.user_id = existing_user.id
-        db.flush()
+    talents_transferred = db.query(UserTalent).filter(UserTalent.user_id == ghost_user.id).count()
+    perform_smart_replace(
+        db,
+        current_user,
+        ghost_user,
+        existing_user,
+        is_pending_ghost=is_pending_ghost,
+    )
 
-    # 4. Transfer manual fields if existing user doesn't have them
-    for field in ['superpowers', 'motivators', 'blockers', 'feedback_style',
-                  'superpowers_en', 'motivators_en', 'blockers_en', 'feedback_style_en',
-                  'job_title', 'job_title_en']:
-        ghost_val = getattr(ghost_user, field, None)
-        existing_val = getattr(existing_user, field, None)
-        if ghost_val and not existing_val:
-            setattr(existing_user, field, ghost_val)
-
-    # 5. Add existing user to team (if not already)
-    if existing_user not in team.members:
-        team.members.append(existing_user)
-
-    # 6. If ghost was team manager, transfer to existing
-    if team.manager_id == ghost_user.id:
-        team.manager_id = existing_user.id
-
-    # 7. Remove ghost from team and delete pending ghost (or soft-archive merged account)
-    if ghost_user in team.members:
-        team.members.remove(ghost_user)
-
-    if is_pending_ghost:
-        db.delete(ghost_user)
-    else:
-        ghost_user.is_active = False
-
-    db.commit()
-
-    # 8. Send email notification (non-blocking)
+    # Send email notification (non-blocking)
     try:
         org_name = team.organization.name if team.organization else "TalentPilot"
         send_team_added_email(
@@ -772,5 +732,5 @@ def replace_member(
             "full_name": existing_user.full_name,
             "email": existing_user.email,
         },
-        "talents_transferred": len(ghost_talents) if ghost_talents else 0,
+        "talents_transferred": talents_transferred,
     }

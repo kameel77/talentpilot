@@ -34,6 +34,17 @@ export function getPlanLimitDetails(err: unknown): PlanLimitDetails | null {
     return null;
 }
 
+export function getApiErrorCode(err: unknown): string | null {
+    if (!err || typeof err !== "object") return null;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const axiosErr = err as any;
+    const detail = axiosErr?.response?.data?.detail;
+    if (detail && typeof detail === "object" && typeof detail.code === "string") {
+        return detail.code;
+    }
+    return null;
+}
+
 export function getApiErrorMessage(err: unknown, fallback: string = "Wystąpił nieoczekiwany błąd."): string {
     if (!err) return fallback;
     if (typeof err === "string") return err;
