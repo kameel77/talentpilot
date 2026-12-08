@@ -17,6 +17,7 @@ the write paths listed in the brief, never from a GET/list endpoint.
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
+from config import settings
 from models import Organization, OrganizationAccess, PlanTier, SubscriptionStatus, User, UserRole
 from services.billing.trial import is_trial_active
 
@@ -218,9 +219,17 @@ def check_within_limit(db: Session, organization: Organization, resource: str, c
     if is_trial_active(organization):
         return {"allowed": True, "resource": resource, "limit": None, "current": 0, "remaining": None, "requested": count}
 
+    owning_coach = _owning_coach(db, organization)
+
+    # Non-coach organizations are not capped while billing is disabled on this
+    # instance (KAM-531): users cannot upgrade via /checkout when
+    # BILLING_PROVIDER=disabled. Coach workspaces keep their existing Free limits.
+    if settings.billing_provider == "disabled" and owning_coach is None:
+        return {"allowed": True, "resource": resource, "limit": None, "current": 0, "remaining": None, "requested": count}
+
     # Client organizations are a coach-only capability; non-coach orgs are not
     # subject to a `client_orgs` cap (preserves unscoped / company external provisioning).
-    if resource == "client_orgs" and _owning_coach(db, organization) is None:
+    if resource == "client_orgs" and owning_coach is None:
         return {"allowed": True, "resource": resource, "limit": None, "current": 0, "remaining": None, "requested": count}
 
     limit = PLAN_LIMITS.get(organization.plan, {}).get(resource)

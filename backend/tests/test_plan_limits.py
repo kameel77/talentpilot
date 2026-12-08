@@ -5,6 +5,9 @@ Covers docs/BRIEF_BILLING_TRIAL.md §8 DoD items 2, 3, 6 for Phase 1
 """
 from datetime import datetime, timedelta, timezone
 
+import pytest
+
+import config
 from models import Organization, PlanTier, SubscriptionStatus, User, UserRole
 
 
@@ -409,10 +412,12 @@ def test_non_coach_registration_trial_allows_more_than_3_profiles(client, db_ses
         assert res.status_code == 201, res.text
 
 
-def test_non_coach_expired_trial_enforces_free_profile_limit(client, db_session):
+def test_non_coach_expired_trial_enforces_free_profile_limit(client, db_session, monkeypatch):
     """Once the 14-day trial expires (even before webhook flips status to FREE),
-    non-coach orgs are capped at 3 managed profiles across ghost & user creation.
+    non-coach orgs are capped at 3 managed profiles across ghost & user creation
+    when billing is enabled.
     """
+    monkeypatch.setattr(config.settings, "billing_provider", "fake")
     headers, admin_id = _register_personal_admin(client, db_session)
     org = _get_coach_org(db_session, admin_id)
     # Simulate natural 14-day trial expiry without webhook mutation
@@ -460,7 +465,8 @@ def test_non_coach_expired_trial_enforces_free_profile_limit(client, db_session)
 
 
 @patch("routers.gallup.extract_gallup_rankings")
-def test_non_coach_expired_trial_blocks_parse_pdf_new_profile_only(mock_extract, client, db_session):
+def test_non_coach_expired_trial_blocks_parse_pdf_new_profile_only(mock_extract, client, db_session, monkeypatch):
+    monkeypatch.setattr(config.settings, "billing_provider", "fake")
     mock_extract.return_value = ({"achiever": 1}, 5, GallupPersonInfo())
     headers, admin_id = _register_personal_admin(client, db_session, email="pdf-leader@example.com")
     org = _get_coach_org(db_session, admin_id)
@@ -498,9 +504,10 @@ def test_non_coach_pro_plan_removes_profile_limit(client, db_session):
         assert _create_ghost(client, headers, org.id, f"Pro Member {i}").status_code == 201
 
 
-def test_manager_in_non_coach_free_org_is_subject_to_profile_limit(client, db_session):
+def test_manager_in_non_coach_free_org_is_subject_to_profile_limit(client, db_session, monkeypatch):
     from auth import create_access_token
 
+    monkeypatch.setattr(config.settings, "billing_provider", "fake")
     headers, admin_id = _register_personal_admin(client, db_session, email="owner-mgr@example.com")
     org = _get_coach_org(db_session, admin_id)
     _end_trial(db_session, admin_id)
@@ -590,8 +597,9 @@ def test_check_within_limit_non_coach_client_orgs_allowed_on_free(db_session):
     assert res["limit"] is None
 
 
-def test_company_registration_with_org_name_enforces_free_limit_after_trial(client, db_session):
+def test_company_registration_with_org_name_enforces_free_limit_after_trial(client, db_session, monkeypatch):
     """Non-coach company registration (is_workspace=False) follows the same trial -> Free 3-profile cap."""
+    monkeypatch.setattr(config.settings, "billing_provider", "fake")
     reg = client.post(
         "/api/auth/register",
         json={
@@ -795,7 +803,7 @@ def test_external_provision_org_team_with_non_coach_free_key_succeeds(client, db
     assert res.json()["team_created"] is True
 
 
-def test_external_provision_org_team_then_users_for_pro_and_trial_and_free_keys(client, db_session):
+def test_external_provision_org_team_then_users_for_pro_and_trial_and_free_keys(client, db_session, monkeypatch):
     """External provisioning via `org-team` -> `users`:
     - PRO key -> all 5 users created;
     - active trial key -> all 5 users created;
@@ -803,6 +811,8 @@ def test_external_provision_org_team_then_users_for_pro_and_trial_and_free_keys(
     - Free post-trial key provisioning into child org from org-team -> falls back to key_org (created=5 when key_org has 0 profiles; blocked when key_org is at 3/3, see KAM-533).
     """
     from models import ApiKey, Team
+
+    monkeypatch.setattr(config.settings, "billing_provider", "fake")
 
     # 1. PRO key -> org-team -> users (5 emails -> all 5 created)
     _, pro_admin_id = _register_personal_admin(client, db_session, email="ext-pro@example.com")
@@ -970,3 +980,82 @@ def test_move_user_organization_enforces_target_billing_limit(client, db_session
     )
     assert cross_billing_move.status_code == 402, cross_billing_move.text
     assert cross_billing_move.json()["detail"]["code"] == "plan_limit_exceeded"
+
+
+# ---------------------------------------------------------------------------
+# KAM-531: Billing provider gate for non-coach Free limits
+# ---------------------------------------------------------------------------
+
+def test_non_coach_free_with_billing_disabled_bypasses_profile_limit(client, db_session, monkeypatch):
+    """When BILLING_PROVIDER=disabled, non-coach Free orgs are not capped at 3 profiles."""
+    monkeypatch.setattr(config.settings, "billing_provider", "disabled")
+    headers, admin_id = _register_personal_admin(client, db_session, email="disabled-noncoach@example.com")
+    org = _get_coach_org(db_session, admin_id)
+    _end_trial(db_session, admin_id)
+
+    for i in range(4):
+        res = _create_ghost(client, headers, org.id, f"Ghost {i}")
+        assert res.status_code == 201, res.text
+
+    user_res = _create_direct_user(client, headers, "direct5@example.com", "Direct Member 5")
+    assert user_res.status_code == 201, user_res.text
+
+    check_res = client.get("/api/billing/check-limit?resource=profiles", headers=headers)
+    assert check_res.status_code == 200, check_res.text
+    data = check_res.json()
+    assert data["allowed"] is True
+    assert data["limit"] is None
+
+
+@pytest.mark.parametrize("provider", ["fake", "stripe"])
+def test_non_coach_free_with_billing_enabled_enforces_402(client, db_session, monkeypatch, provider):
+    """With billing enabled (fake or stripe), non-coach Free orgs hit 402 above 3 profiles."""
+    monkeypatch.setattr(config.settings, "billing_provider", provider)
+    headers, admin_id = _register_personal_admin(client, db_session, email=f"enabled-{provider}@example.com")
+    org = _get_coach_org(db_session, admin_id)
+    _end_trial(db_session, admin_id)
+
+    for i in range(3):
+        assert _create_ghost(client, headers, org.id, f"Member {i}").status_code == 201
+
+    check_res = client.get("/api/billing/check-limit?resource=profiles", headers=headers)
+    assert check_res.status_code == 200, check_res.text
+    assert check_res.json()["allowed"] is False
+    assert check_res.json()["limit"] == 3
+
+    fourth_ghost = _create_ghost(client, headers, org.id, "Member 3")
+    assert fourth_ghost.status_code == 402, fourth_ghost.text
+    assert fourth_ghost.json()["detail"]["code"] == "plan_limit_exceeded"
+
+    fourth_user = _create_direct_user(client, headers, f"u4-{provider}@example.com", "Member 4")
+    assert fourth_user.status_code == 402, fourth_user.text
+    assert fourth_user.json()["detail"]["code"] == "plan_limit_exceeded"
+
+
+def test_coach_free_with_billing_disabled_still_enforces_limits(client, db_session, monkeypatch):
+    """Coach workspaces keep Free limits even when BILLING_PROVIDER=disabled (no regression)."""
+    monkeypatch.setattr(config.settings, "billing_provider", "disabled")
+    headers, coach_id = _register_coach(client, db_session, email="disabled-coach@example.com")
+    org = _get_coach_org(db_session, coach_id)
+    _end_trial(db_session, coach_id)
+
+    client_org_res = _create_client_org(client, headers, "Blocked Client")
+    assert client_org_res.status_code == 402, client_org_res.text
+    assert client_org_res.json()["detail"]["resource"] == "client_orgs"
+
+    check_orgs = client.get("/api/billing/check-limit?resource=client_orgs", headers=headers)
+    assert check_orgs.status_code == 200
+    assert check_orgs.json()["allowed"] is False
+    assert check_orgs.json()["limit"] == 0
+
+    for i in range(3):
+        assert _create_ghost(client, headers, org.id, f"Coach Client {i}").status_code == 201
+
+    check_profiles = client.get("/api/billing/check-limit?resource=profiles", headers=headers)
+    assert check_profiles.status_code == 200
+    assert check_profiles.json()["allowed"] is False
+    assert check_profiles.json()["limit"] == 3
+
+    fourth = _create_ghost(client, headers, org.id, "Coach Client 3")
+    assert fourth.status_code == 402, fourth.text
+    assert fourth.json()["detail"]["code"] == "plan_limit_exceeded"
