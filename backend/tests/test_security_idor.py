@@ -2005,3 +2005,157 @@ class TestKam519SmartReplaceScope:
         ] == [talent_existing.id]
         refreshed_team = db_session.query(Team).filter(Team.id == team_x_id).first()
         assert existing_with_talents in refreshed_team.members
+
+
+class TestKam525SmartReplaceForeignExistingUser:
+    """KAM-525: COACH cannot Smart Replace into an existing_user whose home org is outside accessible_org_ids."""
+
+    @staticmethod
+    def _setup_foreign_teammate_scenario(client, db_session, suffix: str):
+        talent_ghost = _seed_talent(db_session, "strategic")
+
+        coach_headers, _ = _register_coach(client, f"coach-525-{suffix}@coach.pl", f"Coach 525 {suffix}")
+        org_res = client.post("/api/organizations", headers=coach_headers, json={"name": f"Client Org X {suffix}"})
+        assert org_res.status_code == 201, org_res.text
+        org_x_id = org_res.json()["id"]
+
+        team_res = client.post(
+            "/api/teams",
+            headers=coach_headers,
+            json={"name": f"Client Team X {suffix}", "organization_id": org_x_id},
+        )
+        assert team_res.status_code == 201, team_res.text
+        team_x_id = team_res.json()["id"]
+
+        org_y = Organization(name=f"Foreign Org Y {suffix}")
+        db_session.add(org_y)
+        db_session.flush()
+
+        existing_user = User(
+            email=f"foreign-525-{suffix}@org-y.pl",
+            hashed_password=hash_password("password123"),
+            full_name=f"Foreign Existing {suffix}",
+            role=UserRole.USER,
+            is_active=True,
+            is_ghost=False,
+            organization_id=org_y.id,
+            superpowers=None,
+            job_title=None,
+        )
+        db_session.add(existing_user)
+        db_session.flush()
+
+        team_x = db_session.query(Team).filter(Team.id == team_x_id).first()
+        team_x.members.append(existing_user)
+        db_session.commit()
+        db_session.refresh(existing_user)
+
+        ghost_res = client.post(
+            "/api/invitations/ghost",
+            headers=coach_headers,
+            json={
+                "full_name": f"Ghost 525 {suffix}",
+                "team_id": team_x_id,
+                "talents": [{"talent_id": talent_ghost.id, "rank": 1}],
+            },
+        )
+        assert ghost_res.status_code == 201, ghost_res.text
+        ghost_id = ghost_res.json()["user_id"]
+
+        ghost_row = db_session.query(User).filter(User.id == ghost_id).first()
+        ghost_row.superpowers = "Ghost Superpowers"
+        ghost_row.job_title = "Ghost Role"
+        db_session.commit()
+
+        return coach_headers, org_x_id, team_x_id, org_y.id, existing_user.id, ghost_id, talent_ghost.id
+
+    def test_coach_blocked_from_replacing_into_foreign_org_user_without_talents_403(self, client, db_session):
+        coach_headers, _, team_x_id, _, existing_id, ghost_id, talent_ghost_id = self._setup_foreign_teammate_scenario(
+            client, db_session, "403"
+        )
+
+        def _assert_unchanged():
+            db_session.expire_all()
+            ghost_row = db_session.query(User).filter(User.id == ghost_id).first()
+            existing_row = db_session.query(User).filter(User.id == existing_id).first()
+            team_row = db_session.query(Team).filter(Team.id == team_x_id).first()
+
+            assert ghost_row is not None and ghost_row.is_ghost is True
+            assert [
+                ut.talent_id for ut in db_session.query(UserTalent).filter(UserTalent.user_id == ghost_id).all()
+            ] == [talent_ghost_id]
+            assert db_session.query(UserTalent).filter(UserTalent.user_id == existing_id).all() == []
+            assert existing_row.superpowers is None
+            assert existing_row.job_title is None
+            assert {m.id for m in team_row.members} == {ghost_id, existing_id}
+
+        res_u = client.post(
+            f"/api/users/{ghost_id}/replace",
+            headers=coach_headers,
+            json={"existing_user_id": existing_id},
+        )
+        assert res_u.status_code == 403, res_u.text
+        _assert_unchanged()
+
+        res_t = client.post(
+            f"/api/teams/{team_x_id}/replace-member",
+            headers=coach_headers,
+            json={"ghost_user_id": ghost_id, "existing_user_id": existing_id},
+        )
+        assert res_t.status_code == 403, res_t.text
+        _assert_unchanged()
+
+    def test_superadmin_replaces_into_foreign_org_user_without_talents_200(self, client, db_session):
+        _, _, team_x_id, _, existing_id, ghost_id, talent_ghost_id = self._setup_foreign_teammate_scenario(
+            client, db_session, "sa"
+        )
+
+        org_sa = Organization(name="SA Home 525")
+        db_session.add(org_sa)
+        db_session.flush()
+        sa_user = User(
+            email="sa-525@platform.pl",
+            hashed_password=hash_password("password123"),
+            full_name="Superadmin 525",
+            role=UserRole.USER,
+            is_superadmin=True,
+            is_active=True,
+            organization_id=org_sa.id,
+        )
+        db_session.add(sa_user)
+        db_session.commit()
+
+        res = client.post(
+            f"/api/users/{ghost_id}/replace",
+            headers=_auth_headers(sa_user),
+            json={"existing_user_id": existing_id},
+        )
+        assert res.status_code == 200, res.text
+
+        db_session.expire_all()
+        assert db_session.query(User).filter(User.id == ghost_id).first() is None
+        existing_row = db_session.query(User).filter(User.id == existing_id).first()
+        team_row = db_session.query(Team).filter(Team.id == team_x_id).first()
+        assert [
+            ut.talent_id for ut in db_session.query(UserTalent).filter(UserTalent.user_id == existing_id).all()
+        ] == [talent_ghost_id]
+        assert existing_row.superpowers == "Ghost Superpowers"
+        assert existing_row.job_title == "Ghost Role"
+        assert {m.id for m in team_row.members} == {existing_id}
+
+    def test_coach_email_conflict_with_foreign_org_teammate_omits_existing_user_409(self, client, db_session):
+        coach_headers, _, _, _, existing_id, ghost_id, _ = self._setup_foreign_teammate_scenario(
+            client, db_session, "409"
+        )
+        existing_email = db_session.query(User).filter(User.id == existing_id).first().email
+
+        res = client.patch(
+            f"/api/users/{ghost_id}",
+            headers=coach_headers,
+            json={"email": existing_email},
+        )
+        assert res.status_code == 409, res.text
+        detail = res.json()["detail"]
+        assert detail["code"] == "EMAIL_CONFLICT"
+        assert "existing_user" not in detail
+

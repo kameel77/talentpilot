@@ -414,6 +414,10 @@ def validate_smart_replace_targets(
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
     if not check_user_access(db, current_user, existing_user):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied to target user")
+    if not getattr(current_user, "is_superadmin", False) and (
+        existing_user.organization_id not in accessible_org_ids(db, current_user)
+    ):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied to target user")
     if existing_user.is_superadmin or ghost_user.is_superadmin:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
