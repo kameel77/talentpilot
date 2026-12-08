@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from auth import hash_password, require_role, create_access_token, check_org_access
+from auth import hash_password, require_role, create_access_token, check_org_access, check_user_access
 from config import settings
 from database import get_db
 from models import (
@@ -144,9 +144,28 @@ def create_ghost_invite(
 
     if existing_user:
         if not existing_user.is_ghost or existing_user.is_active:
+            is_active_real = bool(existing_user.is_active and not existing_user.is_ghost)
+            detail: dict = {
+                "code": "ACTIVE_USER_EXISTS" if is_active_real else "USER_INACTIVE",
+                "message": (
+                    "User with this email already exists and is active"
+                    if is_active_real
+                    else "User with this email already exists and is inactive"
+                ),
+            }
+            if (
+                is_active_real
+                and existing_user.organization_id == target_org_id
+                and check_user_access(db, current_user, existing_user)
+            ):
+                detail["existing_user"] = {
+                    "id": existing_user.id,
+                    "full_name": existing_user.full_name,
+                    "email": existing_user.email,
+                }
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="User with this email already exists and is active",
+                detail=detail,
             )
         user = existing_user
     else:

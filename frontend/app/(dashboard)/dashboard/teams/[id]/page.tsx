@@ -80,6 +80,12 @@ export default function TeamDetailPage() {
     const [selectedTalents, setSelectedTalents] = useState<number[]>([0, 0, 0, 0, 0]);
     const [submitLoading, setSubmitLoading] = useState(false);
     const [error, setError] = useState("");
+    const [existingMemberCandidate, setExistingMemberCandidate] = useState<{
+        id: number;
+        full_name: string;
+        email: string;
+    } | null>(null);
+    const [addingExistingMember, setAddingExistingMember] = useState(false);
 
     // Edit Member State
     const [editingMember, setEditingMember] = useState<{ id: string | number, name: string, email: string, role: string } | null>(null);
@@ -147,9 +153,18 @@ export default function TeamDetailPage() {
         loadTeamData();
     }, [loadTeamData]);
 
+    const closeAddMemberDialog = () => {
+        setShowAddMember(false);
+        setMemberForm({ name: '', email: '', role: '' });
+        setSelectedTalents([0, 0, 0, 0, 0]);
+        setError("");
+        setExistingMemberCandidate(null);
+    };
+
     const handleAddMember = async (e: React.FormEvent) => {
         e.preventDefault();
         setError("");
+        setExistingMemberCandidate(null);
 
         if (!memberForm.name || !memberForm.email) {
             setError(t('fullNameLabel') + " " + t('emailLabel'));
@@ -181,17 +196,56 @@ export default function TeamDetailPage() {
 
             await api.invitations.createGhostInvite(payload);
 
-            setShowAddMember(false);
-            setMemberForm({ name: '', email: '', role: '' });
-            setSelectedTalents([0, 0, 0, 0, 0]);
+            closeAddMemberDialog();
             await loadTeamData();
 
         } catch (err: unknown) {
             console.error(err);
+            const axiosErr = err as {
+                response?: {
+                    status?: number;
+                    data?: {
+                        detail?:
+                            | {
+                                  code?: string;
+                                  message?: string;
+                                  existing_user?: { id: number; full_name: string; email: string };
+                              }
+                            | string;
+                    };
+                };
+            };
+            const detail = axiosErr?.response?.data?.detail;
+            if (
+                axiosErr?.response?.status === 409 &&
+                detail &&
+                typeof detail === "object" &&
+                detail.code === "ACTIVE_USER_EXISTS" &&
+                detail.existing_user
+            ) {
+                setExistingMemberCandidate(detail.existing_user);
+                return;
+            }
             const msg = getApiErrorMessage(err, tCommon('error'));
             setError(msg);
         } finally {
             setSubmitLoading(false);
+        }
+    };
+
+    const handleAddExistingMember = async () => {
+        if (!existingMemberCandidate) return;
+        setAddingExistingMember(true);
+        setError("");
+        try {
+            await api.teams.addMember(teamId, existingMemberCandidate.id);
+            closeAddMemberDialog();
+            await loadTeamData();
+        } catch (err: unknown) {
+            console.error(err);
+            setError(getApiErrorMessage(err, tCommon('error')));
+        } finally {
+            setAddingExistingMember(false);
         }
     };
 
@@ -456,7 +510,7 @@ export default function TeamDetailPage() {
                             addMember: t('addMember'),
                         }}
                     />
-                    <Dialog open={showAddMember} onOpenChange={setShowAddMember}>
+                    <Dialog open={showAddMember} onOpenChange={(open) => { if (!open) { closeAddMemberDialog(); } else { setShowAddMember(true); } }}>
                         <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
                             <DialogHeader>
                                 <DialogTitle>{t('addMemberTitle')}</DialogTitle>
@@ -480,7 +534,12 @@ export default function TeamDetailPage() {
                                         id="email"
                                         type="email"
                                         value={memberForm.email}
-                                        onChange={(e) => setMemberForm({...memberForm, email: e.target.value})}
+                                        onChange={(e) => {
+                                            setMemberForm({...memberForm, email: e.target.value});
+                                            if (existingMemberCandidate) {
+                                                setExistingMemberCandidate(null);
+                                            }
+                                        }}
                                         required
                                     />
                                 </div>
@@ -524,6 +583,39 @@ export default function TeamDetailPage() {
                                     </div>
                                 </div>
 
+                                {existingMemberCandidate && (
+                                    <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950 space-y-3">
+                                        <div className="flex items-start gap-2.5">
+                                            <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
+                                            <div className="space-y-1">
+                                                <p className="font-semibold">{t('activeAccountExistsTitle')}</p>
+                                                <p className="text-amber-900">
+                                                    {t('activeAccountExistsDesc', {
+                                                        name: existingMemberCandidate.full_name,
+                                                        email: existingMemberCandidate.email,
+                                                    })}
+                                                </p>
+                                            </div>
+                                        </div>
+                                        <div className="flex justify-end">
+                                            <Button
+                                                type="button"
+                                                onClick={handleAddExistingMember}
+                                                disabled={addingExistingMember}
+                                            >
+                                                {addingExistingMember ? (
+                                                    <>
+                                                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                                                        {t('addingExistingMember')}
+                                                    </>
+                                                ) : (
+                                                    t('addExistingAccountToTeam')
+                                                )}
+                                            </Button>
+                                        </div>
+                                    </div>
+                                )}
+
                                 {error && (
                                     <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700 space-y-2">
                                         <p>{error}</p>
@@ -538,10 +630,10 @@ export default function TeamDetailPage() {
                                     </div>
                                 )}
                                 <div className="flex justify-end gap-3 mt-4 border-t pt-4">
-                                    <Button type="button" variant="outline" onClick={() => setShowAddMember(false)}>
+                                    <Button type="button" variant="outline" onClick={closeAddMemberDialog} disabled={submitLoading || addingExistingMember}>
                                         {tCommon('cancel')}
                                     </Button>
-                                    <Button type="submit" disabled={submitLoading}>
+                                    <Button type="submit" disabled={submitLoading || addingExistingMember}>
                                         {submitLoading ? t('adding') : tCommon('save')}
                                     </Button>
                                 </div>
