@@ -70,7 +70,7 @@ def truncate_to_budget(text: str, budget_tokens: int) -> str:
     return f"{text[:max_chars].rstrip()}…"
 
 
-def _escape_xml(value: str) -> str:
+def escape_xml(value: str) -> str:
     """Escape XML angle brackets/ampersands in untrusted user text."""
     return (
         value.replace("&", "&amp;")
@@ -129,7 +129,7 @@ def build_observer_lens(
         return ""
 
     lines = [
-        f"- #{t['rank']} {_escape_xml(t['name'])} ({get_domain_name(t['domain'], language)})"
+        f"- #{t['rank']} {escape_xml(t['name'])} ({get_domain_name(t['domain'], language)})"
         for t in top5
     ]
     header = (
@@ -147,6 +147,10 @@ def build_user_manual_block(
     budget: int = 350,
 ) -> str:
     """Format localized User Manual fields wrapped inside intact XML boundaries."""
+    wrapper_tokens = count_tokens("<user_manual_data>\n\n</user_manual_data>")
+    if budget <= wrapper_tokens + 2:
+        return ""
+
     manual_fields = [
         ("superpowers", "Superpowers" if language == "en" else "Supermoce"),
         ("motivators", "Motivators" if language == "en" else "Motywatory"),
@@ -157,13 +161,21 @@ def build_user_manual_block(
     for attr, label in manual_fields:
         val = _localized_field(target_user, attr, language)
         if val:
-            manual_lines.append(f"{label}: {_escape_xml(val)}")
+            manual_lines.append(f"{label}: {escape_xml(val)}")
     if not manual_lines:
         return ""
 
-    inner_budget = max(1, budget - count_tokens("<user_manual_data>\n\n</user_manual_data>"))
+    inner_budget = budget - wrapper_tokens
     inner = truncate_to_budget("\n".join(manual_lines), inner_budget)
-    return _wrap_xml("user_manual_data", inner)
+    if not inner:
+        return ""
+    wrapped = _wrap_xml("user_manual_data", inner)
+    if count_tokens(wrapped) > budget:
+        # Shrink inner by exact token overshoot if BPE boundary added 1 token
+        overshoot = count_tokens(wrapped) - budget
+        inner = truncate_to_budget(inner, max(1, inner_budget - overshoot))
+        wrapped = _wrap_xml("user_manual_data", inner)
+    return wrapped if count_tokens(wrapped) <= budget else ""
 
 
 def build_subject_profile(
@@ -174,37 +186,43 @@ def build_subject_profile(
     budget: int = BUDGET_SUBJECT_PROFILE,
 ) -> str:
     """Layer 2: Target user's header, XML-isolated User Manual, and ranked talents."""
-    job_title = _localized_field(target_user, "job_title", language)
-    safe_name = _escape_xml(target_user.full_name or "")
-    role_line = f"{safe_name} — {_escape_xml(job_title)}" if job_title else safe_name
-    header = f"Subject: {role_line}" if language == "en" else f"Osoba: {role_line}"
+    if budget <= 0:
+        return ""
 
-    manual_block = build_user_manual_block(
-        target_user,
-        language,
-        budget=min(350, max(100, budget // 2)),
-    )
+    job_title = _localized_field(target_user, "job_title", language)
+    safe_name = escape_xml(target_user.full_name or "")
+    role_line = f"{safe_name} — {escape_xml(job_title)}" if job_title else safe_name
+    raw_header = f"Subject: {role_line}" if language == "en" else f"Osoba: {role_line}"
+    header_budget = min(120, max(20, budget // 3), budget)
+    header = truncate_to_budget(raw_header, header_budget)
+
+    sep_tokens = count_tokens("\n\n") + 2  # +2 BPE join slack
+    remaining_after_header = budget - count_tokens(header) - sep_tokens
+    manual_budget = min(350, max(0, remaining_after_header))
+    manual_block = build_user_manual_block(target_user, language, budget=manual_budget)
+
+    prefix_text = f"{header}\n\n{manual_block}" if manual_block else header
+    if count_tokens(prefix_text) > budget:
+        # Never slice XML wrapper; drop manual_block if header+manual hit a BPE edge
+        prefix_text = truncate_to_budget(header, budget)
 
     if target_talents:
         talent_lines = []
         for t in target_talents:
             prefix = "[TOP 5] " if t["rank"] <= 5 else ""
             domain_label = get_domain_name(t["domain"], language)
-            talent_lines.append(f"{prefix}Rank {t['rank']}: {_escape_xml(t['name'])} ({domain_label})")
+            talent_lines.append(f"{prefix}Rank {t['rank']}: {escape_xml(t['name'])} ({domain_label})")
         talents_text = "\n".join(talent_lines)
     else:
         talents_text = "No talent data imported." if language == "en" else "Brak danych o talentach."
 
-    prefix_parts = [header]
-    if manual_block:
-        prefix_parts.append(manual_block)
-    prefix_text = "\n\n".join(prefix_parts)
-
-    remaining_budget = budget - count_tokens(prefix_text + "\n\n")
-    if remaining_budget > 20:
-        talents_fitted = truncate_to_budget(talents_text, remaining_budget)
-        return truncate_to_budget(f"{prefix_text}\n\n{talents_fitted}", budget)
-    return truncate_to_budget(prefix_text, budget)
+    remaining_for_talents = budget - count_tokens(prefix_text) - sep_tokens
+    if remaining_for_talents >= 20:
+        talents_fitted = truncate_to_budget(talents_text, remaining_for_talents)
+        combined = f"{prefix_text}\n\n{talents_fitted}"
+        if count_tokens(combined) <= budget:
+            return combined
+    return prefix_text
 
 
 def build_dyadic_delta(
@@ -259,28 +277,28 @@ def build_dyadic_delta(
     if language == "en":
         lines.append(f"Dominant domains: observer={obs_dom_name}, subject={tgt_dom_name}.")
         if bridges:
-            b_str = ", ".join(f"{o['name']} (#{o['rank']}/#{t['rank']})" for o, t in bridges[:5])
+            b_str = ", ".join(f"{escape_xml(o['name'])} (#{o['rank']}/#{t['rank']})" for o, t in bridges[:5])
             lines.append(f"Shared Top-10 bridges: {b_str}.")
         else:
             lines.append("Shared Top-10 bridges: none.")
         if obs_covers_tgt:
-            c_str = ", ".join(f"{o['name']} (#{o['rank']} -> #{t['rank']})" for o, t in obs_covers_tgt[:4])
+            c_str = ", ".join(f"{escape_xml(o['name'])} (#{o['rank']} -> #{t['rank']})" for o, t in obs_covers_tgt[:4])
             lines.append(f"Observer Top-10 covers subject Bottom-5: {c_str}.")
         if tgt_covers_obs:
-            c_str = ", ".join(f"{t['name']} (#{t['rank']} -> #{o['rank']})" for t, o in tgt_covers_obs[:4])
+            c_str = ", ".join(f"{escape_xml(t['name'])} (#{t['rank']} -> #{o['rank']})" for t, o in tgt_covers_obs[:4])
             lines.append(f"Subject Top-10 covers observer Bottom-5: {c_str}.")
     else:
         lines.append(f"Dominujące domeny: pytający={obs_dom_name}, osoba={tgt_dom_name}.")
         if bridges:
-            b_str = ", ".join(f"{o['name']} (#{o['rank']}/#{t['rank']})" for o, t in bridges[:5])
+            b_str = ", ".join(f"{escape_xml(o['name'])} (#{o['rank']}/#{t['rank']})" for o, t in bridges[:5])
             lines.append(f"Wspólne mosty w Top 10: {b_str}.")
         else:
             lines.append("Wspólne mosty w Top 10: brak.")
         if obs_covers_tgt:
-            c_str = ", ".join(f"{o['name']} (#{o['rank']} -> #{t['rank']})" for o, t in obs_covers_tgt[:4])
+            c_str = ", ".join(f"{escape_xml(o['name'])} (#{o['rank']} -> #{t['rank']})" for o, t in obs_covers_tgt[:4])
             lines.append(f"Top 10 pytającego pokrywa Bottom 5 osoby: {c_str}.")
         if tgt_covers_obs:
-            c_str = ", ".join(f"{t['name']} (#{t['rank']} -> #{o['rank']})" for t, o in tgt_covers_obs[:4])
+            c_str = ", ".join(f"{escape_xml(t['name'])} (#{t['rank']} -> #{o['rank']})" for t, o in tgt_covers_obs[:4])
             lines.append(f"Top 10 osoby pokrywa Bottom 5 pytającego: {c_str}.")
 
     return truncate_to_budget("\n".join(lines), budget)
@@ -353,7 +371,7 @@ def build_team_graph_context(
         for w in intel["weaknesses"][:4]
     ]
     res = intel["resilience"]
-    safe_team_name = _escape_xml(team.name)
+    safe_team_name = escape_xml(team.name)
 
     if language == "en":
         lines = [
@@ -459,7 +477,7 @@ def assemble_qa_messages(
     if layer4:
         sections.append(f"Warstwa 4 — Struktura zespołu:\n{layer4}")
     sections.append(f"Kontekst wiedzy kuratorowanej:\n{layer5}")
-    sections.append(f"Pytanie użytkownika:\n{_wrap_xml('user_question', _escape_xml(question))}")
+    sections.append(f"Pytanie użytkownika:\n{_wrap_xml('user_question', escape_xml(question))}")
 
     return [
         {"role": "system", "content": system_message},
