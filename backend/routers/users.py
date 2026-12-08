@@ -12,6 +12,7 @@ from services.email_service import send_team_added_email, send_invitation_email
 from services.smart_replace_service import perform_smart_replace
 from schemas import UserCreate, UserUpdate, UserResponse, UserDetailResponse, PasswordChangeRequest, AdminRoleUpdate, MoveOrganizationRequest
 from auth import (
+    accessible_org_ids,
     get_current_user,
     require_role,
     hash_password,
@@ -230,6 +231,10 @@ def update_user(
                     current_user.is_superadmin
                     or current_user.role == UserRole.ADMIN
                     or (is_target_pending_ghost and current_user.role == UserRole.COACH)
+                )
+                and (
+                    getattr(current_user, "is_superadmin", False)
+                    or existing.organization_id in accessible_org_ids(db, current_user)
                 )
             )
             if can_smart_replace_target and check_user_access(db, current_user, existing):
