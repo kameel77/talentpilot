@@ -236,7 +236,7 @@ test("copyTextToClipboard returns false when both clipboard API and execCommand 
 
 test("KnowledgeEntryManager sanitizes invalid render_mode on load and buildMetadataJson", () => {
     const noopComponent = () => null;
-    const { extractFormFromEntry, buildMetadataJson, sanitizeRenderMode } = loadTsModule(
+    const { extractFormFromEntry, buildMetadataJson, buildUpdateMetadataJson, sanitizeRenderMode } = loadTsModule(
         "components/knowledge/KnowledgeEntryManager.tsx",
         {
             "next-intl": { useTranslations: () => (k) => k },
@@ -291,6 +291,38 @@ test("KnowledgeEntryManager sanitizes invalid render_mode on load and buildMetad
 
     assert.deepEqual(buildMetadataJson({ ...formInvalid, renderMode: "unexpected" }), {
         domain: "executing",
+    });
+
+    assert.deepEqual(buildUpdateMetadataJson(formInvalid), {
+        domain: "executing",
+        content_type: "",
+        contentType: "",
+        render_mode: "",
+    });
+    assert.deepEqual(
+        buildUpdateMetadataJson({
+            ...formValid,
+            domain: "executing",
+            contentType: "intent_prompt",
+        }),
+        {
+            domain: "executing",
+            content_type: "intent_prompt",
+            contentType: "",
+            render_mode: "structured",
+        }
+    );
+
+    const formLegacyContentType = extractFormFromEntry({
+        ...baseEntry,
+        metadata_json: { contentType: "intent_prompt", render_mode: "structured" },
+    });
+    assert.equal(formLegacyContentType.contentType, "intent_prompt");
+    assert.deepEqual(buildUpdateMetadataJson(formLegacyContentType), {
+        domain: "",
+        content_type: "intent_prompt",
+        contentType: "",
+        render_mode: "structured",
     });
 
     const mgrSrc = fs.readFileSync(

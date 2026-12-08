@@ -9,7 +9,7 @@ from typing import Iterable, Sequence
 
 from fastapi import HTTPException, status
 from openai import OpenAI, OpenAIError
-from sqlalchemy import func, or_, text
+from sqlalchemy import case, func, or_, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -279,12 +279,17 @@ def retrieve_instruction(db: Session, intent: str, language: str) -> tuple[str |
         .filter(
             or_(
                 KnowledgeItem.section == "instructions",
-                func.json_extract_path_text(KnowledgeItem.metadata_json, "contentType") == "intent_prompt"
+                func.json_extract_path_text(KnowledgeItem.metadata_json, "content_type") == "intent_prompt",
+                func.json_extract_path_text(KnowledgeItem.metadata_json, "contentType") == "intent_prompt",
             ),
             KnowledgeItem.is_active.is_(True),
             KnowledgeItem.language == language,
             KnowledgeItem.organization_id.is_(None),
             KnowledgeItem.category == intent,
+        )
+        .order_by(
+            case((KnowledgeItem.section == "instructions", 0), else_=1),
+            KnowledgeItem.id.asc(),
         )
         .first()
     )
