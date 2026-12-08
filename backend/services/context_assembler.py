@@ -29,6 +29,8 @@ BUDGET_SUBJECT_PROFILE = 700
 BUDGET_DYADIC_DELTA = 450
 BUDGET_TEAM_GRAPH = 500
 BUDGET_RAG_KNOWLEDGE = 1200
+BUDGET_CONVERSATION_HISTORY = 1500
+MAX_HISTORY_TURNS = 6
 
 try:
     _TOKEN_ENCODER = tiktoken.get_encoding("cl100k_base")
@@ -465,6 +467,94 @@ def build_knowledge_context(
     return truncate_to_budget("\n".join(lines), budget)
 
 
+def build_conversation_history(
+    history_messages: Iterable[object] | None,
+    *,
+    budget: int = BUDGET_CONVERSATION_HISTORY,
+    max_turns: int = MAX_HISTORY_TURNS,
+) -> list[dict[str, str]]:
+    """Build bounded chronological (user, assistant) chat turns from newest backwards."""
+    if not history_messages or budget <= 0 or max_turns <= 0:
+        return []
+
+    normalized: list[tuple[str, str]] = []
+    for item in history_messages:
+        if isinstance(item, dict):
+            role = item.get("role")
+            content = item.get("content")
+        else:
+            role = getattr(item, "role", None)
+            content = getattr(item, "content", None)
+        if role not in ("user", "assistant") or not isinstance(content, str):
+            continue
+        cleaned = content.strip()
+        if cleaned:
+            normalized.append((role, cleaned))
+
+    # Pair complete (user, assistant) turns to preserve strict alternation.
+    pairs: list[tuple[str, str]] = []
+    pending_user: str | None = None
+    for role, content in normalized:
+        if role == "user":
+            pending_user = content
+        elif role == "assistant" and pending_user is not None:
+            pairs.append((pending_user, content))
+            pending_user = None
+
+    if not pairs:
+        return []
+
+    recent_pairs = pairs[-max_turns:]
+    selected: list[tuple[dict[str, str], dict[str, str]]] = []
+    used_tokens = 0
+
+    for user_text, assistant_text in reversed(recent_pairs):
+        safe_user = _wrap_xml("user_question", escape_xml(user_text))
+        user_tokens = count_tokens(safe_user)
+        assistant_tokens = count_tokens(assistant_text)
+        pair_tokens = user_tokens + assistant_tokens
+
+        if used_tokens + pair_tokens <= budget:
+            selected.append(
+                (
+                    {"role": "user", "content": safe_user},
+                    {"role": "assistant", "content": assistant_text},
+                )
+            )
+            used_tokens += pair_tokens
+            continue
+
+        if not selected:
+            # Always keep at least a bounded summary of the most recent turn.
+            user_cap = max(24, budget // 3)
+            if user_tokens <= user_cap and user_tokens < budget:
+                bounded_user = safe_user
+            else:
+                bounded_user = _wrap_bounded_xml("user_question", escape_xml(user_text), user_cap)
+                if not bounded_user:
+                    bounded_user = truncate_to_budget(escape_xml(user_text), user_cap)
+            assistant_budget = max(0, budget - count_tokens(bounded_user))
+            bounded_assistant = truncate_to_budget(assistant_text, assistant_budget)
+            if (
+                bounded_user
+                and bounded_assistant
+                and count_tokens(bounded_user) + count_tokens(bounded_assistant) <= budget
+            ):
+                selected.append(
+                    (
+                        {"role": "user", "content": bounded_user},
+                        {"role": "assistant", "content": bounded_assistant},
+                    )
+                )
+        break
+
+    result: list[dict[str, str]] = []
+    for user_msg, assistant_msg in reversed(selected):
+        result.append(user_msg)
+        result.append(assistant_msg)
+    return result
+
+
 def assemble_qa_messages(
     db: Session,
     *,
@@ -476,8 +566,10 @@ def assemble_qa_messages(
     language: str,
     instruction_content: str | None = None,
     team_id: int | None = None,
+    history_messages: Iterable[object] | None = None,
+    history_budget: int = BUDGET_CONVERSATION_HISTORY,
 ) -> list[dict]:
-    """Assemble full 5-layer chat prompt messages for Q&A Copilot."""
+    """Assemble full 5-layer chat prompt messages (plus bounded history) for Q&A Copilot."""
     observer_talents = get_user_ranked_talents(db, current_user.id, language)
     target_talents = (
         observer_talents
@@ -525,8 +617,11 @@ def assemble_qa_messages(
     sections.append(f"Kontekst wiedzy kuratorowanej:\n{layer5}")
     sections.append(f"Pytanie użytkownika:\n{_wrap_xml('user_question', escape_xml(question))}")
 
+    history_turns = build_conversation_history(history_messages, budget=history_budget)
+
     return [
         {"role": "system", "content": system_message},
+        *history_turns,
         {"role": "user", "content": "\n\n".join(sections)},
     ]
 

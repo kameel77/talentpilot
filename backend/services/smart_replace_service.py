@@ -3,7 +3,7 @@ from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
 from auth import accessible_org_ids
-from models import Team, User, UserRole, UserTalent
+from models import ConversationThread, Team, User, UserRole, UserTalent
 
 _MANUAL_FIELDS = (
     "superpowers",
@@ -98,6 +98,10 @@ def perform_smart_replace(
         if team.manager_id == ghost_user.id:
             team.manager = existing_user
             team.manager_id = existing_user.id
+
+    db.query(ConversationThread).filter(
+        ConversationThread.target_user_id == ghost_user.id
+    ).update({ConversationThread.target_user_id: existing_user.id}, synchronize_session=False)
 
     db.flush()
 

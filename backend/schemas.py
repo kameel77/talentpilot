@@ -590,6 +590,7 @@ class QAQueryRequest(BaseModel):
     target_user_id: Optional[int] = None
     team_id: Optional[int] = None
     language: str = Field(default="pl", min_length=2, max_length=10)
+    thread_id: Optional[int] = None
 
 
 class QAAction(BaseModel):
@@ -606,6 +607,7 @@ class QAAnswer(BaseModel):
 class QAQueryResponse(BaseModel):
     query_id: int
     answer_id: int
+    thread_id: Optional[int] = None
     answer: QAAnswer
     answer_raw: str = ""
     render_mode: str = "structured"
@@ -628,6 +630,48 @@ class QAHistoryItem(BaseModel):
     answer_raw: str = ""
     render_mode: str = "structured"
     created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class QAThreadSummary(BaseModel):
+    id: int
+    title: str
+    context: Literal["self", "team"]
+    target_user_id: Optional[int] = None
+    target_user_name: Optional[str] = None
+    team_id: Optional[int] = None
+    message_count: int = 0
+    created_at: datetime
+    updated_at: Optional[datetime] = None
+
+    model_config = {"from_attributes": True}
+
+
+class QAThreadMessageItem(BaseModel):
+    id: int
+    role: Literal["user", "assistant"]
+    content: str
+    render_mode: Optional[str] = None
+    query_id: Optional[int] = None
+    answer_id: Optional[int] = None
+    answer: Optional[QAAnswer] = None
+    feedback_sent: bool = False
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class QAThreadDetail(BaseModel):
+    id: int
+    title: str
+    context: Literal["self", "team"]
+    target_user_id: Optional[int] = None
+    target_user_name: Optional[str] = None
+    team_id: Optional[int] = None
+    created_at: datetime
+    updated_at: Optional[datetime] = None
+    messages: List[QAThreadMessageItem]
 
     model_config = {"from_attributes": True}
 
