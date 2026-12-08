@@ -11353,6 +11353,2713 @@
           "totalCount": 15
         }
       }
+    },
+    {
+      "name": "team_gm_exact_tie_repro",
+      "members_rank_maps": [
+        {
+          "learner": 3
+        },
+        {
+          "maximizer": 9,
+          "learner": 27
+        }
+      ],
+      "weakness_threshold": 0.3,
+      "expected": {
+        "team_talent_ranks": [
+          {
+            "talent": "maximizer",
+            "geometricMean": 9,
+            "teamRank": 1,
+            "avgRank": 9,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 1,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "learner",
+            "geometricMean": 9,
+            "teamRank": 2,
+            "avgRank": 15,
+            "buckets": {
+              "top_5": 1,
+              "top_10": 0,
+              "mid": 1,
+              "bottom_5": 0
+            }
+          }
+        ],
+        "team_domain_scores": [
+          {
+            "domain": "executing",
+            "score": 0,
+            "maxPossible": 128,
+            "percentage": 0
+          },
+          {
+            "domain": "influencing",
+            "score": 2.6,
+            "maxPossible": 116,
+            "percentage": 2
+          },
+          {
+            "domain": "relationship_building",
+            "score": 0,
+            "maxPossible": 128,
+            "percentage": 0
+          },
+          {
+            "domain": "strategic_thinking",
+            "score": 8,
+            "maxPossible": 116,
+            "percentage": 7
+          }
+        ],
+        "find_team_weaknesses": [],
+        "find_spof": [
+          {
+            "talentCode": "learner",
+            "memberIndex": 0,
+            "memberRank": 3
+          },
+          {
+            "talentCode": "maximizer",
+            "memberIndex": 1,
+            "memberRank": 9
+          }
+        ],
+        "unique_contributions": [
+          {
+            "memberIndex": 0,
+            "talents": [
+              {
+                "talentCode": "learner",
+                "rank": 3
+              }
+            ]
+          },
+          {
+            "memberIndex": 1,
+            "talents": [
+              {
+                "talentCode": "maximizer",
+                "rank": 9
+              }
+            ]
+          }
+        ],
+        "complementary_pairs": [],
+        "team_resilience": {
+          "percentage": 0,
+          "coveredCount": 0,
+          "totalCount": 2
+        }
+      }
+    },
+    {
+      "name": "team_gm_tie_boundary_15_16_resilience",
+      "members_rank_maps": [
+        {
+          "achiever": 1,
+          "arranger": 2,
+          "belief": 3,
+          "consistency": 4,
+          "deliberative": 5,
+          "discipline": 6,
+          "responsibility": 7,
+          "restorative": 8,
+          "activator": 9,
+          "communication": 10,
+          "competition": 11,
+          "maximizer": 12,
+          "self-assurance": 13,
+          "significance": 14
+        },
+        {
+          "achiever": 1,
+          "arranger": 2,
+          "belief": 3,
+          "consistency": 4,
+          "deliberative": 5,
+          "discipline": 6,
+          "responsibility": 7,
+          "restorative": 8,
+          "activator": 9,
+          "communication": 10,
+          "competition": 11,
+          "maximizer": 12,
+          "self-assurance": 13,
+          "significance": 14
+        },
+        {
+          "command": 9,
+          "strategic": 3,
+          "woo": 12
+        },
+        {
+          "command": 9,
+          "strategic": 25,
+          "woo": 27
+        },
+        {
+          "command": 25,
+          "strategic": 27,
+          "woo": 18,
+          "focus": 18
+        },
+        {
+          "command": 25,
+          "strategic": 25
+        }
+      ],
+      "weakness_threshold": 0.3,
+      "expected": {
+        "team_talent_ranks": [
+          {
+            "talent": "achiever",
+            "geometricMean": 1,
+            "teamRank": 1,
+            "avgRank": 1,
+            "buckets": {
+              "top_5": 2,
+              "top_10": 0,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "arranger",
+            "geometricMean": 2,
+            "teamRank": 2,
+            "avgRank": 2,
+            "buckets": {
+              "top_5": 2,
+              "top_10": 0,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "belief",
+            "geometricMean": 3,
+            "teamRank": 3,
+            "avgRank": 3,
+            "buckets": {
+              "top_5": 2,
+              "top_10": 0,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "consistency",
+            "geometricMean": 4,
+            "teamRank": 4,
+            "avgRank": 4,
+            "buckets": {
+              "top_5": 2,
+              "top_10": 0,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "deliberative",
+            "geometricMean": 5,
+            "teamRank": 5,
+            "avgRank": 5,
+            "buckets": {
+              "top_5": 2,
+              "top_10": 0,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "discipline",
+            "geometricMean": 6,
+            "teamRank": 6,
+            "avgRank": 6,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 2,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "responsibility",
+            "geometricMean": 7,
+            "teamRank": 7,
+            "avgRank": 7,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 2,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "restorative",
+            "geometricMean": 8,
+            "teamRank": 8,
+            "avgRank": 8,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 2,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "activator",
+            "geometricMean": 9,
+            "teamRank": 9,
+            "avgRank": 9,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 2,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "communication",
+            "geometricMean": 10,
+            "teamRank": 10,
+            "avgRank": 10,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 2,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "competition",
+            "geometricMean": 11,
+            "teamRank": 11,
+            "avgRank": 11,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 0,
+              "mid": 2,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "maximizer",
+            "geometricMean": 12,
+            "teamRank": 12,
+            "avgRank": 12,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 0,
+              "mid": 2,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "self-assurance",
+            "geometricMean": 13,
+            "teamRank": 13,
+            "avgRank": 13,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 0,
+              "mid": 2,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "significance",
+            "geometricMean": 14,
+            "teamRank": 14,
+            "avgRank": 14,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 0,
+              "mid": 2,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "command",
+            "geometricMean": 15,
+            "teamRank": 15,
+            "avgRank": 17,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 2,
+              "mid": 2,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "strategic",
+            "geometricMean": 15,
+            "teamRank": 16,
+            "avgRank": 20,
+            "buckets": {
+              "top_5": 1,
+              "top_10": 0,
+              "mid": 3,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "focus",
+            "geometricMean": 18,
+            "teamRank": 17,
+            "avgRank": 18,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 0,
+              "mid": 1,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "woo",
+            "geometricMean": 18,
+            "teamRank": 18,
+            "avgRank": 19,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 0,
+              "mid": 3,
+              "bottom_5": 0
+            }
+          }
+        ],
+        "team_domain_scores": [
+          {
+            "domain": "executing",
+            "score": 105.2,
+            "maxPossible": 384,
+            "percentage": 27
+          },
+          {
+            "domain": "influencing",
+            "score": 14,
+            "maxPossible": 348,
+            "percentage": 4
+          },
+          {
+            "domain": "relationship_building",
+            "score": 0,
+            "maxPossible": 384,
+            "percentage": 0
+          },
+          {
+            "domain": "strategic_thinking",
+            "score": 8,
+            "maxPossible": 348,
+            "percentage": 2
+          }
+        ],
+        "find_team_weaknesses": [],
+        "find_spof": [
+          {
+            "talentCode": "strategic",
+            "memberIndex": 2,
+            "memberRank": 3
+          }
+        ],
+        "unique_contributions": [
+          {
+            "memberIndex": 0,
+            "talents": []
+          },
+          {
+            "memberIndex": 1,
+            "talents": []
+          },
+          {
+            "memberIndex": 2,
+            "talents": [
+              {
+                "talentCode": "strategic",
+                "rank": 3
+              }
+            ]
+          },
+          {
+            "memberIndex": 3,
+            "talents": []
+          },
+          {
+            "memberIndex": 4,
+            "talents": []
+          },
+          {
+            "memberIndex": 5,
+            "talents": []
+          }
+        ],
+        "complementary_pairs": [],
+        "team_resilience": {
+          "percentage": 73,
+          "coveredCount": 11,
+          "totalCount": 15
+        }
+      }
+    },
+    {
+      "name": "team_gm_tie_boundary_15_16_ulp_flip",
+      "members_rank_maps": [
+        {
+          "achiever": 1,
+          "arranger": 2,
+          "belief": 3,
+          "consistency": 4,
+          "deliberative": 5,
+          "discipline": 6,
+          "focus": 7,
+          "responsibility": 8,
+          "restorative": 9,
+          "activator": 10,
+          "communication": 11,
+          "competition": 12,
+          "maximizer": 13,
+          "self-assurance": 14
+        },
+        {
+          "achiever": 1,
+          "arranger": 2,
+          "belief": 3,
+          "consistency": 4,
+          "deliberative": 5,
+          "discipline": 6,
+          "focus": 7,
+          "responsibility": 8,
+          "restorative": 9,
+          "activator": 10,
+          "communication": 11,
+          "competition": 12,
+          "maximizer": 13,
+          "self-assurance": 14
+        },
+        {
+          "strategic": 12
+        },
+        {
+          "strategic": 27
+        },
+        {
+          "command": 18,
+          "strategic": 18
+        }
+      ],
+      "weakness_threshold": 0.3,
+      "expected": {
+        "team_talent_ranks": [
+          {
+            "talent": "achiever",
+            "geometricMean": 1,
+            "teamRank": 1,
+            "avgRank": 1,
+            "buckets": {
+              "top_5": 2,
+              "top_10": 0,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "arranger",
+            "geometricMean": 2,
+            "teamRank": 2,
+            "avgRank": 2,
+            "buckets": {
+              "top_5": 2,
+              "top_10": 0,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "belief",
+            "geometricMean": 3,
+            "teamRank": 3,
+            "avgRank": 3,
+            "buckets": {
+              "top_5": 2,
+              "top_10": 0,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "consistency",
+            "geometricMean": 4,
+            "teamRank": 4,
+            "avgRank": 4,
+            "buckets": {
+              "top_5": 2,
+              "top_10": 0,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "deliberative",
+            "geometricMean": 5,
+            "teamRank": 5,
+            "avgRank": 5,
+            "buckets": {
+              "top_5": 2,
+              "top_10": 0,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "discipline",
+            "geometricMean": 6,
+            "teamRank": 6,
+            "avgRank": 6,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 2,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "focus",
+            "geometricMean": 7,
+            "teamRank": 7,
+            "avgRank": 7,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 2,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "responsibility",
+            "geometricMean": 8,
+            "teamRank": 8,
+            "avgRank": 8,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 2,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "restorative",
+            "geometricMean": 9,
+            "teamRank": 9,
+            "avgRank": 9,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 2,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "activator",
+            "geometricMean": 10,
+            "teamRank": 10,
+            "avgRank": 10,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 2,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "communication",
+            "geometricMean": 11,
+            "teamRank": 11,
+            "avgRank": 11,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 0,
+              "mid": 2,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "competition",
+            "geometricMean": 12,
+            "teamRank": 12,
+            "avgRank": 12,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 0,
+              "mid": 2,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "maximizer",
+            "geometricMean": 13,
+            "teamRank": 13,
+            "avgRank": 13,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 0,
+              "mid": 2,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "self-assurance",
+            "geometricMean": 14,
+            "teamRank": 14,
+            "avgRank": 14,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 0,
+              "mid": 2,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "command",
+            "geometricMean": 18,
+            "teamRank": 15,
+            "avgRank": 18,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 0,
+              "mid": 1,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "strategic",
+            "geometricMean": 18,
+            "teamRank": 16,
+            "avgRank": 19,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 0,
+              "mid": 3,
+              "bottom_5": 0
+            }
+          }
+        ],
+        "team_domain_scores": [
+          {
+            "domain": "executing",
+            "score": 110.4,
+            "maxPossible": 320,
+            "percentage": 35
+          },
+          {
+            "domain": "influencing",
+            "score": 3.6,
+            "maxPossible": 290,
+            "percentage": 1
+          },
+          {
+            "domain": "relationship_building",
+            "score": 0,
+            "maxPossible": 320,
+            "percentage": 0
+          },
+          {
+            "domain": "strategic_thinking",
+            "score": 0,
+            "maxPossible": 290,
+            "percentage": 0
+          }
+        ],
+        "find_team_weaknesses": [],
+        "find_spof": [],
+        "unique_contributions": [
+          {
+            "memberIndex": 0,
+            "talents": []
+          },
+          {
+            "memberIndex": 1,
+            "talents": []
+          },
+          {
+            "memberIndex": 2,
+            "talents": []
+          },
+          {
+            "memberIndex": 3,
+            "talents": []
+          },
+          {
+            "memberIndex": 4,
+            "talents": []
+          }
+        ],
+        "complementary_pairs": [],
+        "team_resilience": {
+          "percentage": 67,
+          "coveredCount": 10,
+          "totalCount": 15
+        }
+      }
+    },
+    {
+      "name": "team_top5_only",
+      "members_rank_maps": [
+        {
+          "achiever": 1,
+          "focus": 2,
+          "command": 3,
+          "empathy": 4,
+          "strategic": 5
+        },
+        {
+          "arranger": 1,
+          "activator": 2,
+          "communication": 3,
+          "relator": 4,
+          "learner": 5
+        },
+        {
+          "achiever": 2,
+          "discipline": 1,
+          "maximizer": 3,
+          "developer": 4,
+          "analytical": 5
+        },
+        {
+          "responsibility": 1,
+          "belief": 2,
+          "woo": 3,
+          "harmony": 4,
+          "ideation": 5
+        }
+      ],
+      "weakness_threshold": 0.3,
+      "expected": {
+        "team_talent_ranks": [
+          {
+            "talent": "arranger",
+            "geometricMean": 1,
+            "teamRank": 1,
+            "avgRank": 1,
+            "buckets": {
+              "top_5": 1,
+              "top_10": 0,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "discipline",
+            "geometricMean": 1,
+            "teamRank": 2,
+            "avgRank": 1,
+            "buckets": {
+              "top_5": 1,
+              "top_10": 0,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "responsibility",
+            "geometricMean": 1,
+            "teamRank": 3,
+            "avgRank": 1,
+            "buckets": {
+              "top_5": 1,
+              "top_10": 0,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "achiever",
+            "geometricMean": 1.41,
+            "teamRank": 4,
+            "avgRank": 1.5,
+            "buckets": {
+              "top_5": 2,
+              "top_10": 0,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "belief",
+            "geometricMean": 2,
+            "teamRank": 5,
+            "avgRank": 2,
+            "buckets": {
+              "top_5": 1,
+              "top_10": 0,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "focus",
+            "geometricMean": 2,
+            "teamRank": 6,
+            "avgRank": 2,
+            "buckets": {
+              "top_5": 1,
+              "top_10": 0,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "activator",
+            "geometricMean": 2,
+            "teamRank": 7,
+            "avgRank": 2,
+            "buckets": {
+              "top_5": 1,
+              "top_10": 0,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "command",
+            "geometricMean": 3,
+            "teamRank": 8,
+            "avgRank": 3,
+            "buckets": {
+              "top_5": 1,
+              "top_10": 0,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "communication",
+            "geometricMean": 3,
+            "teamRank": 9,
+            "avgRank": 3,
+            "buckets": {
+              "top_5": 1,
+              "top_10": 0,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "maximizer",
+            "geometricMean": 3,
+            "teamRank": 10,
+            "avgRank": 3,
+            "buckets": {
+              "top_5": 1,
+              "top_10": 0,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "woo",
+            "geometricMean": 3,
+            "teamRank": 11,
+            "avgRank": 3,
+            "buckets": {
+              "top_5": 1,
+              "top_10": 0,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "developer",
+            "geometricMean": 4,
+            "teamRank": 12,
+            "avgRank": 4,
+            "buckets": {
+              "top_5": 1,
+              "top_10": 0,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "empathy",
+            "geometricMean": 4,
+            "teamRank": 13,
+            "avgRank": 4,
+            "buckets": {
+              "top_5": 1,
+              "top_10": 0,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "harmony",
+            "geometricMean": 4,
+            "teamRank": 14,
+            "avgRank": 4,
+            "buckets": {
+              "top_5": 1,
+              "top_10": 0,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "relator",
+            "geometricMean": 4,
+            "teamRank": 15,
+            "avgRank": 4,
+            "buckets": {
+              "top_5": 1,
+              "top_10": 0,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "analytical",
+            "geometricMean": 5,
+            "teamRank": 16,
+            "avgRank": 5,
+            "buckets": {
+              "top_5": 1,
+              "top_10": 0,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "ideation",
+            "geometricMean": 5,
+            "teamRank": 17,
+            "avgRank": 5,
+            "buckets": {
+              "top_5": 1,
+              "top_10": 0,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "learner",
+            "geometricMean": 5,
+            "teamRank": 18,
+            "avgRank": 5,
+            "buckets": {
+              "top_5": 1,
+              "top_10": 0,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "strategic",
+            "geometricMean": 5,
+            "teamRank": 19,
+            "avgRank": 5,
+            "buckets": {
+              "top_5": 1,
+              "top_10": 0,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          }
+        ],
+        "team_domain_scores": [
+          {
+            "domain": "executing",
+            "score": 67,
+            "maxPossible": 256,
+            "percentage": 26
+          },
+          {
+            "domain": "influencing",
+            "score": 41,
+            "maxPossible": 232,
+            "percentage": 18
+          },
+          {
+            "domain": "relationship_building",
+            "score": 28,
+            "maxPossible": 256,
+            "percentage": 11
+          },
+          {
+            "domain": "strategic_thinking",
+            "score": 24,
+            "maxPossible": 232,
+            "percentage": 10
+          }
+        ],
+        "find_team_weaknesses": [],
+        "find_spof": [
+          {
+            "talentCode": "arranger",
+            "memberIndex": 1,
+            "memberRank": 1
+          },
+          {
+            "talentCode": "discipline",
+            "memberIndex": 2,
+            "memberRank": 1
+          },
+          {
+            "talentCode": "responsibility",
+            "memberIndex": 3,
+            "memberRank": 1
+          },
+          {
+            "talentCode": "belief",
+            "memberIndex": 3,
+            "memberRank": 2
+          },
+          {
+            "talentCode": "focus",
+            "memberIndex": 0,
+            "memberRank": 2
+          },
+          {
+            "talentCode": "activator",
+            "memberIndex": 1,
+            "memberRank": 2
+          },
+          {
+            "talentCode": "command",
+            "memberIndex": 0,
+            "memberRank": 3
+          },
+          {
+            "talentCode": "communication",
+            "memberIndex": 1,
+            "memberRank": 3
+          },
+          {
+            "talentCode": "maximizer",
+            "memberIndex": 2,
+            "memberRank": 3
+          },
+          {
+            "talentCode": "woo",
+            "memberIndex": 3,
+            "memberRank": 3
+          },
+          {
+            "talentCode": "developer",
+            "memberIndex": 2,
+            "memberRank": 4
+          },
+          {
+            "talentCode": "empathy",
+            "memberIndex": 0,
+            "memberRank": 4
+          },
+          {
+            "talentCode": "harmony",
+            "memberIndex": 3,
+            "memberRank": 4
+          },
+          {
+            "talentCode": "relator",
+            "memberIndex": 1,
+            "memberRank": 4
+          },
+          {
+            "talentCode": "analytical",
+            "memberIndex": 2,
+            "memberRank": 5
+          },
+          {
+            "talentCode": "ideation",
+            "memberIndex": 3,
+            "memberRank": 5
+          },
+          {
+            "talentCode": "learner",
+            "memberIndex": 1,
+            "memberRank": 5
+          },
+          {
+            "talentCode": "strategic",
+            "memberIndex": 0,
+            "memberRank": 5
+          }
+        ],
+        "unique_contributions": [
+          {
+            "memberIndex": 0,
+            "talents": [
+              {
+                "talentCode": "focus",
+                "rank": 2
+              },
+              {
+                "talentCode": "command",
+                "rank": 3
+              },
+              {
+                "talentCode": "empathy",
+                "rank": 4
+              },
+              {
+                "talentCode": "strategic",
+                "rank": 5
+              }
+            ]
+          },
+          {
+            "memberIndex": 1,
+            "talents": [
+              {
+                "talentCode": "arranger",
+                "rank": 1
+              },
+              {
+                "talentCode": "activator",
+                "rank": 2
+              },
+              {
+                "talentCode": "communication",
+                "rank": 3
+              },
+              {
+                "talentCode": "relator",
+                "rank": 4
+              },
+              {
+                "talentCode": "learner",
+                "rank": 5
+              }
+            ]
+          },
+          {
+            "memberIndex": 2,
+            "talents": [
+              {
+                "talentCode": "discipline",
+                "rank": 1
+              },
+              {
+                "talentCode": "maximizer",
+                "rank": 3
+              },
+              {
+                "talentCode": "developer",
+                "rank": 4
+              },
+              {
+                "talentCode": "analytical",
+                "rank": 5
+              }
+            ]
+          },
+          {
+            "memberIndex": 3,
+            "talents": [
+              {
+                "talentCode": "responsibility",
+                "rank": 1
+              },
+              {
+                "talentCode": "belief",
+                "rank": 2
+              },
+              {
+                "talentCode": "woo",
+                "rank": 3
+              },
+              {
+                "talentCode": "harmony",
+                "rank": 4
+              },
+              {
+                "talentCode": "ideation",
+                "rank": 5
+              }
+            ]
+          }
+        ],
+        "complementary_pairs": [],
+        "team_resilience": {
+          "percentage": 7,
+          "coveredCount": 1,
+          "totalCount": 15
+        }
+      }
+    },
+    {
+      "name": "team_partial_10_talents",
+      "members_rank_maps": [
+        {
+          "achiever": 1,
+          "arranger": 2,
+          "belief": 3,
+          "consistency": 4,
+          "deliberative": 5,
+          "discipline": 6,
+          "focus": 7,
+          "responsibility": 8,
+          "restorative": 9,
+          "activator": 10
+        },
+        {
+          "discipline": 1,
+          "focus": 2,
+          "responsibility": 3,
+          "restorative": 4,
+          "activator": 5,
+          "command": 6,
+          "communication": 7,
+          "competition": 8,
+          "maximizer": 9,
+          "self-assurance": 10
+        },
+        {
+          "command": 1,
+          "communication": 2,
+          "competition": 3,
+          "maximizer": 4,
+          "self-assurance": 5,
+          "significance": 6,
+          "woo": 7,
+          "adaptability": 8,
+          "connectedness": 9,
+          "developer": 10
+        }
+      ],
+      "weakness_threshold": 0.3,
+      "expected": {
+        "team_talent_ranks": [
+          {
+            "talent": "achiever",
+            "geometricMean": 1,
+            "teamRank": 1,
+            "avgRank": 1,
+            "buckets": {
+              "top_5": 1,
+              "top_10": 0,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "arranger",
+            "geometricMean": 2,
+            "teamRank": 2,
+            "avgRank": 2,
+            "buckets": {
+              "top_5": 1,
+              "top_10": 0,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "discipline",
+            "geometricMean": 2.45,
+            "teamRank": 3,
+            "avgRank": 3.5,
+            "buckets": {
+              "top_5": 1,
+              "top_10": 1,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "command",
+            "geometricMean": 2.45,
+            "teamRank": 4,
+            "avgRank": 3.5,
+            "buckets": {
+              "top_5": 1,
+              "top_10": 1,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "belief",
+            "geometricMean": 3,
+            "teamRank": 5,
+            "avgRank": 3,
+            "buckets": {
+              "top_5": 1,
+              "top_10": 0,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "focus",
+            "geometricMean": 3.74,
+            "teamRank": 6,
+            "avgRank": 4.5,
+            "buckets": {
+              "top_5": 1,
+              "top_10": 1,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "communication",
+            "geometricMean": 3.74,
+            "teamRank": 7,
+            "avgRank": 4.5,
+            "buckets": {
+              "top_5": 1,
+              "top_10": 1,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "consistency",
+            "geometricMean": 4,
+            "teamRank": 8,
+            "avgRank": 4,
+            "buckets": {
+              "top_5": 1,
+              "top_10": 0,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "responsibility",
+            "geometricMean": 4.9,
+            "teamRank": 9,
+            "avgRank": 5.5,
+            "buckets": {
+              "top_5": 1,
+              "top_10": 1,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "competition",
+            "geometricMean": 4.9,
+            "teamRank": 10,
+            "avgRank": 5.5,
+            "buckets": {
+              "top_5": 1,
+              "top_10": 1,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "deliberative",
+            "geometricMean": 5,
+            "teamRank": 11,
+            "avgRank": 5,
+            "buckets": {
+              "top_5": 1,
+              "top_10": 0,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "restorative",
+            "geometricMean": 6,
+            "teamRank": 12,
+            "avgRank": 6.5,
+            "buckets": {
+              "top_5": 1,
+              "top_10": 1,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "maximizer",
+            "geometricMean": 6,
+            "teamRank": 13,
+            "avgRank": 6.5,
+            "buckets": {
+              "top_5": 1,
+              "top_10": 1,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "significance",
+            "geometricMean": 6,
+            "teamRank": 14,
+            "avgRank": 6,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 1,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "woo",
+            "geometricMean": 7,
+            "teamRank": 15,
+            "avgRank": 7,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 1,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "activator",
+            "geometricMean": 7.07,
+            "teamRank": 16,
+            "avgRank": 7.5,
+            "buckets": {
+              "top_5": 1,
+              "top_10": 1,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "self-assurance",
+            "geometricMean": 7.07,
+            "teamRank": 17,
+            "avgRank": 7.5,
+            "buckets": {
+              "top_5": 1,
+              "top_10": 1,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "adaptability",
+            "geometricMean": 8,
+            "teamRank": 18,
+            "avgRank": 8,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 1,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "connectedness",
+            "geometricMean": 9,
+            "teamRank": 19,
+            "avgRank": 9,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 1,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "developer",
+            "geometricMean": 10,
+            "teamRank": 20,
+            "avgRank": 10,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 1,
+              "mid": 0,
+              "bottom_5": 0
+            }
+          }
+        ],
+        "team_domain_scores": [
+          {
+            "domain": "executing",
+            "score": 89.2,
+            "maxPossible": 192,
+            "percentage": 46
+          },
+          {
+            "domain": "influencing",
+            "score": 74,
+            "maxPossible": 174,
+            "percentage": 43
+          },
+          {
+            "domain": "relationship_building",
+            "score": 7.8,
+            "maxPossible": 192,
+            "percentage": 4
+          },
+          {
+            "domain": "strategic_thinking",
+            "score": 0,
+            "maxPossible": 174,
+            "percentage": 0
+          }
+        ],
+        "find_team_weaknesses": [],
+        "find_spof": [
+          {
+            "talentCode": "achiever",
+            "memberIndex": 0,
+            "memberRank": 1
+          },
+          {
+            "talentCode": "arranger",
+            "memberIndex": 0,
+            "memberRank": 2
+          },
+          {
+            "talentCode": "belief",
+            "memberIndex": 0,
+            "memberRank": 3
+          },
+          {
+            "talentCode": "consistency",
+            "memberIndex": 0,
+            "memberRank": 4
+          },
+          {
+            "talentCode": "deliberative",
+            "memberIndex": 0,
+            "memberRank": 5
+          },
+          {
+            "talentCode": "significance",
+            "memberIndex": 2,
+            "memberRank": 6
+          },
+          {
+            "talentCode": "woo",
+            "memberIndex": 2,
+            "memberRank": 7
+          },
+          {
+            "talentCode": "adaptability",
+            "memberIndex": 2,
+            "memberRank": 8
+          },
+          {
+            "talentCode": "connectedness",
+            "memberIndex": 2,
+            "memberRank": 9
+          },
+          {
+            "talentCode": "developer",
+            "memberIndex": 2,
+            "memberRank": 10
+          }
+        ],
+        "unique_contributions": [
+          {
+            "memberIndex": 0,
+            "talents": [
+              {
+                "talentCode": "achiever",
+                "rank": 1
+              },
+              {
+                "talentCode": "arranger",
+                "rank": 2
+              },
+              {
+                "talentCode": "belief",
+                "rank": 3
+              },
+              {
+                "talentCode": "consistency",
+                "rank": 4
+              },
+              {
+                "talentCode": "deliberative",
+                "rank": 5
+              }
+            ]
+          },
+          {
+            "memberIndex": 1,
+            "talents": []
+          },
+          {
+            "memberIndex": 2,
+            "talents": [
+              {
+                "talentCode": "significance",
+                "rank": 6
+              },
+              {
+                "talentCode": "woo",
+                "rank": 7
+              },
+              {
+                "talentCode": "adaptability",
+                "rank": 8
+              },
+              {
+                "talentCode": "connectedness",
+                "rank": 9
+              },
+              {
+                "talentCode": "developer",
+                "rank": 10
+              }
+            ]
+          }
+        ],
+        "complementary_pairs": [],
+        "team_resilience": {
+          "percentage": 53,
+          "coveredCount": 8,
+          "totalCount": 15
+        }
+      }
+    },
+    {
+      "name": "team_weakness_threshold_05",
+      "members_rank_maps": [
+        {
+          "achiever": 1,
+          "arranger": 2,
+          "belief": 3,
+          "consistency": 4,
+          "deliberative": 5,
+          "discipline": 6,
+          "focus": 7,
+          "responsibility": 8,
+          "restorative": 9,
+          "activator": 10,
+          "command": 11,
+          "communication": 12,
+          "competition": 13,
+          "maximizer": 14,
+          "self-assurance": 15,
+          "significance": 16,
+          "woo": 17,
+          "adaptability": 18,
+          "connectedness": 19,
+          "developer": 20,
+          "empathy": 21,
+          "harmony": 22,
+          "includer": 23,
+          "individualization": 24,
+          "positivity": 25,
+          "relator": 26,
+          "analytical": 27,
+          "context": 28,
+          "futuristic": 29,
+          "ideation": 30,
+          "input": 31,
+          "intellection": 32,
+          "learner": 33,
+          "strategic": 34
+        },
+        {
+          "achiever": 1,
+          "arranger": 2,
+          "belief": 3,
+          "consistency": 4,
+          "deliberative": 5,
+          "discipline": 6,
+          "focus": 7,
+          "responsibility": 8,
+          "restorative": 9,
+          "activator": 10,
+          "command": 11,
+          "communication": 12,
+          "competition": 13,
+          "maximizer": 14,
+          "self-assurance": 15,
+          "significance": 16,
+          "woo": 17,
+          "adaptability": 18,
+          "connectedness": 19,
+          "developer": 20,
+          "empathy": 21,
+          "harmony": 22,
+          "includer": 23,
+          "individualization": 24,
+          "positivity": 25,
+          "relator": 26,
+          "analytical": 27,
+          "context": 28,
+          "futuristic": 29,
+          "ideation": 30,
+          "input": 31,
+          "intellection": 32,
+          "learner": 33,
+          "strategic": 34
+        },
+        {
+          "achiever": 1,
+          "arranger": 2,
+          "belief": 3,
+          "consistency": 4,
+          "deliberative": 5,
+          "discipline": 6,
+          "focus": 7,
+          "responsibility": 8,
+          "restorative": 9,
+          "activator": 10,
+          "command": 11,
+          "communication": 12,
+          "competition": 13,
+          "maximizer": 14,
+          "self-assurance": 15,
+          "significance": 16,
+          "woo": 17,
+          "adaptability": 18,
+          "connectedness": 19,
+          "developer": 20,
+          "empathy": 21,
+          "harmony": 22,
+          "includer": 23,
+          "individualization": 24,
+          "positivity": 25,
+          "relator": 26,
+          "analytical": 27,
+          "context": 28,
+          "futuristic": 29,
+          "ideation": 30,
+          "input": 31,
+          "intellection": 32,
+          "learner": 33,
+          "strategic": 34
+        },
+        {
+          "strategic": 1,
+          "learner": 2,
+          "intellection": 3,
+          "input": 4,
+          "ideation": 5,
+          "futuristic": 6,
+          "context": 7,
+          "analytical": 8,
+          "relator": 9,
+          "positivity": 10,
+          "individualization": 11,
+          "includer": 12,
+          "harmony": 13,
+          "empathy": 14,
+          "developer": 15,
+          "connectedness": 16,
+          "adaptability": 17,
+          "woo": 18,
+          "significance": 19,
+          "self-assurance": 20,
+          "maximizer": 21,
+          "competition": 22,
+          "communication": 23,
+          "command": 24,
+          "activator": 25,
+          "restorative": 26,
+          "responsibility": 27,
+          "focus": 28,
+          "discipline": 29,
+          "deliberative": 30,
+          "consistency": 31,
+          "belief": 32,
+          "arranger": 33,
+          "achiever": 34
+        },
+        {
+          "strategic": 1,
+          "learner": 2,
+          "intellection": 3,
+          "input": 4,
+          "ideation": 5,
+          "futuristic": 6,
+          "context": 7,
+          "analytical": 8,
+          "relator": 9,
+          "positivity": 10,
+          "individualization": 11,
+          "includer": 12,
+          "harmony": 13,
+          "empathy": 14,
+          "developer": 15,
+          "connectedness": 16,
+          "adaptability": 17,
+          "woo": 18,
+          "significance": 19,
+          "self-assurance": 20,
+          "maximizer": 21,
+          "competition": 22,
+          "communication": 23,
+          "command": 24,
+          "activator": 25,
+          "restorative": 26,
+          "responsibility": 27,
+          "focus": 28,
+          "discipline": 29,
+          "deliberative": 30,
+          "consistency": 31,
+          "belief": 32,
+          "arranger": 33,
+          "achiever": 34
+        }
+      ],
+      "weakness_threshold": 0.5,
+      "expected": {
+        "team_talent_ranks": [
+          {
+            "talent": "achiever",
+            "geometricMean": 4.1,
+            "teamRank": 1,
+            "avgRank": 14.2,
+            "buckets": {
+              "top_5": 3,
+              "top_10": 0,
+              "mid": 0,
+              "bottom_5": 2
+            }
+          },
+          {
+            "talent": "arranger",
+            "geometricMean": 6.14,
+            "teamRank": 2,
+            "avgRank": 14.4,
+            "buckets": {
+              "top_5": 3,
+              "top_10": 0,
+              "mid": 0,
+              "bottom_5": 2
+            }
+          },
+          {
+            "talent": "belief",
+            "geometricMean": 7.73,
+            "teamRank": 3,
+            "avgRank": 14.6,
+            "buckets": {
+              "top_5": 3,
+              "top_10": 0,
+              "mid": 0,
+              "bottom_5": 2
+            }
+          },
+          {
+            "talent": "strategic",
+            "geometricMean": 8.3,
+            "teamRank": 4,
+            "avgRank": 20.8,
+            "buckets": {
+              "top_5": 2,
+              "top_10": 0,
+              "mid": 0,
+              "bottom_5": 3
+            }
+          },
+          {
+            "talent": "consistency",
+            "geometricMean": 9.07,
+            "teamRank": 5,
+            "avgRank": 14.8,
+            "buckets": {
+              "top_5": 3,
+              "top_10": 0,
+              "mid": 0,
+              "bottom_5": 2
+            }
+          },
+          {
+            "talent": "deliberative",
+            "geometricMean": 10.24,
+            "teamRank": 6,
+            "avgRank": 15,
+            "buckets": {
+              "top_5": 3,
+              "top_10": 0,
+              "mid": 0,
+              "bottom_5": 2
+            }
+          },
+          {
+            "talent": "learner",
+            "geometricMean": 10.75,
+            "teamRank": 7,
+            "avgRank": 20.6,
+            "buckets": {
+              "top_5": 2,
+              "top_10": 0,
+              "mid": 0,
+              "bottom_5": 3
+            }
+          },
+          {
+            "talent": "discipline",
+            "geometricMean": 11.27,
+            "teamRank": 8,
+            "avgRank": 15.2,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 3,
+              "mid": 2,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "focus",
+            "geometricMean": 12.19,
+            "teamRank": 9,
+            "avgRank": 15.4,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 3,
+              "mid": 2,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "intellection",
+            "geometricMean": 12.41,
+            "teamRank": 10,
+            "avgRank": 20.4,
+            "buckets": {
+              "top_5": 2,
+              "top_10": 0,
+              "mid": 0,
+              "bottom_5": 3
+            }
+          },
+          {
+            "talent": "responsibility",
+            "geometricMean": 13.01,
+            "teamRank": 11,
+            "avgRank": 15.6,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 3,
+              "mid": 2,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "input",
+            "geometricMean": 13.67,
+            "teamRank": 12,
+            "avgRank": 20.2,
+            "buckets": {
+              "top_5": 2,
+              "top_10": 0,
+              "mid": 0,
+              "bottom_5": 3
+            }
+          },
+          {
+            "talent": "restorative",
+            "geometricMean": 13.76,
+            "teamRank": 13,
+            "avgRank": 15.8,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 3,
+              "mid": 2,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "activator",
+            "geometricMean": 14.43,
+            "teamRank": 14,
+            "avgRank": 16,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 3,
+              "mid": 2,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "ideation",
+            "geometricMean": 14.65,
+            "teamRank": 15,
+            "avgRank": 20,
+            "buckets": {
+              "top_5": 2,
+              "top_10": 0,
+              "mid": 0,
+              "bottom_5": 3
+            }
+          },
+          {
+            "talent": "command",
+            "geometricMean": 15.03,
+            "teamRank": 16,
+            "avgRank": 16.2,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 0,
+              "mid": 5,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "futuristic",
+            "geometricMean": 15.44,
+            "teamRank": 17,
+            "avgRank": 19.8,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 2,
+              "mid": 3,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "communication",
+            "geometricMean": 15.57,
+            "teamRank": 18,
+            "avgRank": 16.4,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 0,
+              "mid": 5,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "competition",
+            "geometricMean": 16.04,
+            "teamRank": 19,
+            "avgRank": 16.6,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 0,
+              "mid": 5,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "context",
+            "geometricMean": 16.08,
+            "teamRank": 20,
+            "avgRank": 19.6,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 2,
+              "mid": 3,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "maximizer",
+            "geometricMean": 16.47,
+            "teamRank": 21,
+            "avgRank": 16.8,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 0,
+              "mid": 5,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "analytical",
+            "geometricMean": 16.6,
+            "teamRank": 22,
+            "avgRank": 19.4,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 2,
+              "mid": 3,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "self-assurance",
+            "geometricMean": 16.83,
+            "teamRank": 23,
+            "avgRank": 17,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 0,
+              "mid": 5,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "relator",
+            "geometricMean": 17.01,
+            "teamRank": 24,
+            "avgRank": 19.2,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 2,
+              "mid": 3,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "significance",
+            "geometricMean": 17.14,
+            "teamRank": 25,
+            "avgRank": 17.2,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 0,
+              "mid": 5,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "positivity",
+            "geometricMean": 17.33,
+            "teamRank": 26,
+            "avgRank": 19,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 2,
+              "mid": 3,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "woo",
+            "geometricMean": 17.39,
+            "teamRank": 27,
+            "avgRank": 17.4,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 0,
+              "mid": 5,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "individualization",
+            "geometricMean": 17.57,
+            "teamRank": 28,
+            "avgRank": 18.8,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 0,
+              "mid": 5,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "adaptability",
+            "geometricMean": 17.59,
+            "teamRank": 29,
+            "avgRank": 17.6,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 0,
+              "mid": 5,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "includer",
+            "geometricMean": 17.73,
+            "teamRank": 30,
+            "avgRank": 18.6,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 0,
+              "mid": 5,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "connectedness",
+            "geometricMean": 17.74,
+            "teamRank": 31,
+            "avgRank": 17.8,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 0,
+              "mid": 5,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "harmony",
+            "geometricMean": 17.83,
+            "teamRank": 32,
+            "avgRank": 18.4,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 0,
+              "mid": 5,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "developer",
+            "geometricMean": 17.83,
+            "teamRank": 33,
+            "avgRank": 18,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 0,
+              "mid": 5,
+              "bottom_5": 0
+            }
+          },
+          {
+            "talent": "empathy",
+            "geometricMean": 17.86,
+            "teamRank": 34,
+            "avgRank": 18.2,
+            "buckets": {
+              "top_5": 0,
+              "top_10": 0,
+              "mid": 5,
+              "bottom_5": 0
+            }
+          }
+        ],
+        "team_domain_scores": [
+          {
+            "domain": "executing",
+            "score": 135.6,
+            "maxPossible": 320,
+            "percentage": 42
+          },
+          {
+            "domain": "influencing",
+            "score": 5.4,
+            "maxPossible": 290,
+            "percentage": 2
+          },
+          {
+            "domain": "relationship_building",
+            "score": 8.8,
+            "maxPossible": 320,
+            "percentage": 3
+          },
+          {
+            "domain": "strategic_thinking",
+            "score": 60.2,
+            "maxPossible": 290,
+            "percentage": 21
+          }
+        ],
+        "find_team_weaknesses": [
+          {
+            "talentCode": "ideation",
+            "bottomCount": 3,
+            "totalMembers": 5,
+            "percentage": 60
+          },
+          {
+            "talentCode": "input",
+            "bottomCount": 3,
+            "totalMembers": 5,
+            "percentage": 60
+          },
+          {
+            "talentCode": "intellection",
+            "bottomCount": 3,
+            "totalMembers": 5,
+            "percentage": 60
+          },
+          {
+            "talentCode": "learner",
+            "bottomCount": 3,
+            "totalMembers": 5,
+            "percentage": 60
+          },
+          {
+            "talentCode": "strategic",
+            "bottomCount": 3,
+            "totalMembers": 5,
+            "percentage": 60
+          }
+        ],
+        "find_spof": [],
+        "unique_contributions": [
+          {
+            "memberIndex": 0,
+            "talents": []
+          },
+          {
+            "memberIndex": 1,
+            "talents": []
+          },
+          {
+            "memberIndex": 2,
+            "talents": []
+          },
+          {
+            "memberIndex": 3,
+            "talents": []
+          },
+          {
+            "memberIndex": 4,
+            "talents": []
+          }
+        ],
+        "complementary_pairs": [
+          {
+            "memberA": 0,
+            "memberB": 3,
+            "aCoversB": [
+              {
+                "talentCode": "achiever",
+                "coveringRank": 1,
+                "coveredRank": 34
+              },
+              {
+                "talentCode": "arranger",
+                "coveringRank": 2,
+                "coveredRank": 33
+              },
+              {
+                "talentCode": "belief",
+                "coveringRank": 3,
+                "coveredRank": 32
+              },
+              {
+                "talentCode": "consistency",
+                "coveringRank": 4,
+                "coveredRank": 31
+              },
+              {
+                "talentCode": "deliberative",
+                "coveringRank": 5,
+                "coveredRank": 30
+              }
+            ],
+            "bCoversA": [
+              {
+                "talentCode": "ideation",
+                "coveringRank": 5,
+                "coveredRank": 30
+              },
+              {
+                "talentCode": "input",
+                "coveringRank": 4,
+                "coveredRank": 31
+              },
+              {
+                "talentCode": "intellection",
+                "coveringRank": 3,
+                "coveredRank": 32
+              },
+              {
+                "talentCode": "learner",
+                "coveringRank": 2,
+                "coveredRank": 33
+              },
+              {
+                "talentCode": "strategic",
+                "coveringRank": 1,
+                "coveredRank": 34
+              }
+            ],
+            "strength": 10
+          },
+          {
+            "memberA": 0,
+            "memberB": 4,
+            "aCoversB": [
+              {
+                "talentCode": "achiever",
+                "coveringRank": 1,
+                "coveredRank": 34
+              },
+              {
+                "talentCode": "arranger",
+                "coveringRank": 2,
+                "coveredRank": 33
+              },
+              {
+                "talentCode": "belief",
+                "coveringRank": 3,
+                "coveredRank": 32
+              },
+              {
+                "talentCode": "consistency",
+                "coveringRank": 4,
+                "coveredRank": 31
+              },
+              {
+                "talentCode": "deliberative",
+                "coveringRank": 5,
+                "coveredRank": 30
+              }
+            ],
+            "bCoversA": [
+              {
+                "talentCode": "ideation",
+                "coveringRank": 5,
+                "coveredRank": 30
+              },
+              {
+                "talentCode": "input",
+                "coveringRank": 4,
+                "coveredRank": 31
+              },
+              {
+                "talentCode": "intellection",
+                "coveringRank": 3,
+                "coveredRank": 32
+              },
+              {
+                "talentCode": "learner",
+                "coveringRank": 2,
+                "coveredRank": 33
+              },
+              {
+                "talentCode": "strategic",
+                "coveringRank": 1,
+                "coveredRank": 34
+              }
+            ],
+            "strength": 10
+          },
+          {
+            "memberA": 1,
+            "memberB": 3,
+            "aCoversB": [
+              {
+                "talentCode": "achiever",
+                "coveringRank": 1,
+                "coveredRank": 34
+              },
+              {
+                "talentCode": "arranger",
+                "coveringRank": 2,
+                "coveredRank": 33
+              },
+              {
+                "talentCode": "belief",
+                "coveringRank": 3,
+                "coveredRank": 32
+              },
+              {
+                "talentCode": "consistency",
+                "coveringRank": 4,
+                "coveredRank": 31
+              },
+              {
+                "talentCode": "deliberative",
+                "coveringRank": 5,
+                "coveredRank": 30
+              }
+            ],
+            "bCoversA": [
+              {
+                "talentCode": "ideation",
+                "coveringRank": 5,
+                "coveredRank": 30
+              },
+              {
+                "talentCode": "input",
+                "coveringRank": 4,
+                "coveredRank": 31
+              },
+              {
+                "talentCode": "intellection",
+                "coveringRank": 3,
+                "coveredRank": 32
+              },
+              {
+                "talentCode": "learner",
+                "coveringRank": 2,
+                "coveredRank": 33
+              },
+              {
+                "talentCode": "strategic",
+                "coveringRank": 1,
+                "coveredRank": 34
+              }
+            ],
+            "strength": 10
+          },
+          {
+            "memberA": 1,
+            "memberB": 4,
+            "aCoversB": [
+              {
+                "talentCode": "achiever",
+                "coveringRank": 1,
+                "coveredRank": 34
+              },
+              {
+                "talentCode": "arranger",
+                "coveringRank": 2,
+                "coveredRank": 33
+              },
+              {
+                "talentCode": "belief",
+                "coveringRank": 3,
+                "coveredRank": 32
+              },
+              {
+                "talentCode": "consistency",
+                "coveringRank": 4,
+                "coveredRank": 31
+              },
+              {
+                "talentCode": "deliberative",
+                "coveringRank": 5,
+                "coveredRank": 30
+              }
+            ],
+            "bCoversA": [
+              {
+                "talentCode": "ideation",
+                "coveringRank": 5,
+                "coveredRank": 30
+              },
+              {
+                "talentCode": "input",
+                "coveringRank": 4,
+                "coveredRank": 31
+              },
+              {
+                "talentCode": "intellection",
+                "coveringRank": 3,
+                "coveredRank": 32
+              },
+              {
+                "talentCode": "learner",
+                "coveringRank": 2,
+                "coveredRank": 33
+              },
+              {
+                "talentCode": "strategic",
+                "coveringRank": 1,
+                "coveredRank": 34
+              }
+            ],
+            "strength": 10
+          },
+          {
+            "memberA": 2,
+            "memberB": 3,
+            "aCoversB": [
+              {
+                "talentCode": "achiever",
+                "coveringRank": 1,
+                "coveredRank": 34
+              },
+              {
+                "talentCode": "arranger",
+                "coveringRank": 2,
+                "coveredRank": 33
+              },
+              {
+                "talentCode": "belief",
+                "coveringRank": 3,
+                "coveredRank": 32
+              },
+              {
+                "talentCode": "consistency",
+                "coveringRank": 4,
+                "coveredRank": 31
+              },
+              {
+                "talentCode": "deliberative",
+                "coveringRank": 5,
+                "coveredRank": 30
+              }
+            ],
+            "bCoversA": [
+              {
+                "talentCode": "ideation",
+                "coveringRank": 5,
+                "coveredRank": 30
+              },
+              {
+                "talentCode": "input",
+                "coveringRank": 4,
+                "coveredRank": 31
+              },
+              {
+                "talentCode": "intellection",
+                "coveringRank": 3,
+                "coveredRank": 32
+              },
+              {
+                "talentCode": "learner",
+                "coveringRank": 2,
+                "coveredRank": 33
+              },
+              {
+                "talentCode": "strategic",
+                "coveringRank": 1,
+                "coveredRank": 34
+              }
+            ],
+            "strength": 10
+          },
+          {
+            "memberA": 2,
+            "memberB": 4,
+            "aCoversB": [
+              {
+                "talentCode": "achiever",
+                "coveringRank": 1,
+                "coveredRank": 34
+              },
+              {
+                "talentCode": "arranger",
+                "coveringRank": 2,
+                "coveredRank": 33
+              },
+              {
+                "talentCode": "belief",
+                "coveringRank": 3,
+                "coveredRank": 32
+              },
+              {
+                "talentCode": "consistency",
+                "coveringRank": 4,
+                "coveredRank": 31
+              },
+              {
+                "talentCode": "deliberative",
+                "coveringRank": 5,
+                "coveredRank": 30
+              }
+            ],
+            "bCoversA": [
+              {
+                "talentCode": "ideation",
+                "coveringRank": 5,
+                "coveredRank": 30
+              },
+              {
+                "talentCode": "input",
+                "coveringRank": 4,
+                "coveredRank": 31
+              },
+              {
+                "talentCode": "intellection",
+                "coveringRank": 3,
+                "coveredRank": 32
+              },
+              {
+                "talentCode": "learner",
+                "coveringRank": 2,
+                "coveredRank": 33
+              },
+              {
+                "talentCode": "strategic",
+                "coveringRank": 1,
+                "coveredRank": 34
+              }
+            ],
+            "strength": 10
+          }
+        ],
+        "team_resilience": {
+          "percentage": 100,
+          "coveredCount": 15,
+          "totalCount": 15
+        }
+      }
     }
   ]
 }

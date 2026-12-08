@@ -1121,7 +1121,7 @@ class IntelligenceMemberSummary(BaseModel):
     user_id: int
     full_name: str
     profile_type: str
-    dominant_domain: str
+    dominant_domain: Optional[str] = None
     top5_counts: Dict[str, int]
     domain_specialist: IntelligenceDomainSpecialist
     unique_contributions: List[IntelligenceUniqueTalent]
@@ -1131,11 +1131,15 @@ class TeamIntelligenceResponse(BaseModel):
     team_id: int
     team_name: str
     member_count: int
+    analyzed_member_count: int = 0
     full_34_member_count: int
     top5_only_member_count: int
     domain_scores: List[IntelligenceDomainScore]
     talent_ranks: List[IntelligenceTalentRank]
-    weaknesses: List[IntelligenceWeakness]
+    weaknesses: List[IntelligenceWeakness] = Field(
+        ...,
+        description="Computed over full_34 profiles only (including single full_34 member teams; UI gates display at >= 2).",
+    )
     spof: List[IntelligenceSPOF]
     complementary_pairs: List[IntelligenceComplementaryPair]
     resilience: IntelligenceResilience

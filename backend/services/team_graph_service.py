@@ -6,6 +6,7 @@ single backend source of truth, backed by shared TS<->Python golden fixtures.
 """
 from __future__ import annotations
 
+from functools import cmp_to_key
 import math
 from typing import Any, Dict, Iterable, List, Optional, Sequence
 
@@ -84,6 +85,24 @@ def talent_buckets(ranks: Iterable[int]) -> Dict[str, int]:
     return result
 
 
+def _compare_gm_items(a: Dict[str, Any], b: Dict[str, Any]) -> int:
+    """Compare two talent-rank entries by exact geometric mean, breaking ties by idx."""
+    if a["is_int"] and b["is_int"]:
+        if a["count"] == b["count"]:
+            if a["prod"] != b["prod"]:
+                return -1 if a["prod"] < b["prod"] else 1
+            return a["idx"] - b["idx"]
+        g = math.gcd(a["count"], b["count"])
+        lhs = a["prod"] ** (b["count"] // g)
+        rhs = b["prod"] ** (a["count"] // g)
+        if lhs != rhs:
+            return -1 if lhs < rhs else 1
+        return a["idx"] - b["idx"]
+    if abs(a["gm"] - b["gm"]) >= 1e-9:
+        return -1 if a["gm"] < b["gm"] else 1
+    return a["idx"] - b["idx"]
+
+
 def team_talent_ranks(
     members_rank_maps: Sequence[MemberRankMap],
     talent_codes: Sequence[str],
@@ -93,7 +112,7 @@ def team_talent_ranks(
         return []
 
     scores: List[Dict[str, Any]] = []
-    for talent in talent_codes:
+    for idx, talent in enumerate(talent_codes):
         ranks = [
             m[talent]
             for m in members_rank_maps
@@ -103,17 +122,23 @@ def team_talent_ranks(
             continue
 
         gm = _geometric_mean(ranks)
+        is_int = all(isinstance(r, int) and not isinstance(r, bool) for r in ranks)
+        prod = math.prod(ranks) if is_int else 1
         avg_rank = sum(ranks) / len(ranks)
         scores.append(
             {
                 "talent": talent,
+                "idx": idx,
                 "gm": gm,
+                "count": len(ranks),
+                "is_int": is_int,
+                "prod": prod,
                 "avg_rank": avg_rank,
                 "buckets": talent_buckets(ranks),
             }
         )
 
-    scores.sort(key=lambda item: item["gm"])
+    scores.sort(key=cmp_to_key(_compare_gm_items))
 
     return [
         {
@@ -432,14 +457,38 @@ def compute_team_intelligence(
     full_34_count = sum(1 for pt in profile_types if pt == "full_34")
     top5_only_count = sum(1 for pt in profile_types if pt == "top_5")
 
-    spofs = find_spof(members_rank_maps, talent_codes)
-    pairs = complementary_pairs(members_rank_maps, talent_codes)
-    uniques = unique_contributions(members_rank_maps, talent_codes)
+    # Exclude empty profiles (e.g. pending ghosts without imported talents) from team analytics
+    active_indices = [idx for idx, pt in enumerate(profile_types) if pt != "empty"]
+    active_rank_maps = [members_rank_maps[idx] for idx in active_indices]
+    active_to_sorted = {active_pos: sorted_idx for active_pos, sorted_idx in enumerate(active_indices)}
+    sorted_to_active = {sorted_idx: active_pos for active_pos, sorted_idx in enumerate(active_indices)}
+
+    spofs = find_spof(active_rank_maps, talent_codes)
+    pairs = complementary_pairs(active_rank_maps, talent_codes)
+    uniques = unique_contributions(active_rank_maps, talent_codes)
+
+    empty_top5_counts = {domain: 0 for domain in DOMAIN_ORDER}
+    empty_specialist = {"is_specialist": False, "specialist_domain": None, "count": 0}
 
     member_summaries: List[Dict[str, Any]] = []
     for idx, member in enumerate(sorted_members):
+        if profile_types[idx] == "empty":
+            member_summaries.append(
+                {
+                    "user_id": member.id,
+                    "full_name": member.full_name,
+                    "profile_type": "empty",
+                    "dominant_domain": None,
+                    "top5_counts": dict(empty_top5_counts),
+                    "domain_specialist": dict(empty_specialist),
+                    "unique_contributions": [],
+                }
+            )
+            continue
+
         dom = dominant_domain(person_talents_list[idx])
         spec = check_domain_specialist(members_rank_maps[idx], talent_codes, talent_domain_map)
+        active_pos = sorted_to_active[idx]
         member_summaries.append(
             {
                 "user_id": member.id,
@@ -448,15 +497,15 @@ def compute_team_intelligence(
                 "dominant_domain": dom["dominant_domain"],
                 "top5_counts": dom["top5_counts"],
                 "domain_specialist": spec,
-                "unique_contributions": uniques[idx]["talents"],
+                "unique_contributions": uniques[active_pos]["talents"],
             }
         )
 
     spof_payload = [
         {
             "talent_code": s["talent_code"],
-            "user_id": sorted_members[s["member_index"]].id,
-            "full_name": sorted_members[s["member_index"]].full_name,
+            "user_id": sorted_members[active_to_sorted[s["member_index"]]].id,
+            "full_name": sorted_members[active_to_sorted[s["member_index"]]].full_name,
             "member_rank": s["member_rank"],
         }
         for s in spofs
@@ -464,10 +513,10 @@ def compute_team_intelligence(
 
     pairs_payload = [
         {
-            "member_a_id": sorted_members[p["member_a"]].id,
-            "member_a_name": sorted_members[p["member_a"]].full_name,
-            "member_b_id": sorted_members[p["member_b"]].id,
-            "member_b_name": sorted_members[p["member_b"]].full_name,
+            "member_a_id": sorted_members[active_to_sorted[p["member_a"]]].id,
+            "member_a_name": sorted_members[active_to_sorted[p["member_a"]]].full_name,
+            "member_b_id": sorted_members[active_to_sorted[p["member_b"]]].id,
+            "member_b_name": sorted_members[active_to_sorted[p["member_b"]]].full_name,
             "a_covers_b": p["a_covers_b"],
             "b_covers_a": p["b_covers_a"],
             "strength": p["strength"],
@@ -477,18 +526,19 @@ def compute_team_intelligence(
 
     return {
         "member_count": len(sorted_members),
+        "analyzed_member_count": len(active_rank_maps),
         "full_34_member_count": full_34_count,
         "top5_only_member_count": top5_only_count,
-        "domain_scores": team_domain_scores(members_rank_maps, talents_by_domain),
-        "talent_ranks": team_talent_ranks(members_rank_maps, talent_codes),
+        "domain_scores": team_domain_scores(active_rank_maps, talents_by_domain),
+        "talent_ranks": team_talent_ranks(active_rank_maps, talent_codes),
         "weaknesses": find_team_weaknesses(
-            members_rank_maps,
+            active_rank_maps,
             talent_codes,
             threshold=weakness_threshold,
             only_full_profiles=True,
         ),
         "spof": spof_payload,
         "complementary_pairs": pairs_payload,
-        "resilience": team_resilience(members_rank_maps, talent_codes),
+        "resilience": team_resilience(active_rank_maps, talent_codes),
         "members": member_summaries,
     }

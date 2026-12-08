@@ -17,6 +17,7 @@ from models import (
 )
 from services.team_graph_service import (
     check_domain_specialist,
+    classify_profile_completeness,
     complementary_pairs,
     dominant_domain,
     find_spof,
@@ -211,6 +212,29 @@ class TestEdgeCasesAndFullProfileDenominator:
         top5_only = {"achiever": 1, "focus": 2, "analytical": 3, "strategic": 4, "learner": 5}
         assert find_team_weaknesses([top5_only], TALENT_CODES, only_full_profiles=True) == []
 
+    def test_classify_profile_completeness_all_variants(self):
+        assert classify_profile_completeness({}) == "empty"
+        assert classify_profile_completeness({"achiever": 1, "focus": 5}) == "top_5"
+        assert classify_profile_completeness({c: i + 1 for i, c in enumerate(TALENT_CODES[:10])}) == "partial"
+        assert classify_profile_completeness({c: i + 1 for i, c in enumerate(TALENT_CODES)}) == "full_34"
+
+    def test_boundary_15_16_gm_ties_and_non_default_weakness_threshold(self):
+        cases_by_name = {c["name"]: c for c in GOLDEN["team_cases"]}
+
+        for case_name in ("team_gm_tie_boundary_15_16_resilience", "team_gm_tie_boundary_15_16_ulp_flip"):
+            ranks = team_talent_ranks(cases_by_name[case_name]["members_rank_maps"], TALENT_CODES)
+            assert len(ranks) >= 16
+            assert ranks[14]["team_rank"] == 15 and ranks[14]["talent"] == "command"
+            assert ranks[15]["team_rank"] == 16 and ranks[15]["talent"] == "strategic"
+            assert ranks[14]["geometric_mean"] == ranks[15]["geometric_mean"]
+
+        th_case = cases_by_name["team_weakness_threshold_05"]
+        w_05 = find_team_weaknesses(th_case["members_rank_maps"], TALENT_CODES, threshold=0.5)
+        w_03 = find_team_weaknesses(th_case["members_rank_maps"], TALENT_CODES, threshold=0.3)
+        assert len(w_05) == 5
+        assert len(w_03) == 10
+        assert len(w_05) < len(w_03)
+
 
 def _auth_headers(user: User) -> dict[str, str]:
     token = create_access_token({"sub": str(user.id)})
@@ -322,6 +346,7 @@ class TestTeamIntelligenceEndpointRBAC:
         assert payload["team_id"] == team.id
         assert payload["team_name"] == "Core Team"
         assert payload["member_count"] == 2
+        assert payload["analyzed_member_count"] == 2
         assert payload["full_34_member_count"] == 1
         assert payload["top5_only_member_count"] == 1
         assert len(payload["domain_scores"]) == 4
@@ -330,3 +355,143 @@ class TestTeamIntelligenceEndpointRBAC:
         assert payload["resilience"]["total_count"] == 15
         assert len(payload["members"]) == 2
         assert {m["profile_type"] for m in payload["members"]} == {"full_34", "top_5"}
+        assert all("email" not in m for m in payload["members"])
+
+    def test_intelligence_rbac_manager_superadmin_and_unauthorized_coach(self, client, db_session):
+        talents = _seed_all_talents(db_session)
+
+        org_a = Organization(name="Org A")
+        org_b = Organization(name="Org B")
+        db_session.add_all([org_a, org_b])
+        db_session.flush()
+
+        manager_a = User(
+            email="mgr@orga.test",
+            hashed_password=hash_password("password123"),
+            full_name="Manager A",
+            role=UserRole.MANAGER,
+            organization_id=org_a.id,
+        )
+        coach_no_access = User(
+            email="coach-no@orgb.test",
+            hashed_password=hash_password("password123"),
+            full_name="Coach No Access",
+            role=UserRole.COACH,
+            organization_id=org_b.id,
+        )
+        superadmin = User(
+            email="super@platform.test",
+            hashed_password=hash_password("password123"),
+            full_name="Platform Superadmin",
+            role=UserRole.ADMIN,
+            is_superadmin=True,
+            organization_id=org_b.id,
+        )
+        member_a = User(
+            email="member@orga.test",
+            hashed_password=hash_password("password123"),
+            full_name="Member A",
+            role=UserRole.USER,
+            organization_id=org_a.id,
+        )
+        db_session.add_all([manager_a, coach_no_access, superadmin, member_a])
+        db_session.flush()
+        _assign_full34(db_session, member_a, talents)
+
+        team = Team(name="Alpha", organization_id=org_a.id)
+        team.members.append(member_a)
+        db_session.add(team)
+        db_session.commit()
+        db_session.refresh(team)
+
+        # Unauthenticated -> 401/403
+        assert client.get(f"/api/teams/{team.id}/intelligence").status_code in (401, 403)
+        # COACH without OrganizationAccess -> 403
+        assert client.get(f"/api/teams/{team.id}/intelligence", headers=_auth_headers(coach_no_access)).status_code == 403
+        # MANAGER in same org (not in team.members) -> 200
+        assert client.get(f"/api/teams/{team.id}/intelligence", headers=_auth_headers(manager_a)).status_code == 200
+        # Superadmin from another org -> 200
+        assert client.get(f"/api/teams/{team.id}/intelligence", headers=_auth_headers(superadmin)).status_code == 200
+
+    def test_empty_ghost_members_excluded_from_calculations_and_dominant_domain_null(self, client, db_session):
+        talents = _seed_all_talents(db_session)
+
+        org = Organization(name="Ghost Org")
+        db_session.add(org)
+        db_session.flush()
+
+        admin = User(
+            email="admin@ghost.test",
+            hashed_password=hash_password("password123"),
+            full_name="Org Admin",
+            role=UserRole.ADMIN,
+            organization_id=org.id,
+        )
+        full_member = User(
+            email="full@ghost.test",
+            hashed_password=hash_password("password123"),
+            full_name="Full Member",
+            role=UserRole.USER,
+            organization_id=org.id,
+        )
+        empty_ghost = User(
+            email="ghost@placeholder.talentpilot.local",
+            hashed_password=hash_password("password123"),
+            full_name="Pending Ghost",
+            role=UserRole.USER,
+            is_active=False,
+            is_ghost=True,
+            organization_id=org.id,
+        )
+        db_session.add_all([admin, full_member, empty_ghost])
+        db_session.flush()
+        _assign_full34(db_session, full_member, talents)
+
+        solo_team = Team(name="Solo", organization_id=org.id)
+        solo_team.members.append(full_member)
+        mixed_team = Team(name="Mixed With Ghost", organization_id=org.id)
+        mixed_team.members.extend([full_member, empty_ghost])
+        only_ghost_team = Team(name="Only Ghosts", organization_id=org.id)
+        only_ghost_team.members.append(empty_ghost)
+        db_session.add_all([solo_team, mixed_team, only_ghost_team])
+        db_session.commit()
+
+        solo_resp = client.get(f"/api/teams/{solo_team.id}/intelligence", headers=_auth_headers(admin))
+        mixed_resp = client.get(f"/api/teams/{mixed_team.id}/intelligence", headers=_auth_headers(admin))
+        empty_resp = client.get(f"/api/teams/{only_ghost_team.id}/intelligence", headers=_auth_headers(admin))
+
+        assert solo_resp.status_code == 200
+        assert mixed_resp.status_code == 200
+        assert empty_resp.status_code == 200
+
+        solo = solo_resp.json()
+        mixed = mixed_resp.json()
+        only_empty = empty_resp.json()
+
+        # Empty ghost does NOT dilute domain_scores / max_possible / weaknesses / spof / resilience
+        assert mixed["member_count"] == 2
+        assert mixed["analyzed_member_count"] == 1
+        assert mixed["domain_scores"] == solo["domain_scores"]
+        assert mixed["talent_ranks"] == solo["talent_ranks"]
+        assert mixed["weaknesses"] == solo["weaknesses"]
+        assert mixed["spof"] == solo["spof"]
+        assert mixed["resilience"] == solo["resilience"]
+
+        ghost_summary = next(m for m in mixed["members"] if m["user_id"] == empty_ghost.id)
+        assert ghost_summary["profile_type"] == "empty"
+        assert ghost_summary["dominant_domain"] is None
+        assert ghost_summary["unique_contributions"] == []
+        assert ghost_summary["domain_specialist"] == {
+            "is_specialist": False,
+            "specialist_domain": None,
+            "count": 0,
+        }
+
+        assert only_empty["member_count"] == 1
+        assert only_empty["analyzed_member_count"] == 0
+        assert only_empty["domain_scores"] == []
+        assert only_empty["talent_ranks"] == []
+        assert only_empty["weaknesses"] == []
+        assert only_empty["spof"] == []
+        assert only_empty["resilience"] == {"percentage": 0, "covered_count": 0, "total_count": 0}
+        assert only_empty["members"][0]["dominant_domain"] is None
