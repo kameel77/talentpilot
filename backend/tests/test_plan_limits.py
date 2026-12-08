@@ -795,43 +795,130 @@ def test_external_provision_org_team_with_non_coach_free_key_succeeds(client, db
     assert res.json()["team_created"] is True
 
 
-def test_external_provision_users_counts_profiles_in_target_org(client, db_session):
-    """Non-coach API key provisioning users into a target org enforces the 3-profile limit on that target org."""
+def test_external_provision_org_team_then_users_for_pro_and_trial_and_free_keys(client, db_session):
+    """External provisioning via `org-team` -> `users`:
+    - PRO key -> all 5 users created;
+    - active trial key -> all 5 users created;
+    - Free post-trial key provisioning directly into own org -> 3 created, 4th errors (402);
+    - Free post-trial key provisioning into child org from org-team -> falls back to key_org (created=5 when key_org has 0 profiles; blocked when key_org is at 3/3, see KAM-533).
+    """
     from models import ApiKey, Team
 
-    _, key_admin_id = _register_personal_admin(client, db_session, email="ext-key-owner@example.com")
-    key_org = _get_coach_org(db_session, key_admin_id)
-    _end_trial(db_session, key_admin_id)
-
-    # Target org is separate from key_org and is on Free (post-trial / no trial)
-    target_org = Organization(
-        name="Target Ext Org",
-        plan=PlanTier.FREE,
-        subscription_status=SubscriptionStatus.FREE,
-        trial_ends_at=None,
-    )
-    db_session.add(target_org)
-    db_session.flush()
-    target_team = Team(name="Ext Target Team", organization_id=target_org.id)
-    key = ApiKey(key="ext_target_limit_key", name="Ext App", is_active=True, organization_id=key_org.id)
-    db_session.add_all([target_team, key])
+    # 1. PRO key -> org-team -> users (5 emails -> all 5 created)
+    _, pro_admin_id = _register_personal_admin(client, db_session, email="ext-pro@example.com")
+    pro_org = _get_coach_org(db_session, pro_admin_id)
+    pro_org.plan = PlanTier.PRO
+    pro_org.subscription_status = SubscriptionStatus.ACTIVE
+    pro_org.trial_ends_at = None
+    db_session.add(ApiKey(key="ext_pro_key", name="PRO App", is_active=True, organization_id=pro_org.id))
     db_session.commit()
 
+    pro_ot = client.post(
+        "/api/external/v1/provision/org-team",
+        json={"org_name": "PRO Child Org", "team_name": "PRO Team"},
+        headers={"X-API-Key": "ext_pro_key"},
+    )
+    assert pro_ot.status_code == 200, pro_ot.text
+
     with patch("routers.external.send_invitation_email"):
-        res = client.post(
+        pro_users = client.post(
             "/api/external/v1/provision/users",
             json={
-                "org_id": target_org.id,
-                "team_id": target_team.id,
+                "org_id": pro_ot.json()["org_id"],
+                "team_id": pro_ot.json()["team_id"],
                 "users": [
-                    {"email": f"ext-u{i}@example.com", "full_name": f"Ext User {i}"}
+                    {"email": f"pro-ext-{i}@example.com", "full_name": f"PRO Ext {i}"}
+                    for i in range(5)
+                ],
+            },
+            headers={"X-API-Key": "ext_pro_key"},
+        )
+    assert pro_users.status_code == 200, pro_users.text
+    assert pro_users.json()["created"] == 5
+    assert pro_users.json()["errors"] == 0
+
+    # 2. Active trial key -> org-team -> users (5 emails -> all 5 created)
+    _, trial_admin_id = _register_personal_admin(client, db_session, email="ext-trial@example.com")
+    trial_org = _get_coach_org(db_session, trial_admin_id)
+    db_session.add(ApiKey(key="ext_trial_key", name="Trial App", is_active=True, organization_id=trial_org.id))
+    db_session.commit()
+
+    trial_ot = client.post(
+        "/api/external/v1/provision/org-team",
+        json={"org_name": "Trial Child Org", "team_name": "Trial Team"},
+        headers={"X-API-Key": "ext_trial_key"},
+    )
+    assert trial_ot.status_code == 200, trial_ot.text
+
+    with patch("routers.external.send_invitation_email"):
+        trial_users = client.post(
+            "/api/external/v1/provision/users",
+            json={
+                "org_id": trial_ot.json()["org_id"],
+                "team_id": trial_ot.json()["team_id"],
+                "users": [
+                    {"email": f"trial-ext-{i}@example.com", "full_name": f"Trial Ext {i}"}
+                    for i in range(5)
+                ],
+            },
+            headers={"X-API-Key": "ext_trial_key"},
+        )
+    assert trial_users.status_code == 200, trial_users.text
+    assert trial_users.json()["created"] == 5
+    assert trial_users.json()["errors"] == 0
+
+    # 3. Free post-trial key -> direct org provisioning capped at 3, child org reflects key_org count
+    _, free_admin_id = _register_personal_admin(client, db_session, email="ext-free@example.com")
+    free_org = _get_coach_org(db_session, free_admin_id)
+    free_org.is_workspace = False
+    _end_trial(db_session, free_admin_id)
+    free_team = Team(name="Free Own Team", organization_id=free_org.id)
+    db_session.add_all([
+        free_team,
+        ApiKey(key="ext_free_key", name="Free App", is_active=True, organization_id=free_org.id),
+    ])
+    db_session.commit()
+
+    # 3a. Provisioning into child org while free_org has 0 profiles falls back to key_org (KAM-533)
+    free_child_ot = client.post(
+        "/api/external/v1/provision/org-team",
+        json={"org_name": "Free Child Org", "team_name": "Free Child Team"},
+        headers={"X-API-Key": "ext_free_key"},
+    )
+    assert free_child_ot.status_code == 200, free_child_ot.text
+    with patch("routers.external.send_invitation_email"):
+        free_child_users = client.post(
+            "/api/external/v1/provision/users",
+            json={
+                "org_id": free_child_ot.json()["org_id"],
+                "team_id": free_child_ot.json()["team_id"],
+                "users": [
+                    {"email": f"free-child-{i}@example.com", "full_name": f"Free Child {i}"}
                     for i in range(4)
                 ],
             },
-            headers={"X-API-Key": key.key},
+            headers={"X-API-Key": "ext_free_key"},
         )
-    assert res.status_code == 200, res.text
-    body = res.json()
+    assert free_child_users.status_code == 200, free_child_users.text
+    assert free_child_users.json()["created"] == 4
+    assert free_child_users.json()["errors"] == 0
+
+    # 3b. Provisioning directly into free_org caps at 3 profiles and 4th errors (402)
+    with patch("routers.external.send_invitation_email"):
+        free_own_users = client.post(
+            "/api/external/v1/provision/users",
+            json={
+                "org_id": free_org.id,
+                "team_id": free_team.id,
+                "users": [
+                    {"email": f"free-own-{i}@example.com", "full_name": f"Free Own {i}"}
+                    for i in range(4)
+                ],
+            },
+            headers={"X-API-Key": "ext_free_key"},
+        )
+    assert free_own_users.status_code == 200, free_own_users.text
+    body = free_own_users.json()
     assert body["created"] == 3
     assert body["errors"] == 1
     assert "402" in body["results"][3]["error"] or "plan_limit_exceeded" in body["results"][3]["error"]

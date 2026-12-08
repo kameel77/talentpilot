@@ -64,11 +64,6 @@ def _owning_admin(db: Session, organization: Organization) -> User | None:
     )
 
 
-def has_owning_coach(db: Session, organization: Organization) -> bool:
-    """True when `organization` is a coach's workspace (owns a UserRole.COACH)."""
-    return _owning_coach(db, organization) is not None
-
-
 def has_own_paid_or_trial(organization: Organization) -> bool:
     """True when `organization` carries its own paid plan or active trial."""
     return (

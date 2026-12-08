@@ -173,7 +173,7 @@ export function BillingNotices() {
                     onClose={() => setDismissed(true)}
                 >
                     {managedByCoach
-                        ? "Plan zarządzany przez Twojego coacha — osiągnięto limit planu Free."
+                        ? "Plan Free zarządzany przez Twojego coacha."
                         : isCoach
                             ? "Jesteś na planie Free — bez organizacji klienckich i z limitem 3 klientów indywidualnych."
                             : "Jesteś na planie Free — z limitem 3 profili w organizacji."}

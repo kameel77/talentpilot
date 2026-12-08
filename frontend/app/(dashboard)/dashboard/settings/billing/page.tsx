@@ -180,7 +180,9 @@ export default function BillingSettingsPage() {
 
                         {status === "past_due" && (
                             <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-                                Ostatnia płatność się nie powiodła. Zaktualizuj metodę płatności, aby uniknąć obniżenia planu.
+                                {billing?.managed_by_coach
+                                    ? "Plan zarządzany przez Twojego coacha — wymagana aktualizacja płatności po stronie coacha."
+                                    : "Ostatnia płatność się nie powiodła. Zaktualizuj metodę płatności, aby uniknąć obniżenia planu."}
                             </p>
                         )}
 

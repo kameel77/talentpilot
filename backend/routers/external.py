@@ -20,7 +20,6 @@ from services.email_service import send_invitation_email
 from services.plan_limits import (
     assert_within_limit,
     has_own_paid_or_trial,
-    has_owning_coach,
     resolve_billing_organization_for_org,
 )
 from auth import verify_api_key, hash_password
@@ -293,11 +292,9 @@ def provision_users(
     key_billing_org = _billing_org_for_api_key(db, api_key)
     if key_billing_org is None:
         billing_org = None
-    elif has_owning_coach(db, key_billing_org):
+    else:
         resolved = resolve_billing_organization_for_org(db, org)
         billing_org = resolved if (resolved.id != org.id or has_own_paid_or_trial(org)) else key_billing_org
-    else:
-        billing_org = resolve_billing_organization_for_org(db, org)
 
     results: list[ExternalProvisionUserResult] = []
 
