@@ -9,7 +9,8 @@ from typing import Iterable, Sequence
 
 from fastapi import HTTPException, status
 from openai import OpenAI, OpenAIError
-from sqlalchemy import or_, func
+from sqlalchemy import func, or_, text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from config import settings
@@ -22,6 +23,7 @@ logger = logging.getLogger(__name__)
 DEFAULT_LANGUAGE = "pl"
 DEFAULT_RENDER_MODE = "freeform"
 TOP_K_SOURCES_DEFAULT = 8
+MAX_COSINE_DISTANCE_DEFAULT = 0.75
 
 
 def normalize_render_mode(value: object, *, default: str = DEFAULT_RENDER_MODE) -> str:
@@ -121,27 +123,85 @@ def _base_knowledge_query(
     )
 
 
+def _parse_valid_cosine_distance(value: object) -> float | None:
+    """Parse a finite cosine distance threshold in (0.0, 2.0], rejecting booleans/invalid values."""
+    if isinstance(value, bool):
+        return None
+    try:
+        val = float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+    return val if 0.0 < val <= 2.0 else None
+
+
+def _resolve_max_cosine_distance(db: Session, override: float | None) -> float:
+    """Resolve and validate the max cosine distance cutoff in (0.0, 2.0]."""
+    if override is not None:
+        parsed = _parse_valid_cosine_distance(override)
+        if parsed is not None:
+            return parsed
+        logger.warning(
+            "Invalid max_cosine_distance override %r; falling back to configured setting/default",
+            override,
+        )
+
+    raw = get_setting(db, "rag_max_cosine_distance")
+    if not raw:
+        return MAX_COSINE_DISTANCE_DEFAULT
+    parsed = _parse_valid_cosine_distance(raw)
+    if parsed is not None:
+        return parsed
+    logger.warning("Invalid rag_max_cosine_distance setting %r; falling back to %s", raw, MAX_COSINE_DISTANCE_DEFAULT)
+    return MAX_COSINE_DISTANCE_DEFAULT
+
+
+def _enable_pgvector_iterative_scan(
+    db: Session,
+    *,
+    max_scan_tuples: int | None = None,
+) -> None:
+    """Enable pgvector HNSW iterative scan on PostgreSQL to prevent post-filter truncation."""
+    bind = db.get_bind()
+    if bind is None or bind.dialect.name != "postgresql":
+        return
+    with db.begin_nested() as savepoint:
+        try:
+            db.execute(text("SET LOCAL hnsw.iterative_scan = strict_order"))
+            if max_scan_tuples is not None:
+                db.execute(text(f"SET LOCAL hnsw.max_scan_tuples = {int(max_scan_tuples)}"))
+        except SQLAlchemyError as exc:
+            savepoint.rollback()
+            logger.warning("Could not enable hnsw.iterative_scan (pgvector < 0.8.0?): %s", exc)
+
+
 def retrieve_knowledge(
     db: Session,
     organization_id: int,
     embedding: list[float],
     language: str,
     top_k: int | None = None,
+    max_cosine_distance: float | None = None,
 ) -> list[KnowledgeItem]:
-    """Retrieve curated knowledge items using vector similarity.
+    """Retrieve curated knowledge items using vector similarity with a relevance cutoff.
     
-    Returns both global knowledge (organization_id=null) and org-specific knowledge.
+    Returns both global knowledge (organization_id=null) and org-specific knowledge
+    whose cosine distance to `embedding` is <= `max_cosine_distance`.
     Global knowledge contains general talent management advice.
     Org-specific knowledge contains cultural/team-specific context added by org admins.
     
     If top_k is not provided, reads from app_settings (rag_top_k) or defaults to 8.
+    If max_cosine_distance is not provided, reads rag_max_cosine_distance or defaults to 0.75.
     """
     if top_k is None:
         top_k = int(get_setting(db, "rag_top_k") or str(TOP_K_SOURCES_DEFAULT))
+    cutoff = _resolve_max_cosine_distance(db, max_cosine_distance)
+    distance_expr = KnowledgeItem.embedding.cosine_distance(embedding)
+    _enable_pgvector_iterative_scan(db)
 
     return (
         _base_knowledge_query(db, organization_id, language)
-        .order_by(KnowledgeItem.embedding.cosine_distance(embedding))
+        .filter(distance_expr <= cutoff)
+        .order_by(distance_expr)
         .limit(top_k)
         .all()
     )
@@ -373,6 +433,7 @@ def find_similar_query(
 ) -> UserQuery | None:
     """Find a semantically similar query scoped to organization, language, and target_user."""
     max_distance = 1 - threshold
+    _enable_pgvector_iterative_scan(db, max_scan_tuples=1000)
     return (
         db.query(UserQuery)
         .filter(

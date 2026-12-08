@@ -11,6 +11,7 @@ DEFAULT_SETTINGS = {
     "openrouter_embedding_model": "text-embedding-3-small",
     "daily_query_limit": "20",
     "rag_top_k": "8",
+    "rag_max_cosine_distance": "0.75",
     # SSE streaming for QA answers ("true"/"false") - editable by admin in UI
     "qa_streaming_enabled": "true",
     # Intent classifier settings
