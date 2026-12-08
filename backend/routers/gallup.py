@@ -14,7 +14,7 @@ from services.gallup_pdf_parser import extract_gallup_rankings
 from auth import get_current_user, require_role, check_org_access
 from database import get_db
 from models import User, UserRole, Talent, TalentTranslation, UserTalent
-from services.plan_limits import assert_within_limit
+from services.plan_limits import assert_within_limit, resolve_billing_organization
 
 router = APIRouter()
 
@@ -28,12 +28,14 @@ def parse_gallup_pdf(
     current_user: User = Depends(get_current_user)
 ) -> GallupPdfParseResponse:
     """Parse Gallup PDF and return rankings with detected page index and translations.
-    
-    `intent="new_profile"` checks the coach's plan profile limit upfront.
+
+    `intent="new_profile"` checks the billing organization's plan profile limit upfront.
     `intent="existing"` (default) allows updating existing members or personal profile without limit errors.
     """
-    if intent == "new_profile" and current_user.role == UserRole.COACH and current_user.organization is not None:
-        assert_within_limit(db, current_user.organization, "profiles")
+    if intent == "new_profile":
+        billing_org = resolve_billing_organization(db, current_user)
+        if billing_org is not None:
+            assert_within_limit(db, billing_org, "profiles")
 
     if not file.filename or not file.filename.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Only PDF files are supported.")

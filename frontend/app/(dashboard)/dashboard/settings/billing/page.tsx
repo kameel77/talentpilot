@@ -53,6 +53,7 @@ export default function BillingSettingsPage() {
     const { toast } = useToast();
     const [org, setOrg] = useState<Organization | null>(null);
     const [billing, setBilling] = useState<BillingStatus | null>(null);
+    const [userRole, setUserRole] = useState<string | null>(null);
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [portalPending, setPortalPending] = useState(false);
@@ -75,6 +76,7 @@ export default function BillingSettingsPage() {
     useEffect(() => {
         const user = tokenManager.getUser();
         if (!user) return;
+        setUserRole(user.role);
         const orgId = tokenManager.getActiveOrgId() ?? user.organization_id;
         Promise.all([
             api.organizations.get(orgId).then(hydrateFromOrg),
@@ -117,10 +119,12 @@ export default function BillingSettingsPage() {
     };
 
     const plan = billing?.plan ?? org?.plan ?? "free";
-    const status = billing?.subscription_status ?? org?.subscription_status ?? "free";
+    const rawStatus = billing?.subscription_status ?? org?.subscription_status ?? "free";
     const trialEndsAt = billing?.trial_ends_at ?? org?.trial_ends_at ?? null;
-    const trialDaysLeft = billing?.trial_days_left ?? 0;
+    const effectiveTrialDays = billing ? billing.trial_days_left : (trialEndsAt ? daysLeft(trialEndsAt) : 0);
+    const status = rawStatus === "trialing" && trialEndsAt && effectiveTrialDays === 0 ? "free" : rawStatus;
     const hasPaymentMethod = Boolean(billing?.payment_method_last4);
+    const isCoach = userRole === "coach";
 
     return (
         <div className="space-y-6">
@@ -149,7 +153,7 @@ export default function BillingSettingsPage() {
                                 <span className="text-2xl font-semibold text-slate-900">{PLAN_LABEL[plan] ?? "Free"}</span>
                                 {status === "trialing" && trialEndsAt && (
                                     <span className="text-sm text-muted-foreground">
-                                        do {formatDate(trialEndsAt)} · zostało {trialDaysLeft || daysLeft(trialEndsAt)} dni
+                                        do {formatDate(trialEndsAt)} · zostało {effectiveTrialDays} dni
                                     </span>
                                 )}
                             </div>
@@ -182,8 +186,9 @@ export default function BillingSettingsPage() {
 
                         {status === "free" && (
                             <p className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-600">
-                                Plan Free: organizacje klienckie są niedostępne, a liczba klientów indywidualnych
-                                ograniczona do 3. Wybierz plan poniżej, aby zdjąć limity.
+                                {isCoach
+                                    ? "Plan Free: organizacje klienckie są niedostępne, a liczba klientów indywidualnych ograniczona do 3. Wybierz plan poniżej, aby zdjąć limity."
+                                    : "Plan Free: liczba profili w organizacji jest ograniczona do 3. Wybierz plan poniżej, aby zdjąć limity."}
                             </p>
                         )}
 

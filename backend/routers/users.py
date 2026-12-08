@@ -9,6 +9,7 @@ from config import settings
 from database import get_db
 from models import User, UserRole, user_teams, Team, UserTalent
 from services.email_service import send_team_added_email, send_invitation_email
+from services.plan_limits import assert_within_limit, resolve_billing_organization
 from services.smart_replace_service import perform_smart_replace
 from schemas import UserCreate, UserUpdate, UserResponse, UserDetailResponse, PasswordChangeRequest, AdminRoleUpdate, MoveOrganizationRequest
 from auth import (
@@ -66,6 +67,10 @@ def create_user(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only admins can create admin users"
         )
+
+    billing_org = resolve_billing_organization(db, current_user, target_org_id=active_org_id)
+    if billing_org is not None:
+        assert_within_limit(db, billing_org, "profiles")
     
     user = User(
         email=normalized_email,

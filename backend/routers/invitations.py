@@ -31,7 +31,7 @@ from schemas import (
 
 import uuid
 from utils import PLACEHOLDER_EMAIL_DOMAIN, is_placeholder_email, compute_invitation_status, INVITE_TTL_DAYS, normalize_email
-from services.plan_limits import assert_within_limit
+from services.plan_limits import assert_within_limit, resolve_billing_organization
 
 router = APIRouter()
 
@@ -151,11 +151,10 @@ def create_ghost_invite(
         user = existing_user
     else:
         # A new profile is about to be created — enforce the plan limit
-        # before writing anything. Only coaches carry a billing org in
-        # Phase 1 (see docs/BRIEF_BILLING_TRIAL.md §4); admin/manager
-        # invites bypass, matching create_organization's convention.
-        if current_user.role == UserRole.COACH and current_user.organization is not None:
-            assert_within_limit(db, current_user.organization, "profiles")
+        # before writing anything (applies to coaches and non-coach orgs).
+        billing_org = resolve_billing_organization(db, current_user, target_org_id=target_org_id)
+        if billing_org is not None:
+            assert_within_limit(db, billing_org, "profiles")
 
         random_password = secrets.token_urlsafe(24)
         user = User(

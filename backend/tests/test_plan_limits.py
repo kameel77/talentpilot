@@ -5,7 +5,7 @@ Covers docs/BRIEF_BILLING_TRIAL.md §8 DoD items 2, 3, 6 for Phase 1
 """
 from datetime import datetime, timedelta, timezone
 
-from models import Organization, PlanTier, SubscriptionStatus, User
+from models import Organization, PlanTier, SubscriptionStatus, User, UserRole
 
 
 def _register_coach(client, db_session, email="coach@example.com", full_name="Anna Kowalska"):
@@ -368,3 +368,378 @@ def test_check_limit_with_batch_count(client, db_session):
     assert data_5["allowed"] is False
     assert data_5["remaining"] == 1
     assert data_5["requested"] == 5
+
+
+# ---------------------------------------------------------------------------
+# Non-coach (personal / company ADMIN & MANAGER) Free limits — KAM-506
+# ---------------------------------------------------------------------------
+
+def _register_personal_admin(client, db_session, email="leader@example.com", full_name="Jan Lider"):
+    response = client.post(
+        "/api/auth/register",
+        json={"email": email, "password": "password123", "full_name": full_name},
+    )
+    assert response.status_code == 201, response.text
+    admin = db_session.query(User).filter(User.email == email).first()
+    return {"Authorization": f"Bearer {response.json()['access_token']}"}, admin.id
+
+
+def _create_direct_user(client, headers, email, full_name, role="user"):
+    return client.post(
+        "/api/users",
+        json={
+            "email": email,
+            "password": "password123",
+            "full_name": full_name,
+            "role": role,
+        },
+        headers=headers,
+    )
+
+
+def test_non_coach_registration_trial_allows_more_than_3_profiles(client, db_session):
+    """During the 14-day trial from POST /api/auth/register, profiles are unlimited."""
+    headers, admin_id = _register_personal_admin(client, db_session)
+    org = _get_coach_org(db_session, admin_id)
+    assert org.subscription_status == SubscriptionStatus.TRIALING
+    assert org.trial_ends_at is not None
+
+    for i in range(5):
+        res = _create_ghost(client, headers, org.id, f"Trial Member {i}")
+        assert res.status_code == 201, res.text
+
+
+def test_non_coach_expired_trial_enforces_free_profile_limit(client, db_session):
+    """Once the 14-day trial expires (even before webhook flips status to FREE),
+    non-coach orgs are capped at 3 managed profiles across ghost & user creation.
+    """
+    headers, admin_id = _register_personal_admin(client, db_session)
+    org = _get_coach_org(db_session, admin_id)
+    # Simulate natural 14-day trial expiry without webhook mutation
+    org.trial_ends_at = datetime.now(timezone.utc) - timedelta(days=1)
+    db_session.commit()
+
+    check_start = client.get("/api/billing/check-limit?resource=profiles", headers=headers)
+    assert check_start.status_code == 200, check_start.text
+    assert check_start.json()["allowed"] is True
+    assert check_start.json()["limit"] == 3
+    assert check_start.json()["current"] == 0
+    assert check_start.json()["remaining"] == 3
+
+    # Create 2 ghosts + 1 direct user = 3 managed profiles
+    assert _create_ghost(client, headers, org.id, "Teammate 1").status_code == 201
+    assert _create_ghost(client, headers, org.id, "Teammate 2").status_code == 201
+    third = _create_direct_user(client, headers, "teammate3@example.com", "Teammate 3")
+    assert third.status_code == 201, third.text
+    third_id = third.json()["id"]
+
+    # Promoting a member to ADMIN must NOT free up a profile slot
+    promote = client.patch(f"/api/users/{third_id}/role", json={"role": "admin"}, headers=headers)
+    assert promote.status_code == 200, promote.text
+
+    check_full = client.get("/api/billing/check-limit?resource=profiles", headers=headers)
+    assert check_full.status_code == 200, check_full.text
+    assert check_full.json()["allowed"] is False
+    assert check_full.json()["code"] == "plan_limit_exceeded"
+    assert check_full.json()["limit"] == 3
+    assert check_full.json()["current"] == 3
+    assert check_full.json()["remaining"] == 0
+
+    fourth_ghost = _create_ghost(client, headers, org.id, "Teammate 4")
+    assert fourth_ghost.status_code == 402, fourth_ghost.text
+    assert fourth_ghost.json()["detail"] == {
+        "code": "plan_limit_exceeded",
+        "resource": "profiles",
+        "limit": 3,
+        "current": 3,
+    }
+
+    fourth_user = _create_direct_user(client, headers, "teammate4@example.com", "Teammate 4")
+    assert fourth_user.status_code == 402, fourth_user.text
+    assert fourth_user.json()["detail"]["code"] == "plan_limit_exceeded"
+
+
+@patch("routers.gallup.extract_gallup_rankings")
+def test_non_coach_expired_trial_blocks_parse_pdf_new_profile_only(mock_extract, client, db_session):
+    mock_extract.return_value = ({"achiever": 1}, 5, GallupPersonInfo())
+    headers, admin_id = _register_personal_admin(client, db_session, email="pdf-leader@example.com")
+    org = _get_coach_org(db_session, admin_id)
+    _end_trial(db_session, admin_id)
+
+    for i in range(3):
+        assert _create_ghost(client, headers, org.id, f"Member {i}").status_code == 201
+
+    pdf_content = b"%PDF-1.4 test content"
+    res_new = client.post(
+        "/api/gallup/parse-pdf?intent=new_profile",
+        files={"file": ("test.pdf", pdf_content, "application/pdf")},
+        headers=headers,
+    )
+    assert res_new.status_code == 402, res_new.text
+    assert res_new.json()["detail"]["code"] == "plan_limit_exceeded"
+
+    res_existing = client.post(
+        "/api/gallup/parse-pdf?intent=existing",
+        files={"file": ("test.pdf", pdf_content, "application/pdf")},
+        headers=headers,
+    )
+    assert res_existing.status_code == 200, res_existing.text
+
+
+def test_non_coach_pro_plan_removes_profile_limit(client, db_session):
+    headers, admin_id = _register_personal_admin(client, db_session, email="pro-leader@example.com")
+    org = _get_coach_org(db_session, admin_id)
+    org.plan = PlanTier.PRO
+    org.subscription_status = SubscriptionStatus.ACTIVE
+    org.trial_ends_at = None
+    db_session.commit()
+
+    for i in range(5):
+        assert _create_ghost(client, headers, org.id, f"Pro Member {i}").status_code == 201
+
+
+def test_manager_in_non_coach_free_org_is_subject_to_profile_limit(client, db_session):
+    from auth import create_access_token
+
+    headers, admin_id = _register_personal_admin(client, db_session, email="owner-mgr@example.com")
+    org = _get_coach_org(db_session, admin_id)
+    _end_trial(db_session, admin_id)
+
+    mgr_res = _create_direct_user(client, headers, "mgr@example.com", "Manager User", role="manager")
+    assert mgr_res.status_code == 201, mgr_res.text
+    mgr_headers = {"Authorization": f"Bearer {create_access_token({'sub': str(mgr_res.json()['id'])})}"}
+
+    # Manager + 2 ghosts = 3 managed profiles (owner excluded)
+    assert _create_ghost(client, mgr_headers, org.id, "Member A").status_code == 201
+    assert _create_ghost(client, mgr_headers, org.id, "Member B").status_code == 201
+
+    check_res = client.get("/api/billing/check-limit?resource=profiles", headers=mgr_headers)
+    assert check_res.status_code == 200
+    assert check_res.json()["allowed"] is False
+    assert check_res.json()["current"] == 3
+
+    fourth = _create_ghost(client, mgr_headers, org.id, "Member C")
+    assert fourth.status_code == 402, fourth.text
+
+
+def test_manager_in_coach_client_org_resolves_to_coach_billing_org(client, db_session):
+    from auth import create_access_token
+
+    coach_headers, coach_id = _register_coach(client, db_session, email="pro-coach@example.com")
+    coach_org = _get_coach_org(db_session, coach_id)
+    coach_org.plan = PlanTier.PRO
+    coach_org.subscription_status = SubscriptionStatus.ACTIVE
+    coach_org.trial_ends_at = None
+    db_session.commit()
+
+    client_org_res = _create_client_org(client, coach_headers, "Client Co")
+    assert client_org_res.status_code == 201, client_org_res.text
+    client_org_id = client_org_res.json()["id"]
+
+    # Create a Manager inside the client org (client_org.plan is FREE, but coach is PRO)
+    mgr_res = client.post(
+        "/api/users",
+        json={
+            "email": "client-mgr@example.com",
+            "password": "password123",
+            "full_name": "Client Manager",
+            "role": "manager",
+        },
+        headers={**coach_headers, "X-Organization-Id": str(client_org_id)},
+    )
+    assert mgr_res.status_code == 201, mgr_res.text
+    mgr_headers = {"Authorization": f"Bearer {create_access_token({'sub': str(mgr_res.json()['id'])})}"}
+
+    # Client manager is NOT blocked by client_org's default FREE row because coach is PRO
+    for i in range(4):
+        assert _create_ghost(client, mgr_headers, client_org_id, f"Client Member {i}").status_code == 201
+
+    # When the coach drops back to FREE, the client manager is capped by the coach's quota
+    _end_trial(db_session, coach_id)
+    check_res = client.get("/api/billing/check-limit?resource=profiles", headers=mgr_headers)
+    assert check_res.status_code == 200
+    assert check_res.json()["allowed"] is False
+    assert _create_ghost(client, mgr_headers, client_org_id, "Over Limit").status_code == 402
+
+
+def test_superadmin_bypasses_plan_limits(client, db_session, auth_headers_admin):
+    _, admin_id = _register_personal_admin(client, db_session, email="sa-target@example.com")
+    org = _get_coach_org(db_session, admin_id)
+    _end_trial(db_session, admin_id)
+
+    sa_headers = {**auth_headers_admin, "X-Organization-Id": str(org.id)}
+    for i in range(4):
+        res = _create_direct_user(client, sa_headers, f"sa-user-{i}@example.com", f"SA User {i}")
+        assert res.status_code == 201, res.text
+
+
+def test_check_within_limit_non_coach_client_orgs_denied_on_free(db_session):
+    from services.plan_limits import check_within_limit
+
+    org = Organization(
+        name="Direct Free Org",
+        plan=PlanTier.FREE,
+        subscription_status=SubscriptionStatus.FREE,
+        trial_ends_at=None,
+    )
+    db_session.add(org)
+    db_session.commit()
+
+    res = check_within_limit(db_session, org, "client_orgs")
+    assert res["allowed"] is False
+    assert res["limit"] == 0
+
+
+def test_company_registration_with_org_name_enforces_free_limit_after_trial(client, db_session):
+    """Non-coach company registration (is_workspace=False) follows the same trial -> Free 3-profile cap."""
+    reg = client.post(
+        "/api/auth/register",
+        json={
+            "email": "company-owner@example.com",
+            "password": "password123",
+            "full_name": "Company Owner",
+            "organization_name": "Acme Sp. z o.o.",
+        },
+    )
+    assert reg.status_code == 201, reg.text
+    headers = {"Authorization": f"Bearer {reg.json()['access_token']}"}
+    owner = db_session.query(User).filter(User.email == "company-owner@example.com").first()
+    org = _get_coach_org(db_session, owner.id)
+    assert org.is_workspace is False
+    assert org.subscription_status == SubscriptionStatus.TRIALING
+
+    # Expire the 14-day trial
+    org.trial_ends_at = datetime.now(timezone.utc) - timedelta(days=1)
+    db_session.commit()
+
+    for i in range(3):
+        assert _create_ghost(client, headers, org.id, f"Employee {i}").status_code == 201
+
+    fourth = _create_ghost(client, headers, org.id, "Employee 3")
+    assert fourth.status_code == 402, fourth.text
+    assert fourth.json()["detail"]["code"] == "plan_limit_exceeded"
+
+
+def test_billing_status_and_checkout_for_coach_client_org(client, db_session):
+    """Client org manager sees coach's effective plan/status without coach's card details or checkout access."""
+    from auth import create_access_token
+
+    coach_headers, coach_id = _register_coach(client, db_session, email="billing-coach@example.com")
+    coach_org = _get_coach_org(db_session, coach_id)
+    coach_org.plan = PlanTier.PRO
+    coach_org.subscription_status = SubscriptionStatus.ACTIVE
+    coach_org.trial_ends_at = None
+    coach_org.payment_method_last4 = "4242"
+    coach_org.current_period_end = datetime.now(timezone.utc) + timedelta(days=30)
+    db_session.commit()
+
+    client_org = _create_client_org(client, coach_headers, "Managed Client").json()
+    mgr_res = client.post(
+        "/api/users",
+        json={
+            "email": "managed-mgr@example.com",
+            "password": "password123",
+            "full_name": "Managed Manager",
+            "role": "manager",
+        },
+        headers={**coach_headers, "X-Organization-Id": str(client_org["id"])},
+    )
+    assert mgr_res.status_code == 201, mgr_res.text
+    mgr_headers = {"Authorization": f"Bearer {create_access_token({'sub': str(mgr_res.json()['id'])})}"}
+
+    status_res = client.get("/api/billing/status", headers=mgr_headers)
+    assert status_res.status_code == 200, status_res.text
+    data = status_res.json()
+    assert data["plan"] == "pro"
+    assert data["subscription_status"] == "active"
+    assert data["enabled"] is False
+    assert data["plans"] == []
+    assert data["payment_method_last4"] is None
+    assert data["current_period_end"] is None
+
+    checkout_res = client.post("/api/billing/checkout", json={"plan": "pro"}, headers=mgr_headers)
+    assert checkout_res.status_code == 403
+    portal_res = client.get("/api/billing/portal", headers=mgr_headers)
+    assert portal_res.status_code == 403
+
+
+def test_guest_free_coach_access_does_not_override_company_pro_or_trial(client, db_session):
+    """A guest FREE coach added via OrganizationAccess cannot restrict an independent PRO/trialing company;
+    inactive coaches are ignored in favor of active coaches."""
+    from models import OrganizationAccess
+
+    # 1. Independent company on active trial with guest FREE coach -> stays unlimited
+    company_headers, company_admin_id = _register_personal_admin(
+        client, db_session, email="indie-trial@example.com"
+    )
+    company_org = _get_coach_org(db_session, company_admin_id)
+
+    _, free_coach_id = _register_coach(client, db_session, email="guest-free-coach@example.com")
+    _end_trial(db_session, free_coach_id)
+    db_session.add(OrganizationAccess(user_id=free_coach_id, organization_id=company_org.id))
+    db_session.commit()
+
+    for i in range(4):
+        assert _create_ghost(client, company_headers, company_org.id, f"Trial Staff {i}").status_code == 201
+
+    # 2. Same company moves to PRO after trial expiry -> guest FREE coach still cannot block it
+    company_org.plan = PlanTier.PRO
+    company_org.subscription_status = SubscriptionStatus.ACTIVE
+    company_org.trial_ends_at = None
+    db_session.commit()
+    assert _create_ghost(client, company_headers, company_org.id, "Pro Staff 5").status_code == 201
+
+    # 3. Inactive FREE coach on a coach client org is skipped in favor of active PRO coach
+    pro_headers, pro_coach_id = _register_coach(client, db_session, email="active-pro-coach@example.com")
+    pro_org = _get_coach_org(db_session, pro_coach_id)
+    pro_org.plan = PlanTier.PRO
+    pro_org.subscription_status = SubscriptionStatus.ACTIVE
+    pro_org.trial_ends_at = None
+
+    free_coach = db_session.query(User).filter(User.id == free_coach_id).first()
+    free_coach.is_active = False
+
+    client_org = Organization(name="Shared Client", is_workspace=False)
+    db_session.add(client_org)
+    db_session.flush()
+    db_session.add(OrganizationAccess(user_id=free_coach_id, organization_id=client_org.id))
+    db_session.add(OrganizationAccess(user_id=pro_coach_id, organization_id=client_org.id))
+    db_session.commit()
+
+    from services.plan_limits import resolve_billing_organization
+
+    client_mgr = User(
+        email="shared-mgr@example.com",
+        hashed_password="x",
+        full_name="Shared Mgr",
+        role=UserRole.MANAGER,
+        organization_id=client_org.id,
+    )
+    db_session.add(client_mgr)
+    db_session.commit()
+    resolved = resolve_billing_organization(db_session, client_mgr)
+    assert resolved is not None
+    assert resolved.id == pro_org.id
+
+
+def test_billing_endpoints_reject_regular_user_with_403(client, db_session):
+    """Regular USER members cannot access billing status, checkout, portal, or callback."""
+    from auth import create_access_token
+
+    headers, admin_id = _register_personal_admin(client, db_session, email="rbac-owner@example.com")
+    org = _get_coach_org(db_session, admin_id)
+    member_res = _create_direct_user(client, headers, "regular-emp@example.com", "Regular Employee", role="user")
+    assert member_res.status_code == 201, member_res.text
+    user_headers = {"Authorization": f"Bearer {create_access_token({'sub': str(member_res.json()['id'])})}"}
+
+    assert client.get("/api/billing/status", headers=user_headers).status_code == 403
+    assert client.post("/api/billing/checkout", json={"plan": "pro"}, headers=user_headers).status_code == 403
+    assert client.get("/api/billing/portal", headers=user_headers).status_code == 403
+    assert (
+        client.post(
+            "/api/billing/checkout/callback",
+            json={"organization_id": org.id, "session_id": "fake_1", "outcome": "success"},
+            headers=user_headers,
+        ).status_code
+        == 403
+    )
