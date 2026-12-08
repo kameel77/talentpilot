@@ -1,10 +1,11 @@
 """Teams router for CRUD operations."""
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 from typing import List
 
 from database import get_db
-from models import User, Team, UserRole, OrganizationAccess, Organization, UserTalent, Talent
+from models import User, Team, UserRole, OrganizationAccess, Organization, UserTalent, Talent, user_teams
 from services.email_service import send_team_added_email
 from services.smart_replace_service import perform_smart_replace
 from services.team_graph_service import compute_team_intelligence
@@ -710,19 +711,35 @@ def add_team_member(
             detail="User account must be active to be added directly; use an invitation for inactive or pending ghost accounts",
         )
 
+    user_summary = AddTeamMemberUser(
+        id=target_user.id,
+        full_name=target_user.full_name,
+        email=target_user.email,
+    )
     already_member = target_user in team.members
     if not already_member:
         team.members.append(target_user)
-        db.commit()
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            membership_exists = (
+                db.query(user_teams)
+                .filter(
+                    user_teams.c.user_id == user_summary.id,
+                    user_teams.c.team_id == team_id,
+                )
+                .first()
+                is not None
+            )
+            if not membership_exists:
+                raise
+            already_member = True
 
     return AddTeamMemberResponse(
         message="User is already a member of this team" if already_member else "Member added to team successfully",
         already_member=already_member,
-        user=AddTeamMemberUser(
-            id=target_user.id,
-            full_name=target_user.full_name,
-            email=target_user.email,
-        ),
+        user=user_summary,
     )
 
 
