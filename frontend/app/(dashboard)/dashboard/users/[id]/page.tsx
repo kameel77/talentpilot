@@ -253,7 +253,6 @@ export default function UserProfilePage() {
             return;
         }
         setProfileLinkCopyFallbackUrl(url);
-        window.prompt(t('copyProfileLinkManual'), url);
     };
     const [conflictData, setConflictData] = useState<{
         existingUser: { id: number; full_name: string; email: string };
