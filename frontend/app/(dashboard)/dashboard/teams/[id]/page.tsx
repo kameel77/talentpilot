@@ -524,7 +524,12 @@ export default function TeamDetailPage() {
                                     <Input
                                         id="name"
                                         value={memberForm.name}
-                                        onChange={(e) => setMemberForm({...memberForm, name: e.target.value})}
+                                        onChange={(e) => {
+                                            setMemberForm({...memberForm, name: e.target.value});
+                                            if (existingMemberCandidate) {
+                                                setExistingMemberCandidate(null);
+                                            }
+                                        }}
                                         required
                                     />
                                 </div>

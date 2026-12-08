@@ -112,6 +112,23 @@ class TestAddExistingTeamMember:
             )
             assert res_repeat.status_code == 200, res_repeat.text
             assert res_repeat.json()["already_member"] is True
+
+            # Manager actually adds another active colleague to team_2 (not just idempotent repeat) -> 200
+            colleague_2 = _seed_user(
+                db_session,
+                email="colleague2@alpha.pl",
+                organization_id=org.id,
+                role=UserRole.USER,
+                full_name="Anna Kolega",
+            )
+            res_mgr_add = client.post(
+                f"/api/teams/{team_2.id}/members",
+                headers=_auth_headers(manager),
+                json={"user_id": colleague_2.id},
+            )
+            assert res_mgr_add.status_code == 200, res_mgr_add.text
+            assert res_mgr_add.json()["already_member"] is False
+            assert res_mgr_add.json()["user"]["id"] == colleague_2.id
             mock_send_email.assert_not_called()
 
         db_session.expire_all()
@@ -303,9 +320,40 @@ class TestAddExistingTeamMember:
         )
         assert res_inactive.status_code == 409, res_inactive.text
         detail_inactive = res_inactive.json()["detail"]
-        assert detail_inactive["code"] == "USER_INACTIVE"
-        assert "inactive" in detail_inactive["message"].lower()
+        assert detail_inactive["code"] == "USER_EXISTS_NOT_ADDABLE"
+        assert "cannot be added directly" in detail_inactive["message"].lower()
         assert "existing_user" not in detail_inactive
+
+        # 2b. Active ghost (is_ghost=True, is_active=True) same-org -> 409 USER_EXISTS_NOT_ADDABLE without existing_user,
+        # and direct /teams/{id}/members returns 400
+        active_ghost = _seed_user(
+            db_session,
+            email="active-ghost@inva.pl",
+            organization_id=org_a.id,
+            role=UserRole.USER,
+            is_active=True,
+            is_ghost=True,
+            full_name="Active Ghost A",
+        )
+        res_active_ghost = client.post(
+            "/api/invitations/ghost",
+            headers=_auth_headers(admin_a),
+            json={"email": active_ghost.email, "full_name": "Active Ghost A", "team_id": team_a.id},
+        )
+        assert res_active_ghost.status_code == 409, res_active_ghost.text
+        detail_ag = res_active_ghost.json()["detail"]
+        assert detail_ag["code"] == "USER_EXISTS_NOT_ADDABLE"
+        assert "cannot be added directly" in detail_ag["message"].lower()
+        assert "inactive" not in detail_ag["message"].lower()
+        assert "existing_user" not in detail_ag
+        assert (
+            client.post(
+                f"/api/teams/{team_a.id}/members",
+                headers=_auth_headers(admin_a),
+                json={"user_id": active_ghost.id},
+            ).status_code
+            == 400
+        )
 
         # 3. Foreign org -> 403 without leaking foreign user PII
         res_foreign = client.post(
@@ -329,6 +377,7 @@ class TestAddExistingTeamMember:
 
         admin = _seed_user(db_session, email="admin@edge.pl", organization_id=org.id, role=UserRole.ADMIN)
         ws_admin = _seed_user(db_session, email="wsadmin@edge.pl", organization_id=ws_org.id, role=UserRole.ADMIN)
+        ws_coach = _seed_user(db_session, email="wscoach@edge.pl", organization_id=ws_org.id, role=UserRole.COACH)
         colleague = _seed_user(db_session, email="colleague@edge.pl", organization_id=org.id, role=UserRole.USER)
 
         assert (
@@ -351,6 +400,14 @@ class TestAddExistingTeamMember:
             client.post(
                 f"/api/teams/{ws_team.id}/members",
                 headers=_auth_headers(ws_admin),
+                json={"user_id": ws_admin.id},
+            ).status_code
+            == 400
+        )
+        assert (
+            client.post(
+                f"/api/teams/{ws_team.id}/members",
+                headers=_auth_headers(ws_coach),
                 json={"user_id": ws_admin.id},
             ).status_code
             == 400

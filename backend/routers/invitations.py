@@ -146,13 +146,14 @@ def create_ghost_invite(
         if not existing_user.is_ghost or existing_user.is_active:
             is_active_real = bool(existing_user.is_active and not existing_user.is_ghost)
             detail: dict = {
-                "code": "ACTIVE_USER_EXISTS" if is_active_real else "USER_INACTIVE",
+                "code": "ACTIVE_USER_EXISTS" if is_active_real else "USER_EXISTS_NOT_ADDABLE",
                 "message": (
                     "User with this email already exists and is active"
                     if is_active_real
-                    else "User with this email already exists and is inactive"
+                    else "User with this email already exists and cannot be added directly"
                 ),
             }
+            # defense-in-depth: never expose existing_user across org/access boundaries
             if (
                 is_active_real
                 and existing_user.organization_id == target_org_id
