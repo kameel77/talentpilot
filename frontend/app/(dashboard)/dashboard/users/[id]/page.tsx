@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 
 import { useTranslations } from "next-intl";
+import { copyTextToClipboard } from "@/lib/clipboard";
 import { isPlaceholderEmail, getApiErrorMessage } from "@/lib/utils";
 import { getLocaleFromCookie } from "@/lib/locale";
 import { Button } from "@/components/ui/button";
@@ -238,18 +239,21 @@ export default function UserProfilePage() {
     const [editProfileSaving, setEditProfileSaving] = useState(false);
     const [editProfileError, setEditProfileError] = useState('');
     const [profileLinkCopied, setProfileLinkCopied] = useState(false);
+    const [profileLinkCopyFallbackUrl, setProfileLinkCopyFallbackUrl] = useState<string | null>(null);
 
     const publicHandle = user?.public_slug || user?.public_token || null;
     const handleCopyProfileLink = async () => {
         if (!publicHandle) return;
         const url = `${window.location.origin}/aboutme/${publicHandle}`;
-        try {
-            await navigator.clipboard.writeText(url);
+        const copied = await copyTextToClipboard(url);
+        if (copied) {
+            setProfileLinkCopyFallbackUrl(null);
             setProfileLinkCopied(true);
             setTimeout(() => setProfileLinkCopied(false), 2000);
-        } catch {
-            // clipboard unavailable
+            return;
         }
+        setProfileLinkCopyFallbackUrl(url);
+        window.prompt(t('copyProfileLinkManual'), url);
     };
     const [conflictData, setConflictData] = useState<{
         existingUser: { id: number; full_name: string; email: string };
@@ -795,11 +799,17 @@ export default function UserProfilePage() {
                                     </>
                                 ) : (
                                     <>
-                                        {t('generateProfileLink')}
+                                        {t('copyProfileLink')}
                                         <Copy className="h-4 w-4" />
                                     </>
                                 )}
                             </Button>
+                            {profileLinkCopyFallbackUrl && (
+                                <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900">
+                                    <p className="font-medium mb-1">{t('copyProfileLinkManual')}</p>
+                                    <p className="select-all break-all font-mono">{profileLinkCopyFallbackUrl}</p>
+                                </div>
+                            )}
                         </Card>
                     </div>
                 </div>

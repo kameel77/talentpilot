@@ -28,6 +28,7 @@ from services.assistant_service import (
     get_embedding,
     get_user_talents,
     matched_query_id_in_scope,
+    normalize_render_mode,
     retrieve_instruction,
     retrieve_knowledge,
     stream_answer_chunks,
@@ -196,6 +197,7 @@ def query_qa(
         # Intent classification: classify question → retrieve matching instruction
         intent = classify_intent(db, request.question, language)
         instruction, render_mode = retrieve_instruction(db, intent, language)
+        render_mode = normalize_render_mode(render_mode, default="freeform")
         logger.info(f"--- INTENT: {intent}, RENDER_MODE: {render_mode}, INSTRUCTION: {'found' if instruction else 'none'} ---")
 
         answer_text, model_name = generate_answer(
@@ -301,6 +303,7 @@ def query_qa_stream(
 
         intent = classify_intent(db, request.question, language)
         instruction, render_mode = retrieve_instruction(db, intent, language)
+        render_mode = normalize_render_mode(render_mode, default="freeform")
         logger.info(f"--- STREAM INTENT: {intent}, RENDER_MODE: {render_mode} ---")
 
         streaming_enabled = get_setting(db, "qa_streaming_enabled").lower() == "true"
@@ -455,7 +458,7 @@ def get_history(
     
     history = []
     for q, a in results:
-        mode = a.render_mode or "structured"
+        mode = normalize_render_mode(a.render_mode, default="structured")
         if mode == "structured":
             parsed_answer = parse_structured_answer(a.answer_text)
         else:

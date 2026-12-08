@@ -13,14 +13,24 @@ from sqlalchemy import or_, func
 from sqlalchemy.orm import Session
 
 from config import settings
-from models import GeneratedAnswer, KnowledgeItem, Talent, TalentTranslation, User, UserQuery, UserTalent
+from models import ALLOWED_RENDER_MODES, GeneratedAnswer, KnowledgeItem, Talent, TalentTranslation, User, UserQuery, UserTalent
 from services.settings_service import get_setting
 
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_LANGUAGE = "pl"
+DEFAULT_RENDER_MODE = "freeform"
 TOP_K_SOURCES_DEFAULT = 8
+
+
+def normalize_render_mode(value: object, *, default: str = DEFAULT_RENDER_MODE) -> str:
+    """Normalize a render_mode string against ALLOWED_RENDER_MODES."""
+    if isinstance(value, str):
+        normalized = value.strip().lower()
+        if normalized in ALLOWED_RENDER_MODES:
+            return normalized
+    return default
 
 
 def get_openrouter_client() -> OpenAI:
@@ -220,10 +230,18 @@ def retrieve_instruction(db: Session, intent: str, language: str) -> tuple[str |
     )
     if instruction:
         meta = instruction.metadata_json or {}
-        render_mode = meta.get("render_mode", "freeform")
+        raw_render_mode = meta.get("render_mode", DEFAULT_RENDER_MODE)
+        render_mode = normalize_render_mode(raw_render_mode, default=DEFAULT_RENDER_MODE)
+        if raw_render_mode != render_mode:
+            logger.warning(
+                "Invalid render_mode %r on KnowledgeItem id=%s; falling back to %s",
+                raw_render_mode,
+                instruction.id,
+                render_mode,
+            )
         logger.info(f"Retrieved instruction for intent '{intent}': {instruction.title} (render_mode={render_mode})")
         return instruction.content, render_mode
-    return None, "freeform"
+    return None, DEFAULT_RENDER_MODE
 
 
 def build_prompt(

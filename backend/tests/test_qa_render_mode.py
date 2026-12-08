@@ -1,4 +1,5 @@
 """Tests for persistent GeneratedAnswer.render_mode (KAM-507 / S0.3) and team UI RBAC."""
+import json
 from pathlib import Path
 
 import pytest
@@ -13,6 +14,7 @@ from config import settings
 from models import (
     GallupDomain,
     GeneratedAnswer,
+    KnowledgeItem,
     Organization,
     Talent,
     TalentTranslation,
@@ -21,6 +23,7 @@ from models import (
     UserRole,
     UserTalent,
 )
+from services.assistant_service import normalize_render_mode, retrieve_instruction
 
 
 def _auth_headers(user: User) -> dict[str, str]:
@@ -158,6 +161,152 @@ class TestQARenderModePersistence:
         assert items[0]["answer"]["talent"] == "Osiąganie"
         assert items[0]["answer"]["competency"] == "Dowożenie celów"
         assert items[0]["answer"]["actions"] == ["Ustal jasny termin."]
+
+    @pytest.mark.parametrize(
+        "raw_mode",
+        [
+            "unknown_mode",
+            "x" * 64,
+            "Structured; DROP TABLE generated_answers;",
+        ],
+    )
+    def test_invalid_or_oversized_render_mode_is_sanitized_before_persist(
+        self, client, db_session, monkeypatch, raw_mode
+    ):
+        _, user = _seed_user_with_talent(db_session)
+        _patch_qa_pipeline(monkeypatch, db_session, render_mode=raw_mode, answer_text="Swobodny tekst.")
+
+        resp = client.post(
+            "/api/v1/qa/query",
+            json={"question": "Test trybu?", "context": "self", "language": "pl"},
+            headers=_auth_headers(user),
+        )
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["render_mode"] == "freeform"
+
+        saved = db_session.query(GeneratedAnswer).filter(GeneratedAnswer.id == body["answer_id"]).first()
+        assert saved is not None
+        assert saved.render_mode == "freeform"
+        assert len(saved.render_mode) <= 32
+
+        hist_resp = client.get("/api/v1/qa/history", headers=_auth_headers(user))
+        assert hist_resp.status_code == 200
+        assert hist_resp.json()[0]["render_mode"] == "freeform"
+
+    def test_stream_query_oversized_render_mode_is_sanitized_before_persist(self, client, db_session, monkeypatch):
+        _, user = _seed_user_with_talent(db_session)
+        _patch_qa_pipeline(monkeypatch, db_session, render_mode="x" * 64, answer_text="Swobodny tekst ze streamu.")
+
+        resp = client.post(
+            "/api/v1/qa/query/stream",
+            json={"question": "Stream test trybu?", "context": "self", "language": "pl"},
+            headers=_auth_headers(user),
+        )
+        assert resp.status_code == 200
+        assert '"render_mode": "freeform"' in resp.text
+
+        saved = db_session.query(GeneratedAnswer).first()
+        assert saved is not None
+        assert saved.render_mode == "freeform"
+        assert len(saved.render_mode) <= 32
+
+    def test_normalize_render_mode_whitelist(self):
+        assert normalize_render_mode("structured") == "structured"
+        assert normalize_render_mode(" Freeform ") == "freeform"
+        assert normalize_render_mode("STRUCTURED") == "structured"
+        assert normalize_render_mode("invalid") == "freeform"
+        assert normalize_render_mode("x" * 100) == "freeform"
+        assert normalize_render_mode(None) == "freeform"
+        assert normalize_render_mode(123, default="structured") == "structured"
+
+    def test_admin_knowledge_rejects_invalid_and_normalizes_valid_render_mode(self, client, db_session, monkeypatch):
+        org, _ = _seed_user_with_talent(db_session)
+        admin = User(
+            email="superadmin@rendermode.test",
+            hashed_password=hash_password("password123"),
+            full_name="Super Admin",
+            role=UserRole.ADMIN,
+            is_superadmin=True,
+            is_active=True,
+            organization_id=org.id,
+        )
+        db_session.add(admin)
+        db_session.commit()
+        db_session.refresh(admin)
+
+        monkeypatch.setattr("routers.admin.get_embedding", lambda _db, _txt: [0.1] * 1536)
+
+        bad_resp = client.post(
+            "/api/admin/knowledge",
+            json={
+                "title": "Bad mode",
+                "category": "custom_intent",
+                "section": "instructions",
+                "content": "Instrukcja",
+                "language": "pl",
+                "metadata_json": {"render_mode": "x" * 40},
+            },
+            headers=_auth_headers(admin),
+        )
+        assert bad_resp.status_code == 422
+
+        bad_unknown = client.post(
+            "/api/admin/knowledge",
+            json={
+                "title": "Unknown mode",
+                "category": "custom_intent",
+                "section": "instructions",
+                "content": "Instrukcja",
+                "language": "pl",
+                "metadata_json": {"render_mode": "custom_card"},
+            },
+            headers=_auth_headers(admin),
+        )
+        assert bad_unknown.status_code == 422
+
+        ok_resp = client.post(
+            "/api/admin/knowledge",
+            json={
+                "title": "Valid mode",
+                "category": "custom_intent",
+                "section": "instructions",
+                "content": "Instrukcja",
+                "language": "pl",
+                "metadata_json": {"render_mode": " Structured "},
+            },
+            headers=_auth_headers(admin),
+        )
+        assert ok_resp.status_code == 200
+        created = ok_resp.json()
+        assert created["metadata_json"]["render_mode"] == "structured"
+
+        patch_bad = client.patch(
+            f"/api/admin/knowledge/{created['id']}",
+            json={"metadata_json": {"render_mode": "too_long_" * 6}},
+            headers=_auth_headers(admin),
+        )
+        assert patch_bad.status_code == 422
+
+        # Register json_extract_path_text on SQLite so retrieve_instruction runs end-to-end
+        raw_conn = db_session.connection().connection
+        raw_conn.create_function(
+            "json_extract_path_text",
+            2,
+            lambda raw_json, key: json.loads(raw_json).get(key) if raw_json else None,
+        )
+
+        # Verify retrieve_instruction sanitizes pre-existing legacy/invalid DB metadata
+        item = db_session.query(KnowledgeItem).filter(KnowledgeItem.id == created["id"]).first()
+        item.metadata_json = {"render_mode": "Freeform"}
+        db_session.commit()
+        _, mode_ci = retrieve_instruction(db_session, "custom_intent", "pl")
+        assert mode_ci == "freeform"
+
+        item.metadata_json = {"render_mode": "x" * 64}
+        db_session.commit()
+        _, mode_fallback = retrieve_instruction(db_session, "custom_intent", "pl")
+        assert mode_fallback == "freeform"
 
 
 class TestTeamMemberModificationRBAC:
