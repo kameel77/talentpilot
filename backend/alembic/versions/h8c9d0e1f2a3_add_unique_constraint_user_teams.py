@@ -22,6 +22,10 @@ _CONSTRAINT_NAME = "uq_user_teams_user_team"
 def upgrade() -> None:
     bind = op.get_bind()
 
+    if bind.dialect.name == "postgresql":
+        # Prevent concurrent inserts between deduplication and ADD CONSTRAINT.
+        op.execute("LOCK TABLE user_teams IN SHARE ROW EXCLUSIVE MODE")
+
     # Remove malformed rows lacking either foreign key before enforcing NOT NULL.
     op.execute("DELETE FROM user_teams WHERE user_id IS NULL OR team_id IS NULL")
 
