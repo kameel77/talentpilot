@@ -375,22 +375,20 @@ def find_similar_query(
     embedding: list[float],
     language: str,
     target_user_id: int,
+    user_id: int,
     threshold: float = 0.9,
-    user_id: int | None = None,
 ) -> UserQuery | None:
-    """Find a semantically similar query scoped to organization, language, target_user, and optional asker."""
+    """Find a semantically similar query scoped to organization, language, target_user, and asker."""
     max_distance = 1 - threshold
-    filters = [
-        UserQuery.organization_id == organization_id,
-        UserQuery.language == language,
-        UserQuery.target_user_id == target_user_id,
-        UserQuery.embedding.cosine_distance(embedding) <= max_distance,
-    ]
-    if user_id is not None:
-        filters.append(UserQuery.user_id == user_id)
     return (
         db.query(UserQuery)
-        .filter(*filters)
+        .filter(
+            UserQuery.organization_id == organization_id,
+            UserQuery.language == language,
+            UserQuery.target_user_id == target_user_id,
+            UserQuery.user_id == user_id,
+            UserQuery.embedding.cosine_distance(embedding) <= max_distance,
+        )
         .order_by(UserQuery.embedding.cosine_distance(embedding))
         .first()
     )

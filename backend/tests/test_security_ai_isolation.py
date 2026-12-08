@@ -111,8 +111,8 @@ def _patch_sqlite_ai_pipeline(monkeypatch, db_session, *, answer_prefix="Talent:
         _embedding,
         language,
         target_user_id,
+        user_id,
         threshold=0.9,
-        user_id=None,
     ):
         captured["find_similar_calls"].append(
             {

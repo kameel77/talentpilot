@@ -704,7 +704,8 @@ class TestQaAndTipsIntegration:
         assert "&lt;/user_manual_data&gt;" in synergy["messages"][1]["content"]
         assert "<subject_profile_data>" in synergy["messages"][1]["content"]
 
-    def test_qa_router_validates_explicit_team_id(self, client, db_session, monkeypatch):
+    @pytest.mark.parametrize("endpoint", ["/api/v1/qa/query", "/api/v1/qa/query/stream"])
+    def test_qa_router_validates_explicit_team_id(self, client, db_session, monkeypatch, endpoint):
         talents = _seed_34_talents(db_session)
         org_a = Organization(name="QATeam A")
         org_b = Organization(name="QATeam B")
@@ -746,10 +747,20 @@ class TestQaAndTipsIntegration:
         db_session.add_all([valid_team, other_team, foreign_team])
         db_session.commit()
 
+        captured_prompts = []
         mock_client = MagicMock()
-        resp_ok = MagicMock()
-        resp_ok.choices = [MagicMock(message=MagicMock(content="OK"))]
-        mock_client.chat.completions.create.return_value = resp_ok
+
+        def fake_create(**kwargs):
+            captured_prompts.append(kwargs["messages"][1]["content"])
+            if kwargs.get("stream"):
+                chunk = MagicMock()
+                chunk.choices = [MagicMock(delta=MagicMock(content="OK"))]
+                return iter([chunk])
+            resp_ok = MagicMock()
+            resp_ok.choices = [MagicMock(message=MagicMock(content="OK"))]
+            return resp_ok
+
+        mock_client.chat.completions.create.side_effect = fake_create
 
         monkeypatch.setattr("routers.qa.get_embedding", lambda _db, _q: [0.1] * 1536)
         monkeypatch.setattr("routers.qa.retrieve_knowledge", lambda _db, _o, _e, _l: [])
@@ -757,17 +768,21 @@ class TestQaAndTipsIntegration:
         monkeypatch.setattr("routers.qa.retrieve_instruction", lambda _db, _i, _l: (None, "freeform"))
         monkeypatch.setattr("services.assistant_service.get_openrouter_client", lambda: mock_client)
 
+        from sqlalchemy.orm import sessionmaker
+        monkeypatch.setattr(qa_router, "SessionLocal", sessionmaker(autocommit=False, autoflush=False, bind=db_session.get_bind()))
+
         # Valid team_id -> 200
         r_ok = client.post(
-            "/api/v1/qa/query",
+            endpoint,
             json={"context": "team", "target_user_id": member.id, "team_id": valid_team.id, "question": "Jak pomóc?"},
             headers=_auth_headers(leader, org_a.id),
         )
         assert r_ok.status_code == 200
+        assert captured_prompts and "Valid Squad" in captured_prompts[-1]
 
         # Nonexistent team_id -> 404
         r_404 = client.post(
-            "/api/v1/qa/query",
+            endpoint,
             json={"context": "team", "target_user_id": member.id, "team_id": 999999, "question": "Jak pomóc?"},
             headers=_auth_headers(leader, org_a.id),
         )
@@ -775,7 +790,7 @@ class TestQaAndTipsIntegration:
 
         # Foreign org team_id -> 403
         r_403 = client.post(
-            "/api/v1/qa/query",
+            endpoint,
             json={"context": "team", "target_user_id": member.id, "team_id": foreign_team.id, "question": "Jak pomóc?"},
             headers=_auth_headers(leader, org_a.id),
         )
@@ -783,7 +798,7 @@ class TestQaAndTipsIntegration:
 
         # Team without target user -> 400
         r_400 = client.post(
-            "/api/v1/qa/query",
+            endpoint,
             json={"context": "team", "target_user_id": member.id, "team_id": other_team.id, "question": "Jak pomóc?"},
             headers=_auth_headers(leader, org_a.id),
         )
@@ -791,7 +806,7 @@ class TestQaAndTipsIntegration:
 
         # USER who is not a member of valid_team -> 403 (even if querying self!)
         r_user_403 = client.post(
-            "/api/v1/qa/query",
+            endpoint,
             json={"context": "self", "team_id": valid_team.id, "question": "Jak pomóc?"},
             headers=_auth_headers(outsider, org_a.id),
         )

@@ -305,28 +305,28 @@ def build_dyadic_delta(
     if language == "en":
         lines.append(f"Dominant domains: observer={obs_dom_name}, subject={tgt_dom_name}.")
         if bridges:
-            b_str = ", ".join(f"{escape_xml(o['name'])} (#{o['rank']}/#{t['rank']})" for o, t in bridges[:5])
+            b_str = ", ".join(f"{sanitize_inline(o['name'])} (#{o['rank']}/#{t['rank']})" for o, t in bridges[:5])
             lines.append(f"Shared Top-10 bridges: {b_str}.")
         else:
             lines.append("Shared Top-10 bridges: none.")
         if obs_covers_tgt:
-            c_str = ", ".join(f"{escape_xml(o['name'])} (#{o['rank']} -> #{t['rank']})" for o, t in obs_covers_tgt[:4])
+            c_str = ", ".join(f"{sanitize_inline(o['name'])} (#{o['rank']} -> #{t['rank']})" for o, t in obs_covers_tgt[:4])
             lines.append(f"Observer Top-10 covers subject Bottom-5: {c_str}.")
         if tgt_covers_obs:
-            c_str = ", ".join(f"{escape_xml(t['name'])} (#{t['rank']} -> #{o['rank']})" for t, o in tgt_covers_obs[:4])
+            c_str = ", ".join(f"{sanitize_inline(t['name'])} (#{t['rank']} -> #{o['rank']})" for t, o in tgt_covers_obs[:4])
             lines.append(f"Subject Top-10 covers observer Bottom-5: {c_str}.")
     else:
         lines.append(f"Dominujące domeny: pytający={obs_dom_name}, osoba={tgt_dom_name}.")
         if bridges:
-            b_str = ", ".join(f"{escape_xml(o['name'])} (#{o['rank']}/#{t['rank']})" for o, t in bridges[:5])
+            b_str = ", ".join(f"{sanitize_inline(o['name'])} (#{o['rank']}/#{t['rank']})" for o, t in bridges[:5])
             lines.append(f"Wspólne mosty w Top 10: {b_str}.")
         else:
             lines.append("Wspólne mosty w Top 10: brak.")
         if obs_covers_tgt:
-            c_str = ", ".join(f"{escape_xml(o['name'])} (#{o['rank']} -> #{t['rank']})" for o, t in obs_covers_tgt[:4])
+            c_str = ", ".join(f"{sanitize_inline(o['name'])} (#{o['rank']} -> #{t['rank']})" for o, t in obs_covers_tgt[:4])
             lines.append(f"Top 10 pytającego pokrywa Bottom 5 osoby: {c_str}.")
         if tgt_covers_obs:
-            c_str = ", ".join(f"{escape_xml(t['name'])} (#{t['rank']} -> #{o['rank']})" for t, o in tgt_covers_obs[:4])
+            c_str = ", ".join(f"{sanitize_inline(t['name'])} (#{t['rank']} -> #{o['rank']})" for t, o in tgt_covers_obs[:4])
             lines.append(f"Top 10 osoby pokrywa Bottom 5 pytającego: {c_str}.")
 
     return truncate_to_budget("\n".join(lines), budget)
