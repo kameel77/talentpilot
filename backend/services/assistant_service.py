@@ -279,7 +279,8 @@ def retrieve_instruction(db: Session, intent: str, language: str) -> tuple[str |
         .filter(
             or_(
                 KnowledgeItem.section == "instructions",
-                func.json_extract_path_text(KnowledgeItem.metadata_json, "contentType") == "intent_prompt"
+                func.json_extract_path_text(KnowledgeItem.metadata_json, "content_type") == "intent_prompt",
+                func.json_extract_path_text(KnowledgeItem.metadata_json, "contentType") == "intent_prompt",
             ),
             KnowledgeItem.is_active.is_(True),
             KnowledgeItem.language == language,

@@ -365,8 +365,8 @@ def _build_metadata(explicit_meta: dict, category: str, tags: list[str]) -> dict
     # Auto-derive tags snapshot
     meta["tags"] = tags
 
-    # Clean up empty string values
-    return {k: v for k, v in meta.items() if v != "" and v != []}
+    # Clean up empty/null values
+    return {k: v for k, v in meta.items() if v is not None and v != "" and v != []}
 
 
 @router.get("/queries", response_model=list[QueryReviewResponse])
@@ -576,8 +576,12 @@ def update_knowledge(
     if payload.is_active is not None:
         knowledge_item.is_active = payload.is_active
     if payload.metadata_json is not None:
+        merged_meta = dict(knowledge_item.metadata_json or {})
+        merged_meta.update(payload.metadata_json)
+        if payload.category is not None and "category" not in payload.metadata_json:
+            merged_meta.pop("category", None)
         knowledge_item.metadata_json = _build_metadata(
-            payload.metadata_json,
+            merged_meta,
             payload.category or knowledge_item.category,
             payload.tags if payload.tags is not None else knowledge_item.tags,
         )

@@ -103,6 +103,14 @@ export function buildMetadataJson(form: KnowledgeFormState): Record<string, unkn
     return meta;
 }
 
+export function buildUpdateMetadataJson(form: KnowledgeFormState): Record<string, unknown> {
+    return {
+        domain: form.domain || "",
+        content_type: form.contentType || "",
+        render_mode: sanitizeRenderMode(form.renderMode),
+    };
+}
+
 export function extractFormFromEntry(entry: KnowledgeItem): KnowledgeFormState {
     const meta = (entry.metadata_json || {}) as Record<string, unknown>;
     return {
@@ -412,7 +420,7 @@ export function KnowledgeEntryManager({ section, title, description }: Knowledge
                 tags: editForm.tags,
                 content: editForm.content,
                 language: editForm.language,
-                metadata_json: buildMetadataJson(editForm),
+                metadata_json: buildUpdateMetadataJson(editForm),
             });
             setEntries((prev) => prev.map((entry) => (entry.id === entryId ? updated : entry)));
             cancelEditing();
