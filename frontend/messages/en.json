@@ -635,7 +635,17 @@
     "prompt1": "Difficult conversation with the team",
     "prompt2": "Priority conflict",
     "prompt3": "Delegating without micromanaging",
-    "prompt4": "Drop in motivation"
+    "prompt4": "Drop in motivation",
+    "newThread": "New conversation",
+    "threadsTitle": "Conversations",
+    "threadsDesc": "Resume previous conversations with Copilot.",
+    "noThreads": "No saved threads yet. Ask your first question to start.",
+    "deleteThread": "Delete thread",
+    "messagesCount": "{count} msgs",
+    "threadLoadError": "Failed to load conversation thread.",
+    "threadDeleteError": "Failed to delete conversation thread.",
+    "activeThreadBadge": "Thread #{id}",
+    "teamBadge": "Team"
   },
   "tips": {
     "title": "Actionable Insights",

@@ -1,17 +1,18 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, type MouseEvent } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { MessageCircle, Sparkles, Users, Loader2, Send } from "lucide-react";
+import { MessageCircle, Sparkles, Users, Loader2, Send, Plus, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
-import { api, tokenManager, QAAnswer, User, UserTalentResponse } from "@/lib/api";
+import { api, tokenManager, QAAnswer, QAThreadSummary, User, UserTalentResponse } from "@/lib/api";
 import { getLocaleFromCookie } from "@/lib/locale";
 import { ChatBubble, ContextCard, TeamMemberCard } from "@/components/qa/QAComponents";
 import { getRenderer } from "@/components/qa/QARenderers";
+import { cn } from "@/lib/utils";
 
 interface ChatMessage {
     role: "user" | "assistant";
@@ -39,11 +40,26 @@ export default function QACopilotPage() {
     const [context, setContext] = useState<"self" | "team">("self");
     const [question, setQuestion] = useState("");
     const [isLoading, setIsLoading] = useState(false);
+    const [isSending, setIsSending] = useState(false);
+    const [isLoadingThread, setIsLoadingThread] = useState(false);
     const [messages, setMessages] = useState<ChatMessage[]>([]);
+    const [threads, setThreads] = useState<QAThreadSummary[]>([]);
+    const [activeThreadId, setActiveThreadId] = useState<number | null>(null);
     const [myTalents, setMyTalents] = useState<string[]>([]);
     const [teamMembers, setTeamMembers] = useState<User[]>([]);
     const [selectedMember, setSelectedMember] = useState<User | null>(null);
     const [teamNames, setTeamNames] = useState<string[]>([]);
+    const threadSelectSeqRef = useRef(0);
+    const loadingThreadIdRef = useRef<number | null>(null);
+
+    const refreshThreads = async () => {
+        try {
+            const list = await api.qa.listThreads();
+            setThreads(list);
+        } catch (err) {
+            console.error("Failed to load conversation threads", err);
+        }
+    };
 
     useEffect(() => {
         const loadInitialData = async () => {
@@ -67,20 +83,7 @@ export default function QACopilotPage() {
                 });
                 setTeamNames(names);
 
-                try {
-                    const history = await api.qa.getHistory();
-                    setMessages(history.map(item => ({
-                        role: "assistant",
-                        content: `Historyczne pytanie: ${item.question}`,
-                        answer: item.answer,
-                        answer_raw: item.answer_raw || "",
-                        render_mode: item.render_mode || "structured",
-                        query_id: item.query_id,
-                        feedback_sent: true
-                    })));
-                } catch (hErr) {
-                    console.error("Failed to load history", hErr);
-                }
+                await refreshThreads();
             } catch (err) {
                 console.error("Failed to load initial data", err);
             }
@@ -88,12 +91,138 @@ export default function QACopilotPage() {
         loadInitialData();
     }, []);
 
+    const handleNewThread = () => {
+        if (isSending) return;
+        threadSelectSeqRef.current += 1;
+        loadingThreadIdRef.current = null;
+        setIsLoadingThread(false);
+        setActiveThreadId(null);
+        setMessages([]);
+        setQuestion("");
+    };
+
+    const handleContextSwitch = (nextContext: "self" | "team") => {
+        if (isSending || context === nextContext) return;
+        threadSelectSeqRef.current += 1;
+        loadingThreadIdRef.current = null;
+        setIsLoadingThread(false);
+        setContext(nextContext);
+        if (activeThreadId !== null) {
+            setActiveThreadId(null);
+            setMessages([]);
+        }
+        if (nextContext === "self") {
+            setSelectedMember(null);
+        }
+    };
+
+    const handleSelectMember = (member: User) => {
+        if (isSending) return;
+        if (selectedMember?.id !== member.id) {
+            threadSelectSeqRef.current += 1;
+            loadingThreadIdRef.current = null;
+            setIsLoadingThread(false);
+            if (activeThreadId !== null) {
+                setActiveThreadId(null);
+                setMessages([]);
+            }
+        }
+        setSelectedMember(member);
+    };
+
+    const handleSelectThread = async (threadSummary: QAThreadSummary) => {
+        if (isSending) return;
+        const seq = ++threadSelectSeqRef.current;
+        loadingThreadIdRef.current = threadSummary.id;
+        setIsLoadingThread(true);
+        try {
+            const detail = await api.qa.getThread(threadSummary.id);
+            if (seq !== threadSelectSeqRef.current) return;
+            setActiveThreadId(detail.id);
+            setContext(detail.context);
+
+            if (detail.context === "team" && detail.target_user_id) {
+                const matched = teamMembers.find((m) => m.id === detail.target_user_id);
+                if (matched) {
+                    setSelectedMember(matched);
+                } else {
+                    const currentUser = api.tokenManager.getUser();
+                    setSelectedMember({
+                        id: detail.target_user_id,
+                        email: "",
+                        full_name: detail.target_user_name ?? t("selectPerson"),
+                        role: "user",
+                        is_active: true,
+                        is_ghost: false,
+                        organization_id: currentUser?.organization_id ?? 0,
+                        created_at: detail.created_at,
+                    });
+                }
+            } else {
+                setSelectedMember(null);
+            }
+
+            const prefix = detail.context === "self"
+                ? t("answerPrefixSelf")
+                : t("answerPrefixTeam", { name: detail.target_user_name ?? "" });
+
+            setMessages(
+                detail.messages.map((m) => {
+                    if (m.role === "user") {
+                        return { role: "user", content: m.content };
+                    }
+                    return {
+                        role: "assistant",
+                        content: prefix,
+                        answer: m.answer ?? { talent: "", competency: "", actions: [], fallback: false },
+                        answer_raw: m.content,
+                        render_mode: m.render_mode || "structured",
+                        query_id: m.query_id ?? undefined,
+                        answer_id: m.answer_id ?? undefined,
+                        feedback_sent: m.feedback_sent,
+                    };
+                })
+            );
+        } catch (err) {
+            if (seq !== threadSelectSeqRef.current) return;
+            console.error("Failed to load thread", err);
+            alert(t("threadLoadError"));
+        } finally {
+            if (seq === threadSelectSeqRef.current) {
+                loadingThreadIdRef.current = null;
+                setIsLoadingThread(false);
+            }
+        }
+    };
+
+    const handleDeleteThread = async (threadId: number, e: MouseEvent) => {
+        e.stopPropagation();
+        if (isSending) return;
+        if (loadingThreadIdRef.current === threadId) {
+            threadSelectSeqRef.current += 1;
+            loadingThreadIdRef.current = null;
+            setIsLoadingThread(false);
+        }
+        try {
+            await api.qa.deleteThread(threadId);
+            setThreads((prev) => prev.filter((item) => item.id !== threadId));
+            if (activeThreadId === threadId) {
+                setActiveThreadId(null);
+                setMessages([]);
+            }
+        } catch (err) {
+            console.error("Failed to delete thread", err);
+            alert(t("threadDeleteError"));
+        }
+    };
+
     const handleSend = async () => {
-        if (!question.trim()) return;
+        if (!question.trim() || isSending || isLoadingThread || (context === "team" && !selectedMember)) return;
 
         const currentMsg = question;
         setQuestion("");
         setIsLoading(true);
+        setIsSending(true);
 
         const newMessages: ChatMessage[] = [
             ...messages,
@@ -105,7 +234,8 @@ export default function QACopilotPage() {
             context,
             question: currentMsg,
             target_user_id: context === "team" ? selectedMember?.id : undefined,
-            language: getLocaleFromCookie()
+            language: getLocaleFromCookie(),
+            thread_id: activeThreadId ?? undefined,
         };
 
         const assistantPrefix = context === "self"
@@ -115,9 +245,12 @@ export default function QACopilotPage() {
         const setAssistantMessage = (msg: ChatMessage) => setMessages([...newMessages, msg]);
 
         const applyFinalResponse = (res: {
-            query_id: number; answer_id: number; answer: QAAnswer;
+            query_id: number; answer_id: number; thread_id?: number | null; answer: QAAnswer;
             answer_raw?: string; render_mode?: string;
         }) => {
+            if (res.thread_id) {
+                setActiveThreadId(res.thread_id);
+            }
             setAssistantMessage({
                 role: "assistant",
                 content: assistantPrefix,
@@ -127,12 +260,18 @@ export default function QACopilotPage() {
                 query_id: res.query_id,
                 answer_id: res.answer_id
             });
+            void refreshThreads();
         };
 
         let streamedText = "";
 
         try {
             await api.qa.queryStream(payload, {
+                onMeta: (meta) => {
+                    if (meta.thread_id) {
+                        setActiveThreadId(meta.thread_id);
+                    }
+                },
                 onDelta: (text) => {
                     streamedText += text;
                     setIsLoading(false); // hide spinner as soon as tokens flow
@@ -159,6 +298,7 @@ export default function QACopilotPage() {
             }
         } finally {
             setIsLoading(false);
+            setIsSending(false);
         }
     };
 
@@ -191,8 +331,9 @@ export default function QACopilotPage() {
                         {isCoach ? t("subtitleCoach") : t("subtitle")}
                     </p>
                 </div>
-                <Button variant="outline" onClick={() => setMessages([])} className="gap-2">
-                    {t("clearChat")}
+                <Button variant="outline" onClick={handleNewThread} disabled={isSending} className="gap-2">
+                    <Plus className="h-4 w-4" />
+                    {t("newThread")}
                 </Button>
             </header>
 
@@ -203,7 +344,7 @@ export default function QACopilotPage() {
                     description={t("contextSelfDesc")}
                     highlight={t("contextSelfHighlight")}
                     active={context === "self"}
-                    onClick={() => setContext("self")}
+                    onClick={() => handleContextSwitch("self")}
                 />
                 <ContextCard
                     icon={<Users className="h-5 w-5" />}
@@ -211,7 +352,7 @@ export default function QACopilotPage() {
                     description={t("contextTeamDesc")}
                     highlight={t("contextTeamHighlight")}
                     active={context === "team"}
-                    onClick={() => setContext("team")}
+                    onClick={() => handleContextSwitch("team")}
                 />
             </section>
 
@@ -226,19 +367,30 @@ export default function QACopilotPage() {
                                     : t("chatDescTeam", { name: selectedMember?.full_name ?? t("selectPerson") })}
                             </CardDescription>
                         </div>
-                        <Badge variant="secondary" className="bg-blue-50 text-blue-700">MVP v1</Badge>
+                        <div className="flex items-center gap-2">
+                            {activeThreadId !== null && (
+                                <Badge variant="outline" className="border-blue-200 text-blue-700 bg-blue-50/60">
+                                    {t("activeThreadBadge", { id: activeThreadId })}
+                                </Badge>
+                            )}
+                            <Badge variant="secondary" className="bg-blue-50 text-blue-700">MVP v1</Badge>
+                        </div>
                     </CardHeader>
                     <CardContent className="flex-1 overflow-y-auto p-6 space-y-6">
-                        {messages.length === 0 && (
+                        {isLoadingThread ? (
+                            <div className="flex items-center justify-center h-full">
+                                <Loader2 className="h-6 w-6 animate-spin text-blue-600" />
+                            </div>
+                        ) : messages.length === 0 ? (
                             <div className="flex flex-col items-center justify-center h-full text-center space-y-4 opacity-60">
                                 <MessageCircle className="h-12 w-12 text-blue-200" />
                                 <p className="text-slate-500 max-w-xs">
                                     {t("noHistory")}
                                 </p>
                             </div>
-                        )}
+                        ) : null}
 
-                        {messages.map((msg, idx) => {
+                        {!isLoadingThread && messages.map((msg, idx) => {
                             const Renderer = getRenderer(msg.render_mode || "structured");
                             return (
                                 <div key={idx} className="space-y-4">
@@ -255,7 +407,7 @@ export default function QACopilotPage() {
                                                     teamNames={teamNames}
                                                 />
 
-                                                {!msg.feedback_sent && !msg.streaming && (
+                                                {!msg.feedback_sent && !msg.streaming && msg.query_id && msg.answer_id && (
                                                     <div className="mt-6 rounded-2xl border border-slate-200/80 bg-slate-50 p-4">
                                                         <div className="flex items-center justify-between">
                                                             <div>
@@ -318,7 +470,7 @@ export default function QACopilotPage() {
                             <Button
                                 size="icon"
                                 className="absolute bottom-3 right-3 h-8 w-8 rounded-full"
-                                disabled={isLoading || !question.trim() || (context === "team" && !selectedMember)}
+                                disabled={isSending || isLoadingThread || !question.trim() || (context === "team" && !selectedMember)}
                                 onClick={handleSend}
                             >
                                 <Send className="h-4 w-4" />
@@ -328,6 +480,73 @@ export default function QACopilotPage() {
                 </Card>
 
                 <div className="space-y-6">
+                    <Card className="border-slate-200/70 shadow-sm">
+                        <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
+                            <div>
+                                <CardTitle className="text-lg">{t("threadsTitle")}</CardTitle>
+                                <CardDescription>{t("threadsDesc")}</CardDescription>
+                            </div>
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                aria-label={t("newThread")}
+                                onClick={handleNewThread}
+                                disabled={isSending}
+                            >
+                                <Plus className="h-4 w-4" />
+                            </Button>
+                        </CardHeader>
+                        <CardContent className="space-y-2 max-h-[300px] overflow-y-auto pr-2">
+                            {threads.length === 0 ? (
+                                <p className="text-sm text-slate-500 italic">{t("noThreads")}</p>
+                            ) : (
+                                threads.map((thread) => {
+                                    const isActive = activeThreadId === thread.id;
+                                    return (
+                                        <div
+                                            key={thread.id}
+                                            className={cn(
+                                                "group flex items-start justify-between gap-2 rounded-xl border p-3 transition-all hover:border-blue-300",
+                                                isActive
+                                                    ? "border-blue-500 bg-blue-50/40 ring-1 ring-blue-500"
+                                                    : "border-slate-200/70 bg-white"
+                                            )}
+                                        >
+                                            <button
+                                                type="button"
+                                                onClick={() => handleSelectThread(thread)}
+                                                disabled={isSending}
+                                                className="min-w-0 flex-1 text-left cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                                            >
+                                                <p className="truncate text-sm font-medium text-slate-900">
+                                                    {thread.title}
+                                                </p>
+                                                <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                                                    <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
+                                                        {thread.context === "team"
+                                                            ? (thread.target_user_name ?? t("teamBadge"))
+                                                            : t("aboutMe")}
+                                                    </Badge>
+                                                    <span>{t("messagesCount", { count: thread.message_count })}</span>
+                                                </div>
+                                            </button>
+                                            <Button
+                                                variant="ghost"
+                                                size="icon"
+                                                disabled={isSending}
+                                                className="h-7 w-7 shrink-0 text-slate-400 hover:text-red-600"
+                                                aria-label={t("deleteThread")}
+                                                onClick={(e) => handleDeleteThread(thread.id, e)}
+                                            >
+                                                <Trash2 className="h-3.5 w-3.5" />
+                                            </Button>
+                                        </div>
+                                    );
+                                })
+                            )}
+                        </CardContent>
+                    </Card>
+
                     <Card className="border-slate-200/70 shadow-sm">
                         <CardHeader>
                             <CardTitle className="text-lg">{t("talentContext")}</CardTitle>
@@ -358,7 +577,7 @@ export default function QACopilotPage() {
                                         role={member.job_title || "Team Member"}
                                         talents={[]} // For now talents are not easily visible in list
                                         selected={selectedMember?.id === member.id}
-                                        onClick={() => setSelectedMember(member)}
+                                        onClick={() => handleSelectMember(member)}
                                     />
                                 ))}
                                 {teamMembers.length === 0 && <p className="text-sm text-slate-500">{t("noMembers")}</p>}

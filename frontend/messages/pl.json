@@ -635,7 +635,17 @@
     "prompt1": "Trudna rozmowa z zespołem",
     "prompt2": "Konflikt priorytetów",
     "prompt3": "Delegowanie bez mikrozarządzania",
-    "prompt4": "Spadek motywacji"
+    "prompt4": "Spadek motywacji",
+    "newThread": "Nowa rozmowa",
+    "threadsTitle": "Wątki rozmów",
+    "threadsDesc": "Wracaj do wcześniejszych rozmów z Copilotem.",
+    "noThreads": "Brak zapisanych wątków. Zadaj pierwsze pytanie, aby rozpocząć.",
+    "deleteThread": "Usuń wątek",
+    "messagesCount": "{count} wiad.",
+    "threadLoadError": "Nie udało się wczytać wątku.",
+    "threadDeleteError": "Nie udało się usunąć wątku.",
+    "activeThreadBadge": "Wątek #{id}",
+    "teamBadge": "Zespół"
   },
   "tips": {
     "title": "Actionable Insights",

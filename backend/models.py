@@ -529,3 +529,58 @@ class ApiKey(Base):
 
     # Relationships
     organization = relationship("Organization")
+
+
+class ConversationThread(Base):
+    """Multi-turn Q&A Copilot conversation thread scoped to owner and organization."""
+    __tablename__ = "conversation_threads"
+    __table_args__ = (
+        Index(
+            "ix_conversation_threads_owner_org_updated",
+            "user_id",
+            "organization_id",
+            "updated_at",
+        ),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True)
+    target_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    team_id = Column(Integer, ForeignKey("teams.id", ondelete="SET NULL"), nullable=True)
+    title = Column(String(255), nullable=False, default="")
+
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+    user = relationship("User", foreign_keys=[user_id])
+    target_user = relationship("User", foreign_keys=[target_user_id])
+    organization = relationship("Organization")
+    team = relationship("Team")
+    messages = relationship(
+        "ConversationMessage",
+        back_populates="thread",
+        cascade="all, delete-orphan",
+        order_by="ConversationMessage.id.asc()",
+    )
+
+
+class ConversationMessage(Base):
+    """Individual turn message inside a ConversationThread."""
+    __tablename__ = "conversation_messages"
+    __table_args__ = (
+        Index("ix_conversation_messages_thread_id", "thread_id", "id"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    thread_id = Column(Integer, ForeignKey("conversation_threads.id", ondelete="CASCADE"), nullable=False)
+    role = Column(String(20), nullable=False)  # "user" | "assistant"
+    content = Column(Text, nullable=False)
+    render_mode = Column(String(32), nullable=True)
+    query_id = Column(Integer, ForeignKey("user_queries.id", ondelete="SET NULL"), nullable=True)
+
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+    thread = relationship("ConversationThread", back_populates="messages")
+    query = relationship("UserQuery", foreign_keys=[query_id])

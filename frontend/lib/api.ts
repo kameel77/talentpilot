@@ -270,6 +270,7 @@ export interface QAAnswer {
 export interface QAQueryResponse {
     query_id: number;
     answer_id: number;
+    thread_id?: number | null;
     answer: QAAnswer;
     answer_raw: string;
     render_mode: string;
@@ -284,6 +285,42 @@ export interface QAHistoryItem {
     answer_raw: string;
     render_mode: string;
     created_at: string;
+}
+
+export interface QAThreadSummary {
+    id: number;
+    title: string;
+    context: 'self' | 'team';
+    target_user_id?: number | null;
+    target_user_name?: string | null;
+    team_id?: number | null;
+    message_count: number;
+    created_at: string;
+    updated_at?: string | null;
+}
+
+export interface QAThreadMessageItem {
+    id: number;
+    role: 'user' | 'assistant';
+    content: string;
+    render_mode?: string | null;
+    query_id?: number | null;
+    answer_id?: number | null;
+    answer?: QAAnswer | null;
+    feedback_sent: boolean;
+    created_at: string;
+}
+
+export interface QAThreadDetail {
+    id: number;
+    title: string;
+    context: 'self' | 'team';
+    target_user_id?: number | null;
+    target_user_name?: string | null;
+    team_id?: number | null;
+    created_at: string;
+    updated_at?: string | null;
+    messages: QAThreadMessageItem[];
 }
 
 export interface DomainDistribution {
@@ -1176,7 +1213,14 @@ export const api = {
 
     // QA v1
     qa: {
-        query: async (data: { context: string; question: string; target_user_id?: number; language?: string }): Promise<QAQueryResponse> => {
+        query: async (data: {
+            context: string;
+            question: string;
+            target_user_id?: number;
+            team_id?: number;
+            language?: string;
+            thread_id?: number;
+        }): Promise<QAQueryResponse> => {
             const response = await apiClient.post<QAQueryResponse>('/api/v1/qa/query', data);
             return response.data;
         },
@@ -1187,9 +1231,16 @@ export const api = {
          * Throws on transport/HTTP errors so the caller can fall back to query().
          */
         queryStream: async (
-            data: { context: string; question: string; target_user_id?: number; language?: string },
+            data: {
+                context: string;
+                question: string;
+                target_user_id?: number;
+                team_id?: number;
+                language?: string;
+                thread_id?: number;
+            },
             callbacks: {
-                onMeta?: (meta: { query_id: number; render_mode: string }) => void;
+                onMeta?: (meta: { query_id: number; render_mode: string; thread_id?: number | null }) => void;
                 onDelta: (text: string) => void;
                 onDone: (response: QAQueryResponse) => void;
             },
@@ -1217,6 +1268,20 @@ export const api = {
         getHistory: async (): Promise<QAHistoryItem[]> => {
             const response = await apiClient.get<QAHistoryItem[]>('/api/v1/qa/history');
             return response.data;
+        },
+
+        listThreads: async (): Promise<QAThreadSummary[]> => {
+            const response = await apiClient.get<QAThreadSummary[]>('/api/v1/qa/threads');
+            return response.data;
+        },
+
+        getThread: async (threadId: number): Promise<QAThreadDetail> => {
+            const response = await apiClient.get<QAThreadDetail>(`/api/v1/qa/threads/${threadId}`);
+            return response.data;
+        },
+
+        deleteThread: async (threadId: number): Promise<void> => {
+            await apiClient.delete(`/api/v1/qa/threads/${threadId}`);
         },
     },
 

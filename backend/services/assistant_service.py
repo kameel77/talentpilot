@@ -540,10 +540,15 @@ def discard_unanswered_query(db: Session, query_id: int) -> None:
     try:
         db.rollback()
         has_answer = db.query(GeneratedAnswer.id).filter(GeneratedAnswer.query_id == query_id).exists()
-        db.query(UserQuery).filter(UserQuery.id == query_id, ~has_answer).delete(
+        deleted = db.query(UserQuery).filter(UserQuery.id == query_id, ~has_answer).delete(
             synchronize_session=False
         )
         db.commit()
+        if deleted:
+            key = db.identity_key(UserQuery, (query_id,))
+            stale = db.identity_map.get(key)
+            if stale is not None:
+                db.expunge(stale)
     except Exception:
         db.rollback()
         logger.exception("Could not discard unanswered UserQuery %s", query_id)
