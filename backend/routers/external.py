@@ -22,6 +22,7 @@ from services.plan_limits import (
     coach_has_org_access,
     has_owning_admin,
     owning_coach,
+    primary_coach,
     resolve_billing_organization_for_org,
 )
 from auth import verify_api_key, hash_password
@@ -314,8 +315,18 @@ def provision_users(
                 )
             # Independent companies with an ADMIN owner always bill on their own
             # even when provisioned via a guest coach's API key (KAM-532);
-            # coach client orgs and admin-less targets bill to the coach (KAM-533).
-            billing_org = org if has_owning_admin(db, org) else key_billing_org
+            # admin-less targets (including paid orgs without ADMIN, KAM-533)
+            # bill to the primary coach's workspace so limit checks always match
+            # `_coach_counted_org_ids` (falling back to `key_billing_org`).
+            if has_owning_admin(db, org):
+                billing_org = org
+            else:
+                target_primary_coach = primary_coach(db, org)
+                billing_org = (
+                    target_primary_coach.organization
+                    if target_primary_coach is not None and target_primary_coach.organization is not None
+                    else key_billing_org
+                )
         else:
             resolved = resolve_billing_organization_for_org(db, org)
             # Non-coach child orgs provisioned via `provision/org-team` (not tied
