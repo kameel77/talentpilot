@@ -1816,3 +1816,68 @@ def test_billing_check_limit_and_parse_pdf_respect_active_org_header_for_guest_c
     assert client_orgs_check.status_code == 200, client_orgs_check.text
     assert client_orgs_check.json()["allowed"] is False
     assert client_orgs_check.json()["limit"] == 0
+
+
+def test_external_provision_users_with_guest_free_coach_key_uses_company_limit(
+    client, db_session, monkeypatch
+):
+    """External /provision/users with a guest FREE coach's API key enforces the
+    company's own 3-profile cap without consuming the FREE coach's own workspace slots."""
+    from models import ApiKey, OrganizationAccess, Team
+
+    monkeypatch.setattr(config.settings, "billing_provider", "fake")
+
+    _, company_admin_id = _register_personal_admin(
+        client, db_session, email="ext-guest-free-co-admin@example.com"
+    )
+    company_org = _get_coach_org(db_session, company_admin_id)
+    company_org.is_workspace = False
+    company_org.plan = PlanTier.FREE
+    company_org.subscription_status = SubscriptionStatus.FREE
+    company_org.trial_ends_at = None
+    company_team = Team(name="Company Free Team", organization_id=company_org.id)
+    db_session.add(company_team)
+
+    free_coach_headers, free_coach_id = _register_coach(
+        client, db_session, email="ext-guest-free-coach@example.com"
+    )
+    free_coach_org = _get_coach_org(db_session, free_coach_id)
+    _end_trial(db_session, free_coach_id)
+    db_session.flush()
+
+    db_session.add(OrganizationAccess(user_id=free_coach_id, organization_id=company_org.id))
+    db_session.add(
+        ApiKey(
+            key="ext_guest_free_coach_key",
+            name="Guest Free Coach App",
+            is_active=True,
+            organization_id=free_coach_org.id,
+        )
+    )
+    db_session.commit()
+
+    with patch("routers.external.send_invitation_email"):
+        res = client.post(
+            "/api/external/v1/provision/users",
+            json={
+                "org_id": company_org.id,
+                "team_id": company_team.id,
+                "users": [
+                    {"email": f"ext-free-co-emp-{i}@example.com", "full_name": f"Free Co Emp {i}"}
+                    for i in range(4)
+                ],
+            },
+            headers={"X-API-Key": "ext_guest_free_coach_key"},
+        )
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["created"] == 3
+    assert body["errors"] == 1
+    assert "402" in body["results"][3]["error"] or "plan_limit_exceeded" in body["results"][3]["error"]
+
+    # Company's 3 provisioned profiles did NOT eat the guest FREE coach's own 3-profile allowance
+    coach_check = client.get("/api/billing/check-limit?resource=profiles", headers=free_coach_headers)
+    assert coach_check.status_code == 200, coach_check.text
+    assert coach_check.json()["allowed"] is True
+    assert coach_check.json()["current"] == 0
+    assert coach_check.json()["limit"] == 3
