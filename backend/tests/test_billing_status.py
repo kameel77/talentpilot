@@ -108,3 +108,70 @@ def test_require_card_at_signup_is_reported_to_the_client(client, db_session, mo
 
     data = client.get("/api/billing/status", headers=headers).json()
     assert data["require_card_at_signup"] is True
+
+
+def test_status_limits_enforced_matrix_for_coach_and_non_coach(client, db_session, monkeypatch):
+    """KAM-534: limits_enforced reflects check_within_limit rules across role x provider."""
+    coach_headers, _ = _register_coach(client, db_session, email="matrix-coach@example.com")
+    admin_headers, _ = _register_admin(client, db_session, email="matrix-admin@example.com")
+
+    # Non-coach + disabled -> enabled=False, limits_enforced=False
+    monkeypatch.setattr(config.settings, "billing_provider", "disabled")
+    non_coach_disabled = client.get("/api/billing/status", headers=admin_headers)
+    assert non_coach_disabled.status_code == 200, non_coach_disabled.text
+    assert non_coach_disabled.json()["enabled"] is False
+    assert non_coach_disabled.json()["limits_enforced"] is False
+
+    # Coach + disabled -> enabled=False, limits_enforced=True
+    coach_disabled = client.get("/api/billing/status", headers=coach_headers)
+    assert coach_disabled.status_code == 200, coach_disabled.text
+    assert coach_disabled.json()["enabled"] is False
+    assert coach_disabled.json()["limits_enforced"] is True
+
+    # Non-coach + fake -> enabled=True, limits_enforced=True
+    monkeypatch.setattr(config.settings, "billing_provider", "fake")
+    non_coach_fake = client.get("/api/billing/status", headers=admin_headers)
+    assert non_coach_fake.status_code == 200, non_coach_fake.text
+    assert non_coach_fake.json()["enabled"] is True
+    assert non_coach_fake.json()["limits_enforced"] is True
+
+    # Coach + fake -> enabled=True, limits_enforced=True
+    coach_fake = client.get("/api/billing/status", headers=coach_headers)
+    assert coach_fake.status_code == 200, coach_fake.text
+    assert coach_fake.json()["enabled"] is True
+    assert coach_fake.json()["limits_enforced"] is True
+
+
+def test_status_limits_enforced_for_coach_managed_client_org_when_disabled(client, db_session, monkeypatch):
+    """Client orgs billed to a coach keep limits_enforced=True even when BILLING_PROVIDER=disabled."""
+    from auth import create_access_token
+
+    coach_headers, _ = _register_coach(client, db_session, email="managed-status-coach@example.com")
+    client_org_res = client.post(
+        "/api/organizations",
+        json={"name": "Managed Client Org"},
+        headers=coach_headers,
+    )
+    assert client_org_res.status_code == 201, client_org_res.text
+    client_org_id = client_org_res.json()["id"]
+
+    mgr_res = client.post(
+        "/api/users",
+        json={
+            "email": "managed-status-mgr@example.com",
+            "password": "password123",
+            "full_name": "Managed Manager",
+            "role": "manager",
+        },
+        headers={**coach_headers, "X-Organization-Id": str(client_org_id)},
+    )
+    assert mgr_res.status_code == 201, mgr_res.text
+    mgr_headers = {"Authorization": f"Bearer {create_access_token({'sub': str(mgr_res.json()['id'])})}"}
+
+    monkeypatch.setattr(config.settings, "billing_provider", "disabled")
+    res = client.get("/api/billing/status", headers=mgr_headers)
+    assert res.status_code == 200, res.text
+    data = res.json()
+    assert data["enabled"] is False
+    assert data["managed_by_coach"] is True
+    assert data["limits_enforced"] is True
