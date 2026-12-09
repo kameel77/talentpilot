@@ -808,7 +808,7 @@ def test_external_provision_org_team_then_users_for_pro_and_trial_and_free_keys(
     - PRO key -> all 5 users created;
     - active trial key -> all 5 users created;
     - Free post-trial key provisioning directly into own org -> 3 created, 4th errors (402);
-    - Free post-trial key provisioning into child org from org-team -> falls back to key_org (created=5 when key_org has 0 profiles; blocked when key_org is at 3/3, see KAM-533).
+    - Free post-trial non-coach key provisioning into child org from org-team -> exempt from Free profile limit even when key_org is already at 3/3 (KAM-533).
     """
     from models import ApiKey, Team
 
@@ -933,6 +933,407 @@ def test_external_provision_org_team_then_users_for_pro_and_trial_and_free_keys(
     assert body["errors"] == 1
     assert "402" in body["results"][3]["error"] or "plan_limit_exceeded" in body["results"][3]["error"]
 
+    # 3c. Even after free_org hits 3/3 profiles, provisioning into a child org from org-team stays unlimited (KAM-533)
+    free_child_after_cap_ot = client.post(
+        "/api/external/v1/provision/org-team",
+        json={"org_name": "Free Child Org After Cap", "team_name": "Free Child Team 2"},
+        headers={"X-API-Key": "ext_free_key"},
+    )
+    assert free_child_after_cap_ot.status_code == 200, free_child_after_cap_ot.text
+    with patch("routers.external.send_invitation_email"):
+        free_child_after_cap_users = client.post(
+            "/api/external/v1/provision/users",
+            json={
+                "org_id": free_child_after_cap_ot.json()["org_id"],
+                "team_id": free_child_after_cap_ot.json()["team_id"],
+                "users": [
+                    {"email": f"free-child-after-{i}@example.com", "full_name": f"Free Child After {i}"}
+                    for i in range(4)
+                ],
+            },
+            headers={"X-API-Key": "ext_free_key"},
+        )
+    assert free_child_after_cap_users.status_code == 200, free_child_after_cap_users.text
+    assert free_child_after_cap_users.json()["created"] == 4
+    assert free_child_after_cap_users.json()["errors"] == 0
+
+
+def test_external_coach_free_key_rejects_unrelated_org_and_caps_own_client_org(client, db_session):
+    """KAM-533 Case 1: Coach API key rejects unrelated orgs with 403 and enforces coach's Free cap on accessible client orgs."""
+    from models import ApiKey, OrganizationAccess, Team
+
+    coach_headers, coach_id = _register_coach(client, db_session, email="ext-coach1@example.com")
+    coach_org = _get_coach_org(db_session, coach_id)
+    client_org = _create_client_org(client, coach_headers, "Coach Own Client").json()
+    client_team = Team(name="Client Team", organization_id=client_org["id"])
+
+    unrelated_org = Organization(name="Unrelated Org", is_workspace=False)
+    db_session.add_all([client_team, unrelated_org])
+    db_session.flush()
+    unrelated_team = Team(name="Unrelated Team", organization_id=unrelated_org.id)
+    db_session.add(unrelated_team)
+    db_session.add(ApiKey(key="ext_coach1_key", name="Coach1 App", is_active=True, organization_id=coach_org.id))
+    db_session.commit()
+
+    _end_trial(db_session, coach_id)
+
+    # Unrelated org is rejected with 403 on both provision/org-team and provision/users
+    ot_denied = client.post(
+        "/api/external/v1/provision/org-team",
+        json={"org_id": unrelated_org.id, "org_name": "Unrelated Org", "team_name": "Blocked Team"},
+        headers={"X-API-Key": "ext_coach1_key"},
+    )
+    assert ot_denied.status_code == 403, ot_denied.text
+
+    with patch("routers.external.send_invitation_email"):
+        users_denied = client.post(
+            "/api/external/v1/provision/users",
+            json={
+                "org_id": unrelated_org.id,
+                "team_id": unrelated_team.id,
+                "users": [
+                    {"email": f"unrelated-{i}@example.com", "full_name": f"Unrelated {i}"}
+                    for i in range(6)
+                ],
+            },
+            headers={"X-API-Key": "ext_coach1_key"},
+        )
+    assert users_denied.status_code == 403, users_denied.text
+    assert db_session.query(User).filter(User.organization_id == unrelated_org.id).count() == 0
+
+    # Accessible client org enforces the Free coach's 3-profile cap
+    with patch("routers.external.send_invitation_email"):
+        client_res = client.post(
+            "/api/external/v1/provision/users",
+            json={
+                "org_id": client_org["id"],
+                "team_id": client_team.id,
+                "users": [
+                    {"email": f"coach1-client-{i}@example.com", "full_name": f"Coach1 Client {i}"}
+                    for i in range(5)
+                ],
+            },
+            headers={"X-API-Key": "ext_coach1_key"},
+        )
+    assert client_res.status_code == 200, client_res.text
+    assert client_res.json()["created"] == 3
+    assert client_res.json()["errors"] == 2
+
+    # PRO coach creating org via provision/org-team gets OrganizationAccess automatically
+    coach_org.plan = PlanTier.PRO
+    coach_org.subscription_status = SubscriptionStatus.ACTIVE
+    db_session.commit()
+    pro_ot = client.post(
+        "/api/external/v1/provision/org-team",
+        json={"org_name": "Coach PRO OrgTeam", "team_name": "Coach PRO Team"},
+        headers={"X-API-Key": "ext_coach1_key"},
+    )
+    assert pro_ot.status_code == 200, pro_ot.text
+    access = (
+        db_session.query(OrganizationAccess)
+        .filter(
+            OrganizationAccess.user_id == coach_id,
+            OrganizationAccess.organization_id == pro_ot.json()["org_id"],
+        )
+        .first()
+    )
+    assert access is not None
+
+
+def test_external_coach_org_team_then_users_counts_toward_coach_limit(client, db_session):
+    """KAM-533: After provision/org-team with a coach key, provision/users into that org
+    succeeds and increments the coach's profile counter (enforcing Free 3-profile cap once trial ends)."""
+    from models import ApiKey
+
+    coach_headers, coach_id = _register_coach(client, db_session, email="ext-coach-ot@example.com")
+    coach_org = _get_coach_org(db_session, coach_id)
+    db_session.add(ApiKey(key="ext_coach_ot_key", name="Coach OT App", is_active=True, organization_id=coach_org.id))
+    db_session.commit()
+
+    # Provision client org + team while coach is in trial
+    ot_res = client.post(
+        "/api/external/v1/provision/org-team",
+        json={"org_name": "Coach OT Client", "team_name": "Coach OT Team"},
+        headers={"X-API-Key": "ext_coach_ot_key"},
+    )
+    assert ot_res.status_code == 200, ot_res.text
+    ot_org_id = ot_res.json()["org_id"]
+    ot_team_id = ot_res.json()["team_id"]
+
+    # Trial ends -> coach lands on Free
+    _end_trial(db_session, coach_id)
+
+    # New org creation is now blocked (client_orgs=0), while provisioning users into the existing org counts toward coach
+    ot_blocked = client.post(
+        "/api/external/v1/provision/org-team",
+        json={"org_name": "Blocked Second Org", "team_name": "Blocked Team"},
+        headers={"X-API-Key": "ext_coach_ot_key"},
+    )
+    assert ot_blocked.status_code == 402, ot_blocked.text
+
+    with patch("routers.external.send_invitation_email"):
+        first_batch = client.post(
+            "/api/external/v1/provision/users",
+            json={
+                "org_id": ot_org_id,
+                "team_id": ot_team_id,
+                "users": [
+                    {"email": f"ot-u{i}@example.com", "full_name": f"OT User {i}"}
+                    for i in range(2)
+                ],
+            },
+            headers={"X-API-Key": "ext_coach_ot_key"},
+        )
+    assert first_batch.status_code == 200, first_batch.text
+    assert first_batch.json()["created"] == 2
+    assert first_batch.json()["errors"] == 0
+
+    check_mid = client.get("/api/billing/check-limit?resource=profiles", headers=coach_headers)
+    assert check_mid.status_code == 200
+    assert check_mid.json()["current"] == 2
+    assert check_mid.json()["remaining"] == 1
+
+    with patch("routers.external.send_invitation_email"):
+        second_batch = client.post(
+            "/api/external/v1/provision/users",
+            json={
+                "org_id": ot_org_id,
+                "team_id": ot_team_id,
+                "users": [
+                    {"email": f"ot-u{i}@example.com", "full_name": f"OT User {i}"}
+                    for i in range(2, 4)
+                ],
+            },
+            headers={"X-API-Key": "ext_coach_ot_key"},
+        )
+    assert second_batch.status_code == 200, second_batch.text
+    assert second_batch.json()["created"] == 1
+    assert second_batch.json()["errors"] == 1
+    assert "402" in second_batch.json()["results"][1]["error"] or "plan_limit_exceeded" in second_batch.json()["results"][1]["error"]
+
+    check_full = client.get("/api/billing/check-limit?resource=profiles", headers=coach_headers)
+    assert check_full.status_code == 200
+    assert check_full.json()["current"] == 3
+    assert check_full.json()["allowed"] is False
+
+
+def test_external_coach_free_key_on_paid_or_trial_target_org_hits_coach_limit(client, db_session):
+    """KAM-533 Case 2: Free coach API key provisioning into an accessible target org with its own
+    PRO or active trial plan still bills against the coach's Free workspace (4th user -> 402)."""
+    from models import ApiKey, OrganizationAccess, Team
+
+    _, coach_id = _register_coach(client, db_session, email="ext-coach-paid-target@example.com")
+    coach_org = _get_coach_org(db_session, coach_id)
+    _end_trial(db_session, coach_id)
+
+    paid_target = Organization(
+        name="Own PRO Target Org",
+        is_workspace=False,
+        plan=PlanTier.PRO,
+        subscription_status=SubscriptionStatus.ACTIVE,
+        trial_ends_at=None,
+    )
+    db_session.add(paid_target)
+    db_session.flush()
+    paid_team = Team(name="Paid Target Team", organization_id=paid_target.id)
+    db_session.add_all([
+        paid_team,
+        OrganizationAccess(user_id=coach_id, organization_id=paid_target.id),
+        ApiKey(key="ext_coach_paid_target_key", name="Coach Paid Target App", is_active=True, organization_id=coach_org.id),
+    ])
+    db_session.commit()
+
+    with patch("routers.external.send_invitation_email"):
+        res_paid = client.post(
+            "/api/external/v1/provision/users",
+            json={
+                "org_id": paid_target.id,
+                "team_id": paid_team.id,
+                "users": [
+                    {"email": f"paid-target-{i}@example.com", "full_name": f"Paid Target {i}"}
+                    for i in range(4)
+                ],
+            },
+            headers={"X-API-Key": "ext_coach_paid_target_key"},
+        )
+    assert res_paid.status_code == 200, res_paid.text
+    assert res_paid.json()["created"] == 3
+    assert res_paid.json()["errors"] == 1
+    assert "402" in res_paid.json()["results"][3]["error"] or "plan_limit_exceeded" in res_paid.json()["results"][3]["error"]
+
+    # Active trial target org is also capped by the Free coach's workspace (already at 3/3)
+    trial_target = Organization(
+        name="Own Trial Target Org",
+        is_workspace=False,
+        plan=PlanTier.FREE,
+        subscription_status=SubscriptionStatus.TRIALING,
+        trial_ends_at=datetime.now(timezone.utc) + timedelta(days=14),
+    )
+    db_session.add(trial_target)
+    db_session.flush()
+    trial_team = Team(name="Trial Target Team", organization_id=trial_target.id)
+    db_session.add_all([
+        trial_team,
+        OrganizationAccess(user_id=coach_id, organization_id=trial_target.id),
+    ])
+    db_session.commit()
+
+    with patch("routers.external.send_invitation_email"):
+        res_trial = client.post(
+            "/api/external/v1/provision/users",
+            json={
+                "org_id": trial_target.id,
+                "team_id": trial_team.id,
+                "users": [{"email": "trial-target-0@example.com", "full_name": "Trial Target 0"}],
+            },
+            headers={"X-API-Key": "ext_coach_paid_target_key"},
+        )
+    assert res_trial.status_code == 200, res_trial.text
+    assert res_trial.json()["created"] == 0
+    assert res_trial.json()["errors"] == 1
+    assert "402" in res_trial.json()["results"][0]["error"] or "plan_limit_exceeded" in res_trial.json()["results"][0]["error"]
+
+
+def test_external_coach_a_key_bills_own_workspace_not_coach_b(client, db_session):
+    """KAM-533 Case 2: Coach API key always bills against the key's owning coach workspace,
+    even when another coach has an older OrganizationAccess on the target client org."""
+    from models import ApiKey, OrganizationAccess, Team
+
+    _, coach_b_id = _register_coach(client, db_session, email="ext-coach-b@example.com")
+    coach_b_org = _get_coach_org(db_session, coach_b_id)
+    coach_b_org.plan = PlanTier.PRO
+    coach_b_org.subscription_status = SubscriptionStatus.ACTIVE
+    coach_b_org.trial_ends_at = None
+
+    _, coach_a_id = _register_coach(client, db_session, email="ext-coach-a@example.com")
+    coach_a_org = _get_coach_org(db_session, coach_a_id)
+    _end_trial(db_session, coach_a_id)
+
+    # Shared client org: Coach B (PRO) has older OrganizationAccess, Coach A (FREE) has newer access
+    shared_org = Organization(name="Shared Client Org", is_workspace=False)
+    db_session.add(shared_org)
+    db_session.flush()
+    shared_team = Team(name="Shared Team", organization_id=shared_org.id)
+    db_session.add_all([
+        shared_team,
+        OrganizationAccess(user_id=coach_b_id, organization_id=shared_org.id),
+        OrganizationAccess(user_id=coach_a_id, organization_id=shared_org.id),
+        ApiKey(key="ext_coach_a_key", name="Coach A App", is_active=True, organization_id=coach_a_org.id),
+        ApiKey(key="ext_coach_b_key", name="Coach B App", is_active=True, organization_id=coach_b_org.id),
+    ])
+    db_session.commit()
+
+    # Coach A (FREE) provisions 4 users -> hits Coach A's 3-profile cap (NOT Coach B's PRO plan)
+    with patch("routers.external.send_invitation_email"):
+        res_a = client.post(
+            "/api/external/v1/provision/users",
+            json={
+                "org_id": shared_org.id,
+                "team_id": shared_team.id,
+                "users": [
+                    {"email": f"shared-a-{i}@example.com", "full_name": f"Shared A {i}"}
+                    for i in range(4)
+                ],
+            },
+            headers={"X-API-Key": "ext_coach_a_key"},
+        )
+    assert res_a.status_code == 200, res_a.text
+    assert res_a.json()["created"] == 3
+    assert res_a.json()["errors"] == 1
+    assert "402" in res_a.json()["results"][3]["error"] or "plan_limit_exceeded" in res_a.json()["results"][3]["error"]
+
+    # Reverse: Coach A has oldest OrganizationAccess (and is at 3/3 on FREE), Coach B (PRO) provisions -> succeeds
+    org_a_first = Organization(name="Coach A First Client", is_workspace=False)
+    db_session.add(org_a_first)
+    db_session.flush()
+    team_a_first = Team(name="Shared Team 2", organization_id=org_a_first.id)
+    db_session.add_all([
+        team_a_first,
+        OrganizationAccess(user_id=coach_a_id, organization_id=org_a_first.id),
+        OrganizationAccess(user_id=coach_b_id, organization_id=org_a_first.id),
+    ])
+    db_session.commit()
+
+    with patch("routers.external.send_invitation_email"):
+        res_b = client.post(
+            "/api/external/v1/provision/users",
+            json={
+                "org_id": org_a_first.id,
+                "team_id": team_a_first.id,
+                "users": [
+                    {"email": f"shared-b-{i}@example.com", "full_name": f"Shared B {i}"}
+                    for i in range(4)
+                ],
+            },
+            headers={"X-API-Key": "ext_coach_b_key"},
+        )
+    assert res_b.status_code == 200, res_b.text
+    assert res_b.json()["created"] == 4
+    assert res_b.json()["errors"] == 0
+
+    # Coach A without OrganizationAccess to Coach B's private client org -> 403
+    private_b_org = Organization(name="Private B Client", is_workspace=False)
+    db_session.add(private_b_org)
+    db_session.flush()
+    private_b_team = Team(name="Private B Team", organization_id=private_b_org.id)
+    db_session.add_all([
+        private_b_team,
+        OrganizationAccess(user_id=coach_b_id, organization_id=private_b_org.id),
+    ])
+    db_session.commit()
+
+    res_denied = client.post(
+        "/api/external/v1/provision/users",
+        json={
+            "org_id": private_b_org.id,
+            "team_id": private_b_team.id,
+            "users": [{"email": "intruder@example.com", "full_name": "Intruder"}],
+        },
+        headers={"X-API-Key": "ext_coach_a_key"},
+    )
+    assert res_denied.status_code == 403, res_denied.text
+
+
+def test_external_non_coach_key_into_coach_client_org_respects_coach_limit(client, db_session, monkeypatch):
+    """Non-coach API key targeting a coach's client org (not a child org) still respects that coach's Free cap."""
+    from models import ApiKey, OrganizationAccess, Team
+
+    monkeypatch.setattr(config.settings, "billing_provider", "fake")
+
+    _, coach_id = _register_coach(client, db_session, email="ext-nc-coach@example.com")
+    _end_trial(db_session, coach_id)
+    _, admin_id = _register_personal_admin(client, db_session, email="ext-nc-admin@example.com")
+    company_org = _get_coach_org(db_session, admin_id)
+
+    coach_client_org = Organization(name="Coach Client Target", is_workspace=False)
+    db_session.add(coach_client_org)
+    db_session.flush()
+    coach_client_team = Team(name="Coach Client Team", organization_id=coach_client_org.id)
+    db_session.add_all([
+        coach_client_team,
+        OrganizationAccess(user_id=coach_id, organization_id=coach_client_org.id),
+        ApiKey(key="ext_nc_key", name="Company Key", is_active=True, organization_id=company_org.id),
+    ])
+    db_session.commit()
+
+    with patch("routers.external.send_invitation_email"):
+        res = client.post(
+            "/api/external/v1/provision/users",
+            json={
+                "org_id": coach_client_org.id,
+                "team_id": coach_client_team.id,
+                "users": [
+                    {"email": f"nc-coach-client-{i}@example.com", "full_name": f"NC Client {i}"}
+                    for i in range(4)
+                ],
+            },
+            headers={"X-API-Key": "ext_nc_key"},
+        )
+    assert res.status_code == 200, res.text
+    assert res.json()["created"] == 3
+    assert res.json()["errors"] == 1
+    assert "402" in res.json()["results"][3]["error"] or "plan_limit_exceeded" in res.json()["results"][3]["error"]
+
 
 def test_move_user_organization_enforces_target_billing_limit(client, db_session):
     """Moving a user into a different billing org on Free enforces its 3-profile cap;
@@ -980,6 +1381,58 @@ def test_move_user_organization_enforces_target_billing_limit(client, db_session
     )
     assert cross_billing_move.status_code == 402, cross_billing_move.text
     assert cross_billing_move.json()["detail"]["code"] == "plan_limit_exceeded"
+
+
+def test_move_user_organization_allows_user_already_counted_in_coach_workspace_from_paid_org(client, db_session):
+    """KAM-533 Case 4: Moving a user from a paid/trial org (where Coach A has OrganizationAccess)
+    into Coach A's client org at 3/3 must succeed because the user is already counted in Coach A's workspace."""
+    from models import OrganizationAccess
+
+    coach_headers, coach_id = _register_coach(client, db_session, email="move-case4-coach@example.com")
+    coach_org = _get_coach_org(db_session, coach_id)
+    client_org = _create_client_org(client, coach_headers, "Coach A Client Org").json()
+    _end_trial(db_session, coach_id)
+
+    # Paid org with own PRO subscription + OrganizationAccess for Coach A
+    paid_org = Organization(
+        name="Paid Org With Coach Access",
+        is_workspace=False,
+        plan=PlanTier.PRO,
+        subscription_status=SubscriptionStatus.ACTIVE,
+        trial_ends_at=None,
+    )
+    db_session.add(paid_org)
+    db_session.flush()
+    db_session.add(OrganizationAccess(user_id=coach_id, organization_id=paid_org.id))
+    db_session.commit()
+
+    # 2 profiles in coach's workspace + 1 profile in paid_org = 3/3 profiles counted for Coach A
+    g1 = _create_ghost(client, coach_headers, coach_org.id, "Workspace Member 1")
+    g2 = _create_ghost(client, coach_headers, coach_org.id, "Workspace Member 2")
+    paid_member = _create_ghost(client, coach_headers, paid_org.id, "Paid Org Member")
+    assert g1.status_code == 201 and g2.status_code == 201 and paid_member.status_code == 201
+
+    limit_check = client.get("/api/billing/check-limit?resource=profiles", headers=coach_headers)
+    assert limit_check.status_code == 200
+    assert limit_check.json()["allowed"] is False
+    assert limit_check.json()["current"] == 3
+
+    # Moving paid_member into Coach A's client_org must NOT fail with false 402
+    move_res = client.post(
+        f"/api/users/{paid_member.json()['user_id']}/move-organization",
+        json={"organization_id": client_org["id"]},
+        headers=coach_headers,
+    )
+    assert move_res.status_code == 200, move_res.text
+
+    db_session.expire_all()
+    moved = db_session.query(User).filter(User.id == paid_member.json()["user_id"]).first()
+    assert moved.organization_id == client_org["id"]
+
+    # Total profiles counted for Coach A remains 3/3
+    limit_after = client.get("/api/billing/check-limit?resource=profiles", headers=coach_headers)
+    assert limit_after.status_code == 200
+    assert limit_after.json()["current"] == 3
 
 
 # ---------------------------------------------------------------------------

@@ -11,6 +11,7 @@ from models import User, UserRole, user_teams, Team, UserTalent
 from services.email_service import send_team_added_email, send_invitation_email
 from services.plan_limits import (
     assert_within_limit,
+    is_profile_counted_in_billing_org,
     resolve_billing_organization,
     resolve_billing_organization_for_org,
 )
@@ -836,14 +837,8 @@ def move_user_organization(
             )
 
     if not current_user.is_superadmin and user.organization_id != payload.organization_id:
-        source_org = (
-            db.query(Organization).filter(Organization.id == user.organization_id).first()
-            if user.organization_id is not None
-            else None
-        )
-        source_billing = resolve_billing_organization_for_org(db, source_org) if source_org is not None else None
         target_billing = resolve_billing_organization_for_org(db, target_org)
-        if source_billing is None or target_billing.id != source_billing.id:
+        if not is_profile_counted_in_billing_org(db, target_billing, user):
             assert_within_limit(db, target_billing, "profiles")
 
     user.teams.clear()
