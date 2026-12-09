@@ -208,6 +208,11 @@ def provision_org_team(
 
     billing_org = _billing_org_for_api_key(db, api_key)
     key_coach = owning_coach(db, billing_org) if billing_org is not None else None
+    if key_coach is not None and not key_coach.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="API key owner is inactive",
+        )
 
     if data.org_id is not None:
         org = db.query(Organization).filter(Organization.id == data.org_id).first()
@@ -308,17 +313,23 @@ def provision_users(
     else:
         key_coach = owning_coach(db, key_billing_org)
         if key_coach is not None:
+            if not key_coach.is_active:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="API key owner is inactive",
+                )
             if not coach_has_org_access(db, key_coach, org.id):
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail="API key does not have access to this organization",
                 )
-            # Independent companies with an ADMIN owner always bill on their own
-            # even when provisioned via a guest coach's API key (KAM-532);
-            # admin-less targets (including paid orgs without ADMIN, KAM-533)
-            # bill to the primary coach's workspace so limit checks always match
-            # `_coach_counted_org_ids` (falling back to `key_billing_org`).
-            if has_owning_admin(db, org):
+            # Independent companies with an ADMIN owner and organizations with
+            # an owning COACH (including coach workspaces) always bill on their
+            # own even when provisioned via an API key (KAM-532 / KAM-611);
+            # admin-less, coach-less targets bill to the primary coach's
+            # workspace so limit checks always match `_coach_counted_org_ids`
+            # (falling back to `key_billing_org`).
+            if has_owning_admin(db, org) or owning_coach(db, org) is not None:
                 billing_org = org
             else:
                 target_primary_coach = primary_coach(db, org)
