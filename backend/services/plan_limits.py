@@ -207,7 +207,7 @@ _COUNTERS = {
 }
 
 
-def _are_limits_enforced_for_coach(owning_coach: User | None) -> bool:
+def _limits_apply(owning_coach: User | None) -> bool:
     return settings.billing_provider != "disabled" or owning_coach is not None
 
 
@@ -220,7 +220,7 @@ def are_limits_enforced(db: Session, organization: Organization) -> bool:
     """
     if settings.billing_provider != "disabled":
         return True
-    return _are_limits_enforced_for_coach(_owning_coach(db, organization))
+    return _limits_apply(_owning_coach(db, organization))
 
 
 def check_within_limit(db: Session, organization: Organization, resource: str, count: int = 1) -> dict:
@@ -240,7 +240,7 @@ def check_within_limit(db: Session, organization: Organization, resource: str, c
     # Non-coach organizations are not capped while billing is disabled on this
     # instance (KAM-531): users cannot upgrade via /checkout when
     # BILLING_PROVIDER=disabled. Coach workspaces keep their existing Free limits.
-    if not _are_limits_enforced_for_coach(owning_coach):
+    if not _limits_apply(owning_coach):
         return {"allowed": True, "resource": resource, "limit": None, "current": 0, "remaining": None, "requested": count}
 
     # Client organizations are a coach-only capability; non-coach orgs are not

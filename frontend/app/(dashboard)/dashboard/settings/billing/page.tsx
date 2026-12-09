@@ -125,6 +125,7 @@ export default function BillingSettingsPage() {
     const status = rawStatus === "trialing" && trialEndsAt && effectiveTrialDays === 0 ? "free" : rawStatus;
     const hasPaymentMethod = Boolean(billing?.payment_method_last4);
     const isCoach = userRole === "coach";
+    const limitsEnforced = billing?.limits_enforced !== false;
 
     return (
         <div className="space-y-6">
@@ -186,7 +187,7 @@ export default function BillingSettingsPage() {
                             </p>
                         )}
 
-                        {status === "free" && (
+                        {status === "free" && limitsEnforced && (
                             <p className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-600">
                                 {billing?.managed_by_coach
                                     ? "Plan zarządzany przez Twojego coacha — limit 3 profili w planie Free jest współdzielony z coachem."
@@ -211,8 +212,9 @@ export default function BillingSettingsPage() {
                                         <>
                                             <p className="font-medium text-slate-700">Płatności nie są jeszcze włączone</p>
                                             <p className="mt-0.5">
-                                                Okres testowy i limity planu działają, ale wybór planu i metoda płatności będą
-                                                dostępne po skonfigurowaniu dostawcy płatności w tym środowisku.
+                                                {limitsEnforced
+                                                    ? "Okres testowy i limity planu działają, ale wybór planu i metoda płatności będą dostępne po skonfigurowaniu dostawcy płatności w tym środowisku."
+                                                    : "Płatności nie są jeszcze włączone. Do tego czasu organizacja nie ma limitu profili."}
                                             </p>
                                         </>
                                     )}

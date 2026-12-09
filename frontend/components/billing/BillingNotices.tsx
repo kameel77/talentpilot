@@ -54,7 +54,7 @@ export interface BillingStatusBannersProps {
 /**
  * Pure presentation of billing banners (checkout outcome, past-due, trial
  * countdown, expired/free tier). Trial and Free/expired banners are suppressed
- * when `status.limits_enforced` is false (e.g. non-coach org with billing disabled).
+ * when `status.limits_enforced === false` (e.g. non-coach org with billing disabled).
  */
 export function BillingStatusBanners({
     status,
@@ -66,7 +66,7 @@ export function BillingStatusBanners({
 }: BillingStatusBannersProps) {
     const isCoach = userRole === "coach";
     const managedByCoach = Boolean(status?.managed_by_coach);
-    const limitsEnforced = Boolean(status?.limits_enforced);
+    const limitsEnforced = status?.limits_enforced !== false;
     const canManageBilling = userRole === "admin" || userRole === "manager" || userRole === "coach";
     const isTrialExpired =
         status?.subscription_status === "trialing" &&

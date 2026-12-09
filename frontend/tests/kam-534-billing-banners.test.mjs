@@ -260,3 +260,26 @@ test("regular user role renders no billing banners", () => {
     });
     assert.equal(html, "");
 });
+
+test("omitted limits_enforced defaults to showing banners (version-skew fallback)", () => {
+    const statusWithoutFlag = makeStatus({
+        enabled: true,
+        subscription_status: "free",
+    });
+    delete statusWithoutFlag.limits_enforced;
+
+    const orgHtml = renderBanners({ userRole: "admin", status: statusWithoutFlag });
+    assert.ok(orgHtml.includes("Jesteś na planie Free — z limitem 3 profili w organizacji."));
+    assert.ok(orgHtml.includes("Zobacz plany"));
+
+    const coachTrialWithoutFlag = makeStatus({
+        enabled: false,
+        subscription_status: "trialing",
+        trial_ends_at: "2026-12-15T00:00:00Z",
+        trial_days_left: 4,
+    });
+    delete coachTrialWithoutFlag.limits_enforced;
+
+    const coachHtml = renderBanners({ userRole: "coach", status: coachTrialWithoutFlag });
+    assert.ok(coachHtml.includes("Okres testowy kończy się za 4 dni."));
+});

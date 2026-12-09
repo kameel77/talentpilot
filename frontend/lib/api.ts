@@ -701,8 +701,8 @@ export interface BillingStatus {
     /** False when BILLING_PROVIDER=disabled or managed by coach — hide checkout/portal actions. */
     enabled: boolean;
     managed_by_coach?: boolean;
-    /** False when plan limits do not apply (e.g. non-coach org with BILLING_PROVIDER=disabled). */
-    limits_enforced: boolean;
+    /** False when plan limits do not apply (e.g. non-coach org with BILLING_PROVIDER=disabled). Defaults to true when omitted. */
+    limits_enforced?: boolean;
     plan: BillingPlan;
     subscription_status: 'trialing' | 'active' | 'past_due' | 'canceled' | 'free';
     trial_ends_at?: string | null;

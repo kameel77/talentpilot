@@ -61,6 +61,9 @@ def get_status(
     are real regardless of whether a payment provider is configured.
     `enabled=False` tells the UI to hide checkout and portal actions
     instead of offering buttons that would 503.
+    For non-coach organizations when `BILLING_PROVIDER=disabled`, plan
+    limits do not apply (`limits_enforced=False`), matching
+    `check_within_limit` so the UI hides Free-limit and trial banners.
 
     When the caller belongs to a coach's client organization, reflects the
     owning coach's effective plan/trial status without exposing the coach's
