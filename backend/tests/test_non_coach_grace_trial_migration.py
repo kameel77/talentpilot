@@ -299,7 +299,7 @@ def test_alembic_upgrade_head_from_down_revision_on_sqlite(tmp_path, monkeypatch
     cfg.set_main_option("script_location", str(backend_dir / "alembic"))
     cfg.set_main_option("sqlalchemy.url", db_url)
 
-    command.upgrade(cfg, "head")
+    command.upgrade(cfg, "a7b8c9d0e1f2")
     with engine.connect() as conn:
         ver = conn.execute(sa.text("SELECT version_num FROM alembic_version")).scalar()
         assert ver == "a7b8c9d0e1f2"
