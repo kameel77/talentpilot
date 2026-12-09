@@ -22,7 +22,7 @@ from services.billing.base import BillingEventType
 from services.billing.provider import get_billing_provider
 from services.billing.trial import remaining_trial_days
 from services.billing.webhook_handler import InvalidWebhookSignature, apply_webhook
-from services.plan_limits import check_within_limit, resolve_billing_organization
+from services.plan_limits import are_limits_enforced, check_within_limit, resolve_billing_organization
 from fastapi import Query
 
 router = APIRouter()
@@ -79,6 +79,7 @@ def get_status(
     return BillingStatusResponse(
         enabled=provider is not None,
         managed_by_coach=managed_by_coach,
+        limits_enforced=are_limits_enforced(db, billing_org),
         plan=billing_org.plan,
         subscription_status=billing_org.subscription_status,
         trial_ends_at=billing_org.trial_ends_at,

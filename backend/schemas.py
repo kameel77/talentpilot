@@ -173,6 +173,7 @@ class BillingStatusResponse(BaseModel):
     """
     enabled: bool
     managed_by_coach: bool = False
+    limits_enforced: bool = True
     plan: PlanTier
     subscription_status: SubscriptionStatus
     trial_ends_at: Optional[datetime] = None

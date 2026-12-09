@@ -42,6 +42,111 @@ const ORG_LIMIT_COPY: Record<PlanLimitExceeded["resource"], { title: string; bod
     },
 };
 
+export interface BillingStatusBannersProps {
+    status: BillingStatus | null;
+    userRole: string | null;
+    dismissed: boolean;
+    checkoutResult: "success" | "cancelled" | null;
+    onDismiss: () => void;
+    onDismissCheckout: () => void;
+}
+
+/**
+ * Pure presentation of billing banners (checkout outcome, past-due, trial
+ * countdown, expired/free tier). Trial and Free/expired banners are suppressed
+ * when `status.limits_enforced` is false (e.g. non-coach org with billing disabled).
+ */
+export function BillingStatusBanners({
+    status,
+    userRole,
+    dismissed,
+    checkoutResult,
+    onDismiss,
+    onDismissCheckout,
+}: BillingStatusBannersProps) {
+    const isCoach = userRole === "coach";
+    const managedByCoach = Boolean(status?.managed_by_coach);
+    const limitsEnforced = Boolean(status?.limits_enforced);
+    const canManageBilling = userRole === "admin" || userRole === "manager" || userRole === "coach";
+    const isTrialExpired =
+        status?.subscription_status === "trialing" &&
+        status.trial_ends_at !== null &&
+        status.trial_days_left === 0;
+
+    const showTrial =
+        !dismissed &&
+        canManageBilling &&
+        limitsEnforced &&
+        status?.subscription_status === "trialing" &&
+        status.trial_days_left > 0 &&
+        status.trial_days_left <= TRIAL_WARNING_DAYS;
+    const showExpired =
+        !dismissed &&
+        canManageBilling &&
+        limitsEnforced &&
+        (status?.subscription_status === "free" || isTrialExpired);
+    const showPastDue = canManageBilling && status?.subscription_status === "past_due";
+
+    return (
+        <>
+            {checkoutResult && (
+                <Banner
+                    tone={checkoutResult === "success" ? "success" : "neutral"}
+                    icon={checkoutResult === "success" ? Check : X}
+                    onClose={onDismissCheckout}
+                >
+                    {checkoutResult === "success"
+                        ? "Dziękujemy — subskrypcja jest aktywna. Szczegóły znajdziesz w Rozliczeniach."
+                        : "Płatność została przerwana. Nic nie zostało pobrane."}
+                </Banner>
+            )}
+
+            {showPastDue && (
+                <Banner
+                    tone="danger"
+                    icon={AlertTriangle}
+                    href={managedByCoach ? undefined : BILLING_HREF}
+                    cta={managedByCoach ? undefined : "Napraw płatność"}
+                >
+                    {managedByCoach
+                        ? "Plan zarządzany przez Twojego coacha — wymagana aktualizacja płatności po stronie coacha."
+                        : "Ostatnia płatność się nie powiodła. Bez aktualizacji karty plan zostanie obniżony do Free."}
+                </Banner>
+            )}
+
+            {showTrial && (
+                <Banner
+                    tone="warning"
+                    icon={Clock}
+                    href={managedByCoach ? undefined : BILLING_HREF}
+                    cta={managedByCoach ? undefined : "Wybierz plan"}
+                    onClose={onDismiss}
+                >
+                    {managedByCoach
+                        ? `Plan zarządzany przez Twojego coacha — okres testowy kończy się za ${status?.trial_days_left ?? 0} ${(status?.trial_days_left ?? 0) === 1 ? "dzień" : "dni"}.`
+                        : `Okres testowy kończy się za ${status?.trial_days_left ?? 0} ${(status?.trial_days_left ?? 0) === 1 ? "dzień" : "dni"}.`}
+                </Banner>
+            )}
+
+            {showExpired && (
+                <Banner
+                    tone="warning"
+                    icon={AlertTriangle}
+                    href={managedByCoach ? undefined : BILLING_HREF}
+                    cta={managedByCoach ? undefined : "Zobacz plany"}
+                    onClose={onDismiss}
+                >
+                    {managedByCoach
+                        ? "Plan Free zarządzany przez Twojego coacha."
+                        : isCoach
+                            ? "Jesteś na planie Free — bez organizacji klienckich i z limitem 3 klientów indywidualnych."
+                            : "Jesteś na planie Free — z limitem 3 profili w organizacji."}
+                </Banner>
+            )}
+        </>
+    );
+}
+
 /**
  * One place for every billing-driven interruption: the trial countdown,
  * the result of a returning Stripe Checkout, and the plan-limit dialog
@@ -104,81 +209,18 @@ export function BillingNotices() {
 
     const isCoach = userRole === "coach";
     const managedByCoach = Boolean(status?.managed_by_coach);
-    const canManageBilling = userRole === "admin" || userRole === "manager" || userRole === "coach";
     const limitCopy = isCoach ? COACH_LIMIT_COPY : ORG_LIMIT_COPY;
-    const isTrialExpired =
-        status?.subscription_status === "trialing" &&
-        status.trial_ends_at !== null &&
-        status.trial_days_left === 0;
-
-    const showTrial =
-        !dismissed &&
-        canManageBilling &&
-        status?.subscription_status === "trialing" &&
-        status.trial_days_left > 0 &&
-        status.trial_days_left <= TRIAL_WARNING_DAYS;
-    const showExpired =
-        !dismissed &&
-        canManageBilling &&
-        (status?.subscription_status === "free" || isTrialExpired);
-    const showPastDue = canManageBilling && status?.subscription_status === "past_due";
 
     return (
         <>
-            {checkoutResult && (
-                <Banner
-                    tone={checkoutResult === "success" ? "success" : "neutral"}
-                    icon={checkoutResult === "success" ? Check : X}
-                    onClose={() => setCheckoutResult(null)}
-                >
-                    {checkoutResult === "success"
-                        ? "Dziękujemy — subskrypcja jest aktywna. Szczegóły znajdziesz w Rozliczeniach."
-                        : "Płatność została przerwana. Nic nie zostało pobrane."}
-                </Banner>
-            )}
-
-            {showPastDue && (
-                <Banner
-                    tone="danger"
-                    icon={AlertTriangle}
-                    href={managedByCoach ? undefined : BILLING_HREF}
-                    cta={managedByCoach ? undefined : "Napraw płatność"}
-                >
-                    {managedByCoach
-                        ? "Plan zarządzany przez Twojego coacha — wymagana aktualizacja płatności po stronie coacha."
-                        : "Ostatnia płatność się nie powiodła. Bez aktualizacji karty plan zostanie obniżony do Free."}
-                </Banner>
-            )}
-
-            {showTrial && (
-                <Banner
-                    tone="warning"
-                    icon={Clock}
-                    href={managedByCoach ? undefined : BILLING_HREF}
-                    cta={managedByCoach ? undefined : "Wybierz plan"}
-                    onClose={() => setDismissed(true)}
-                >
-                    {managedByCoach
-                        ? `Plan zarządzany przez Twojego coacha — okres testowy kończy się za ${status?.trial_days_left ?? 0} ${(status?.trial_days_left ?? 0) === 1 ? "dzień" : "dni"}.`
-                        : `Okres testowy kończy się za ${status?.trial_days_left ?? 0} ${(status?.trial_days_left ?? 0) === 1 ? "dzień" : "dni"}.`}
-                </Banner>
-            )}
-
-            {showExpired && (
-                <Banner
-                    tone="warning"
-                    icon={AlertTriangle}
-                    href={managedByCoach ? undefined : BILLING_HREF}
-                    cta={managedByCoach ? undefined : "Zobacz plany"}
-                    onClose={() => setDismissed(true)}
-                >
-                    {managedByCoach
-                        ? "Plan Free zarządzany przez Twojego coacha."
-                        : isCoach
-                            ? "Jesteś na planie Free — bez organizacji klienckich i z limitem 3 klientów indywidualnych."
-                            : "Jesteś na planie Free — z limitem 3 profili w organizacji."}
-                </Banner>
-            )}
+            <BillingStatusBanners
+                status={status}
+                userRole={userRole}
+                dismissed={dismissed}
+                checkoutResult={checkoutResult}
+                onDismiss={() => setDismissed(true)}
+                onDismissCheckout={() => setCheckoutResult(null)}
+            />
 
             <Dialog open={limit !== null} onOpenChange={(open) => !open && setLimit(null)}>
                 <DialogContent className="sm:max-w-[500px]">
