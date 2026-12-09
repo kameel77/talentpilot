@@ -62,12 +62,37 @@ def coach_has_org_access(db: Session, coach: User, organization_id: int) -> bool
     )
 
 
+def _primary_coach_access_query(db: Session):
+    """Base query mapping OrganizationAccess rows to eligible active coaches."""
+    return (
+        db.query(OrganizationAccess.organization_id, User)
+        .join(User, User.id == OrganizationAccess.user_id)
+        .filter(
+            User.role == UserRole.COACH,
+            User.is_active.is_(True),
+            User.organization_id.isnot(None),
+        )
+    )
+
+
+def primary_coach(db: Session, organization: Organization) -> User | None:
+    """Primary guest coach for `organization` (earliest active COACH OrganizationAccess)."""
+    row = (
+        _primary_coach_access_query(db)
+        .filter(OrganizationAccess.organization_id == organization.id)
+        .order_by(OrganizationAccess.id.asc())
+        .first()
+    )
+    return row[1] if row is not None else None
+
+
 def _coach_counted_org_ids(db: Session, coach: User) -> set[int]:
     """All organization IDs whose members count toward `coach`'s profile limit.
 
     Includes `coach`'s own workspace plus accessible non-workspace organizations
-    that do not have their own non-superadmin ADMIN owner or owning COACH
-    (so independent company profiles never consume a guest coach's slots).
+    that do not have their own non-superadmin ADMIN owner or owning COACH and
+    for which `coach` is the primary coach (`primary_coach`, earliest active
+    COACH `OrganizationAccess.id`).
     """
     org_ids: set[int] = set()
     if coach.organization_id is not None:
@@ -97,7 +122,23 @@ def _coach_counted_org_ids(db: Session, coach: User) -> set[int]:
             .distinct()
             .all()
         }
-        org_ids.update(oid for oid in candidate_ids if oid not in non_client_org_ids)
+        remaining_ids = [oid for oid in candidate_ids if oid not in non_client_org_ids]
+        if remaining_ids:
+            rows = (
+                _primary_coach_access_query(db)
+                .filter(OrganizationAccess.organization_id.in_(remaining_ids))
+                .order_by(
+                    OrganizationAccess.organization_id.asc(),
+                    OrganizationAccess.id.asc(),
+                )
+                .all()
+            )
+            primary_by_org: dict[int, int] = {}
+            for org_id, coach_user in rows:
+                primary_by_org.setdefault(org_id, coach_user.id)
+            org_ids.update(
+                oid for oid in remaining_ids if primary_by_org.get(oid) == coach.id
+            )
 
     return org_ids
 
@@ -161,18 +202,7 @@ def resolve_billing_organization_for_org(
 ) -> Organization:
     """Resolve the effective billing Organization for a target `organization`."""
     if is_coach_client_org_candidate(db, organization):
-        guest_coach = (
-            db.query(User)
-            .join(OrganizationAccess, OrganizationAccess.user_id == User.id)
-            .filter(
-                OrganizationAccess.organization_id == organization.id,
-                User.role == UserRole.COACH,
-                User.is_active.is_(True),
-                User.organization_id.isnot(None),
-            )
-            .order_by(OrganizationAccess.id.asc())
-            .first()
-        )
+        guest_coach = primary_coach(db, organization)
         if guest_coach is not None and guest_coach.organization is not None:
             return guest_coach.organization
 
@@ -191,9 +221,9 @@ def resolve_billing_organization(
       `resolve_billing_organization_for_org(target_org)` when acting on a
       different `target_org_id` (so a guest coach cannot bypass an independent
       company's Free limit; a secondary coach acting on another coach's client
-      org bills new profiles against the primary coach's workspace by earliest
-      `OrganizationAccess.id`, consistent with `_coach_counted_org_ids`).
-    - Non-coach roles (`ADMIN`, `MANAGER`) bill against the owning coach's
+      org bills new profiles against the primary coach's workspace returned by
+      `primary_coach`, matching `_coach_counted_org_ids`).
+    - Non-coach roles (`ADMIN`, `MANAGER`) bill against the primary coach's
       workspace if `target_org_id` (or `user.organization_id`) is a coach-managed
       client organization (no own ADMIN, no own paid plan) with an active coach
       `OrganizationAccess`; otherwise they bill against the organization itself.
@@ -247,8 +277,9 @@ def _count_profiles(db: Session, organization: Organization) -> int:
     """Profiles = managed users (ghost or activated), excluding the account owner.
 
     - For a coach workspace: counts users in the coach's workspace plus every
-      accessible client organization without its own ADMIN/COACH owner,
-      excluding the coach's own account and platform superadmins.
+      accessible client organization without its own ADMIN/COACH owner where
+      `coach` is the primary coach (`_coach_counted_org_ids`), excluding the
+      coach's own account and platform superadmins.
     - For a non-coach organization: counts users in `organization`, excluding
       the primary owning admin (if any) and platform superadmins.
     """

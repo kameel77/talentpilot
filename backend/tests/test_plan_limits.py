@@ -1194,18 +1194,19 @@ def test_external_coach_free_key_on_paid_or_trial_target_org_hits_coach_limit(cl
     assert "402" in res_trial.json()["results"][0]["error"] or "plan_limit_exceeded" in res_trial.json()["results"][0]["error"]
 
 
-def test_external_coach_a_key_bills_own_workspace_not_coach_b(client, db_session):
-    """KAM-533 Case 2: Coach API key always bills against the key's owning coach workspace,
-    even when another coach has an older OrganizationAccess on the target client org."""
+def test_external_secondary_coach_key_bills_primary_coach_workspace(client, db_session):
+    """KAM-611 + KAM-533: For admin-less orgs, External API bills to the primary coach's
+    workspace (earliest active COACH OrganizationAccess), matching `_coach_counted_org_ids`."""
     from models import ApiKey, OrganizationAccess, Team
+    from services.plan_limits import _count_profiles
 
-    _, coach_b_id = _register_coach(client, db_session, email="ext-coach-b@example.com")
+    coach_b_headers, coach_b_id = _register_coach(client, db_session, email="ext-coach-b@example.com")
     coach_b_org = _get_coach_org(db_session, coach_b_id)
     coach_b_org.plan = PlanTier.PRO
     coach_b_org.subscription_status = SubscriptionStatus.ACTIVE
     coach_b_org.trial_ends_at = None
 
-    _, coach_a_id = _register_coach(client, db_session, email="ext-coach-a@example.com")
+    coach_a_headers, coach_a_id = _register_coach(client, db_session, email="ext-coach-a@example.com")
     coach_a_org = _get_coach_org(db_session, coach_a_id)
     _end_trial(db_session, coach_a_id)
 
@@ -1223,7 +1224,9 @@ def test_external_coach_a_key_bills_own_workspace_not_coach_b(client, db_session
     ])
     db_session.commit()
 
-    # Coach A (FREE) provisions 4 users -> hits Coach A's 3-profile cap (NOT Coach B's PRO plan)
+    # Coach A (FREE, secondary) provisions 4 users into shared_org -> bills to primary Coach B (PRO):
+    # all 4 succeed, Coach A's own counter stays 0, Coach B's counted profiles move 0 -> 4.
+    assert _count_profiles(db_session, coach_b_org) == 0
     with patch("routers.external.send_invitation_email"):
         res_a = client.post(
             "/api/external/v1/provision/users",
@@ -1238,11 +1241,23 @@ def test_external_coach_a_key_bills_own_workspace_not_coach_b(client, db_session
             headers={"X-API-Key": "ext_coach_a_key"},
         )
     assert res_a.status_code == 200, res_a.text
-    assert res_a.json()["created"] == 3
-    assert res_a.json()["errors"] == 1
-    assert "402" in res_a.json()["results"][3]["error"] or "plan_limit_exceeded" in res_a.json()["results"][3]["error"]
+    assert res_a.json()["created"] == 4
+    assert res_a.json()["errors"] == 0
 
-    # Reverse: Coach A has oldest OrganizationAccess (and is at 3/3 on FREE), Coach B (PRO) provisions -> succeeds
+    check_a_after_shared = client.get("/api/billing/check-limit?resource=profiles", headers=coach_a_headers)
+    assert check_a_after_shared.status_code == 200
+    assert check_a_after_shared.json()["current"] == 0
+    assert check_a_after_shared.json()["allowed"] is True
+
+    # On PRO, /check-limit short-circuits before counting (limit=None, current=0),
+    # so verify B's real profile counter via _count_profiles directly.
+    check_b_after_shared = client.get("/api/billing/check-limit?resource=profiles", headers=coach_b_headers)
+    assert check_b_after_shared.status_code == 200
+    assert check_b_after_shared.json()["limit"] is None
+    assert _count_profiles(db_session, coach_b_org) == 4
+
+    # Reverse: Coach A (FREE) has oldest OrganizationAccess, Coach B (PRO) has newer access ->
+    # provisioning via Coach B's PRO key bills against Coach A's 3-profile Free cap (4th -> 402).
     org_a_first = Organization(name="Coach A First Client", is_workspace=False)
     db_session.add(org_a_first)
     db_session.flush()
@@ -1268,8 +1283,19 @@ def test_external_coach_a_key_bills_own_workspace_not_coach_b(client, db_session
             headers={"X-API-Key": "ext_coach_b_key"},
         )
     assert res_b.status_code == 200, res_b.text
-    assert res_b.json()["created"] == 4
-    assert res_b.json()["errors"] == 0
+    assert res_b.json()["created"] == 3
+    assert res_b.json()["errors"] == 1
+    assert "402" in res_b.json()["results"][3]["error"] or "plan_limit_exceeded" in res_b.json()["results"][3]["error"]
+
+    check_a_after_org_a = client.get("/api/billing/check-limit?resource=profiles", headers=coach_a_headers)
+    assert check_a_after_org_a.status_code == 200
+    assert check_a_after_org_a.json()["current"] == 3
+    assert check_a_after_org_a.json()["allowed"] is False
+
+    check_b_after_org_a = client.get("/api/billing/check-limit?resource=profiles", headers=coach_b_headers)
+    assert check_b_after_org_a.status_code == 200
+    assert check_b_after_org_a.json()["allowed"] is True
+    assert _count_profiles(db_session, coach_b_org) == 4
 
     # Coach A without OrganizationAccess to Coach B's private client org -> 403
     private_b_org = Organization(name="Private B Client", is_workspace=False)
@@ -1881,3 +1907,149 @@ def test_external_provision_users_with_guest_free_coach_key_uses_company_limit(
     assert coach_check.json()["allowed"] is True
     assert coach_check.json()["current"] == 0
     assert coach_check.json()["limit"] == 3
+
+
+def test_client_org_with_two_coaches_counts_only_for_primary_coach(client, db_session):
+    """KAM-611: Client org X created by Coach A (Free) with later access granted to Coach B (Free)
+    counts its profiles only toward primary Coach A's limit, never Coach B's."""
+    from models import OrganizationAccess
+    from services.plan_limits import is_profile_counted_in_billing_org
+
+    coach_a_headers, coach_a_id = _register_coach(client, db_session, email="primary-coach-a@example.com")
+    coach_a_org = _get_coach_org(db_session, coach_a_id)
+    client_org_res = _create_client_org(client, coach_a_headers, "Client Org X")
+    assert client_org_res.status_code == 201, client_org_res.text
+    client_org_id = client_org_res.json()["id"]
+    _end_trial(db_session, coach_a_id)
+
+    coach_b_headers, coach_b_id = _register_coach(client, db_session, email="secondary-coach-b@example.com")
+    coach_b_org = _get_coach_org(db_session, coach_b_id)
+    _end_trial(db_session, coach_b_id)
+
+    db_session.add(OrganizationAccess(user_id=coach_b_id, organization_id=client_org_id))
+    db_session.commit()
+
+    for i in range(3):
+        res = _create_ghost(client, coach_a_headers, client_org_id, f"Client X Member {i}")
+        assert res.status_code == 201, res.text
+
+    member_in_x = db_session.query(User).filter(User.organization_id == client_org_id).first()
+    assert member_in_x is not None
+    assert is_profile_counted_in_billing_org(db_session, coach_a_org, member_in_x) is True
+    assert is_profile_counted_in_billing_org(db_session, coach_b_org, member_in_x) is False
+
+    check_a = client.get("/api/billing/check-limit?resource=profiles", headers=coach_a_headers)
+    assert check_a.status_code == 200, check_a.text
+    assert check_a.json()["current"] == 3
+    assert check_a.json()["limit"] == 3
+    assert check_a.json()["allowed"] is False
+
+    check_b = client.get("/api/billing/check-limit?resource=profiles", headers=coach_b_headers)
+    assert check_b.status_code == 200, check_b.text
+    assert check_b.json()["current"] == 0
+    assert check_b.json()["limit"] == 3
+    assert check_b.json()["allowed"] is True
+
+    # Coach B acting inside Client Org X via X-Organization-Id sees A's 3/3 limit (4th -> 402),
+    # while Coach B can still create 3 profiles in B's own workspace.
+    check_b_in_x = client.get(
+        "/api/billing/check-limit?resource=profiles",
+        headers={**coach_b_headers, "X-Organization-Id": str(client_org_id)},
+    )
+    assert check_b_in_x.status_code == 200, check_b_in_x.text
+    assert check_b_in_x.json()["current"] == 3
+    assert check_b_in_x.json()["allowed"] is False
+
+    fourth_in_x_by_b = _create_ghost(client, coach_b_headers, client_org_id, "Blocked In X")
+    assert fourth_in_x_by_b.status_code == 402, fourth_in_x_by_b.text
+
+    for i in range(3):
+        own_b = _create_ghost(client, coach_b_headers, coach_b_org.id, f"Coach B Own {i}")
+        assert own_b.status_code == 201, own_b.text
+
+    fourth_own_b = _create_ghost(client, coach_b_headers, coach_b_org.id, "Coach B Own 3")
+    assert fourth_own_b.status_code == 402, fourth_own_b.text
+
+
+def test_external_coach_provisioning_into_own_workspace_with_guest_access_uses_own_limit(client, db_session):
+    """KAM-611: Even if another coach C was granted OrganizationAccess to Coach A's workspace W_A,
+    Coach A provisioning into W_A with A's API key bills against W_A (4th -> 402), not W_C."""
+    from models import ApiKey, OrganizationAccess, Team
+
+    _, coach_a_id = _register_coach(client, db_session, email="ws-owner-a@example.com")
+    coach_a_org = _get_coach_org(db_session, coach_a_id)
+    _end_trial(db_session, coach_a_id)
+
+    _, coach_c_id = _register_coach(client, db_session, email="ws-guest-c@example.com")
+    coach_c_org = _get_coach_org(db_session, coach_c_id)
+    coach_c_org.plan = PlanTier.PRO
+    coach_c_org.subscription_status = SubscriptionStatus.ACTIVE
+    coach_c_org.trial_ends_at = None
+
+    ws_team = Team(name="Workspace Team", organization_id=coach_a_org.id)
+    db_session.add_all([
+        ws_team,
+        OrganizationAccess(user_id=coach_c_id, organization_id=coach_a_org.id),
+        ApiKey(key="ext_ws_owner_a_key", name="Owner A Key", is_active=True, organization_id=coach_a_org.id),
+    ])
+    db_session.commit()
+
+    with patch("routers.external.send_invitation_email"):
+        res = client.post(
+            "/api/external/v1/provision/users",
+            json={
+                "org_id": coach_a_org.id,
+                "team_id": ws_team.id,
+                "users": [
+                    {"email": f"ws-a-{i}@example.com", "full_name": f"WS A {i}"}
+                    for i in range(4)
+                ],
+            },
+            headers={"X-API-Key": "ext_ws_owner_a_key"},
+        )
+    assert res.status_code == 200, res.text
+    assert res.json()["created"] == 3
+    assert res.json()["errors"] == 1
+    assert "402" in res.json()["results"][3]["error"] or "plan_limit_exceeded" in res.json()["results"][3]["error"]
+
+
+def test_external_inactive_coach_api_key_returns_403(client, db_session):
+    """KAM-611: An inactive coach's API key cannot bypass limits via fallback and is rejected with 403."""
+    from models import ApiKey, OrganizationAccess, Team
+
+    _, coach_k_id = _register_coach(client, db_session, email="inactive-coach-k@example.com")
+    coach_k = db_session.query(User).filter(User.id == coach_k_id).first()
+    coach_k_org = _get_coach_org(db_session, coach_k_id)
+    _end_trial(db_session, coach_k_id)
+
+    client_org = Organization(name="Inactive Coach Client Org", is_workspace=False)
+    db_session.add(client_org)
+    db_session.flush()
+    client_team = Team(name="Inactive Coach Team", organization_id=client_org.id)
+    db_session.add_all([
+        client_team,
+        OrganizationAccess(user_id=coach_k_id, organization_id=client_org.id),
+        ApiKey(key="ext_inactive_coach_key", name="Inactive Coach App", is_active=True, organization_id=coach_k_org.id),
+    ])
+    coach_k.is_active = False
+    db_session.commit()
+
+    res_users = client.post(
+        "/api/external/v1/provision/users",
+        json={
+            "org_id": client_org.id,
+            "team_id": client_team.id,
+            "users": [{"email": "blocked-user@example.com", "full_name": "Blocked User"}],
+        },
+        headers={"X-API-Key": "ext_inactive_coach_key"},
+    )
+    assert res_users.status_code == 403, res_users.text
+    assert res_users.json()["detail"] == "API key owner is inactive"
+
+    res_org_team = client.post(
+        "/api/external/v1/provision/org-team",
+        json={"org_name": "Should Fail Org", "team_name": "Should Fail Team"},
+        headers={"X-API-Key": "ext_inactive_coach_key"},
+    )
+    assert res_org_team.status_code == 403, res_org_team.text
+    assert res_org_team.json()["detail"] == "API key owner is inactive"
