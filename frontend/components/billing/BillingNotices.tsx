@@ -20,7 +20,7 @@ const BILLING_HREF = "/dashboard/settings/billing";
 /** Show the countdown only once it is worth acting on. */
 const TRIAL_WARNING_DAYS = 7;
 
-const LIMIT_COPY: Record<PlanLimitExceeded["resource"], { title: string; body: string }> = {
+const COACH_LIMIT_COPY: Record<PlanLimitExceeded["resource"], { title: string; body: string }> = {
     client_orgs: {
         title: "Organizacje klienckie wymagają płatnego planu",
         body: "Na planie Free możesz pracować z klientami indywidualnymi. Dodawanie organizacji klienckich odblokujesz w planie Pro.",
@@ -31,6 +31,17 @@ const LIMIT_COPY: Record<PlanLimitExceeded["resource"], { title: string; body: s
     },
 };
 
+const ORG_LIMIT_COPY: Record<PlanLimitExceeded["resource"], { title: string; body: string }> = {
+    client_orgs: {
+        title: "Organizacje klienckie wymagają płatnego planu",
+        body: "Dodawanie dodatkowych organizacji wymaga planu Pro.",
+    },
+    profiles: {
+        title: "Osiągnąłeś limit profili w planie Free",
+        body: "Plan Free obejmuje 3 profile w organizacji. Wybierz plan Pro, aby dodawać je bez ograniczeń.",
+    },
+};
+
 /**
  * One place for every billing-driven interruption: the trial countdown,
  * the result of a returning Stripe Checkout, and the plan-limit dialog
@@ -38,13 +49,24 @@ const LIMIT_COPY: Record<PlanLimitExceeded["resource"], { title: string; body: s
  */
 export function BillingNotices() {
     const [status, setStatus] = useState<BillingStatus | null>(null);
+    const [userRole, setUserRole] = useState<string | null>(null);
     const [dismissed, setDismissed] = useState(false);
     const [checkoutResult, setCheckoutResult] = useState<"success" | "cancelled" | null>(null);
     const [limit, setLimit] = useState<PlanLimitExceeded | null>(null);
 
     const load = useCallback(() => {
-        if (!tokenManager.getUser()) return;
-        api.billing.status().then(setStatus).catch(() => setStatus(null));
+        const user = tokenManager.getUser();
+        if (!user) return;
+        const canAccessBilling =
+            user.role === "admin" || user.role === "manager" || user.role === "coach";
+        if (!canAccessBilling) return;
+        api.billing
+            .status()
+            .then((data) => {
+                setUserRole(user.role);
+                setStatus(data);
+            })
+            .catch(() => setStatus(null));
     }, []);
 
     useEffect(() => {
@@ -72,18 +94,34 @@ export function BillingNotices() {
     }, [load]);
 
     useEffect(() => {
-        const handler = (event: Event) => setLimit((event as CustomEvent<PlanLimitExceeded>).detail);
+        const handler = (event: Event) => {
+            setUserRole(tokenManager.getUser()?.role ?? null);
+            setLimit((event as CustomEvent<PlanLimitExceeded>).detail);
+        };
         window.addEventListener(PLAN_LIMIT_EVENT, handler);
         return () => window.removeEventListener(PLAN_LIMIT_EVENT, handler);
     }, []);
 
+    const isCoach = userRole === "coach";
+    const managedByCoach = Boolean(status?.managed_by_coach);
+    const canManageBilling = userRole === "admin" || userRole === "manager" || userRole === "coach";
+    const limitCopy = isCoach ? COACH_LIMIT_COPY : ORG_LIMIT_COPY;
+    const isTrialExpired =
+        status?.subscription_status === "trialing" &&
+        status.trial_ends_at !== null &&
+        status.trial_days_left === 0;
+
     const showTrial =
         !dismissed &&
+        canManageBilling &&
         status?.subscription_status === "trialing" &&
         status.trial_days_left > 0 &&
         status.trial_days_left <= TRIAL_WARNING_DAYS;
-    const showExpired = !dismissed && status?.subscription_status === "free";
-    const showPastDue = status?.subscription_status === "past_due";
+    const showExpired =
+        !dismissed &&
+        canManageBilling &&
+        (status?.subscription_status === "free" || isTrialExpired);
+    const showPastDue = canManageBilling && status?.subscription_status === "past_due";
 
     return (
         <>
@@ -100,8 +138,15 @@ export function BillingNotices() {
             )}
 
             {showPastDue && (
-                <Banner tone="danger" icon={AlertTriangle} href={BILLING_HREF} cta="Napraw płatność">
-                    Ostatnia płatność się nie powiodła. Bez aktualizacji karty plan zostanie obniżony do Free.
+                <Banner
+                    tone="danger"
+                    icon={AlertTriangle}
+                    href={managedByCoach ? undefined : BILLING_HREF}
+                    cta={managedByCoach ? undefined : "Napraw płatność"}
+                >
+                    {managedByCoach
+                        ? "Plan zarządzany przez Twojego coacha — wymagana aktualizacja płatności po stronie coacha."
+                        : "Ostatnia płatność się nie powiodła. Bez aktualizacji karty plan zostanie obniżony do Free."}
                 </Banner>
             )}
 
@@ -109,12 +154,13 @@ export function BillingNotices() {
                 <Banner
                     tone="warning"
                     icon={Clock}
-                    href={BILLING_HREF}
-                    cta="Wybierz plan"
+                    href={managedByCoach ? undefined : BILLING_HREF}
+                    cta={managedByCoach ? undefined : "Wybierz plan"}
                     onClose={() => setDismissed(true)}
                 >
-                    Okres testowy kończy się za {status?.trial_days_left ?? 0}{" "}
-                    {(status?.trial_days_left ?? 0) === 1 ? "dzień" : "dni"}.
+                    {managedByCoach
+                        ? `Plan zarządzany przez Twojego coacha — okres testowy kończy się za ${status?.trial_days_left ?? 0} ${(status?.trial_days_left ?? 0) === 1 ? "dzień" : "dni"}.`
+                        : `Okres testowy kończy się za ${status?.trial_days_left ?? 0} ${(status?.trial_days_left ?? 0) === 1 ? "dzień" : "dni"}.`}
                 </Banner>
             )}
 
@@ -122,11 +168,15 @@ export function BillingNotices() {
                 <Banner
                     tone="warning"
                     icon={AlertTriangle}
-                    href={BILLING_HREF}
-                    cta="Zobacz plany"
+                    href={managedByCoach ? undefined : BILLING_HREF}
+                    cta={managedByCoach ? undefined : "Zobacz plany"}
                     onClose={() => setDismissed(true)}
                 >
-                    Jesteś na planie Free — bez organizacji klienckich i z limitem 3 klientów indywidualnych.
+                    {managedByCoach
+                        ? "Plan Free zarządzany przez Twojego coacha."
+                        : isCoach
+                            ? "Jesteś na planie Free — bez organizacji klienckich i z limitem 3 klientów indywidualnych."
+                            : "Jesteś na planie Free — z limitem 3 profili w organizacji."}
                 </Banner>
             )}
 
@@ -138,22 +188,31 @@ export function BillingNotices() {
                                 <AlertTriangle className="w-5 h-5" />
                             </div>
                             <DialogTitle className="text-left text-lg font-semibold text-slate-900">
-                                {limit && limit.resource && LIMIT_COPY[limit.resource]
-                                    ? LIMIT_COPY[limit.resource].title
-                                    : "Osiągnięto limit planu"}
+                                {managedByCoach
+                                    ? "Plan zarządzany przez Twojego coacha"
+                                    : limit && limit.resource && limitCopy[limit.resource]
+                                        ? limitCopy[limit.resource].title
+                                        : "Osiągnięto limit planu"}
                             </DialogTitle>
                         </div>
                         <DialogDescription className="text-left text-slate-600 pt-2">
-                            {limit && limit.resource && LIMIT_COPY[limit.resource]
-                                ? LIMIT_COPY[limit.resource].body
-                                : "Ta operacja nie może być zrealizowana ze względu na ograniczenia Twojego obecnego planu."}
+                            {managedByCoach
+                                ? "Limit profili w tej organizacji jest wspólny z workspace'em Twojego coacha."
+                                : limit && limit.resource && limitCopy[limit.resource]
+                                    ? limitCopy[limit.resource].body
+                                    : "Ta operacja nie może być zrealizowana ze względu na ograniczenia Twojego obecnego planu."}
                         </DialogDescription>
                     </DialogHeader>
 
                     <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2 text-sm text-slate-700 mt-2">
                         <p className="font-semibold text-slate-900">Co możesz teraz zrobić?</p>
                         <ul className="list-disc pl-4 space-y-1 text-slate-600 text-xs sm:text-sm">
-                            {status?.enabled ? (
+                            {managedByCoach ? (
+                                <>
+                                    <li><strong>Skontaktuj się ze swoim coachem</strong>, aby rozszerzyć plan lub zwolnić miejsce w ramach jego limitu.</li>
+                                    <li><strong>Zwolnij miejsce</strong>, usuwając niepotrzebne profile osób z organizacji.</li>
+                                </>
+                            ) : status?.enabled ? (
                                 <>
                                     <li><strong>Wybierz wyższy plan</strong> (np. Pro lub Studio) w zakładce Rozliczenia, aby zdjąć ograniczenia.</li>
                                     <li><strong>Zwolnij miejsce</strong>, usuwając niepotrzebne profile osób lub organizacje.</li>
@@ -165,7 +224,7 @@ export function BillingNotices() {
                                 </>
                             )}
                         </ul>
-                        {!status?.enabled && (
+                        {!managedByCoach && !status?.enabled && (
                             <p className="text-xs text-amber-700 pt-1">
                                 ℹ️ Zakup planu online jest obecnie konfigurowany w tym środowisku.
                             </p>

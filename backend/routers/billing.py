@@ -6,7 +6,7 @@ docs/BRIEF_BILLING_TRIAL.md §5-6. This router only ever talks to
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
-from auth import check_org_access, get_current_user
+from auth import check_org_access, get_current_user, require_role
 from database import get_db
 from models import Organization, User, UserRole
 from config import settings
@@ -22,7 +22,7 @@ from services.billing.base import BillingEventType
 from services.billing.provider import get_billing_provider
 from services.billing.trial import remaining_trial_days
 from services.billing.webhook_handler import InvalidWebhookSignature, apply_webhook
-from services.plan_limits import check_within_limit
+from services.plan_limits import check_within_limit, resolve_billing_organization
 from fastapi import Query
 
 router = APIRouter()
@@ -41,15 +41,18 @@ def check_limit(
     
     Returns `{ allowed: bool, resource: str, limit: int | None, current: int, remaining: int | None, requested: int, plan: str | None }`
     """
-    if current_user.role != UserRole.COACH or current_user.organization is None:
+    if current_user.role not in (UserRole.ADMIN, UserRole.MANAGER, UserRole.COACH):
         return {"allowed": True, "resource": resource, "limit": None, "current": 0, "remaining": None, "requested": count}
-    return check_within_limit(db, current_user.organization, resource, count=count)
+    billing_org = resolve_billing_organization(db, current_user)
+    if billing_org is None:
+        return {"allowed": True, "resource": resource, "limit": None, "current": 0, "remaining": None, "requested": count}
+    return check_within_limit(db, billing_org, resource, count=count)
 
 
 @router.get("/status", response_model=BillingStatusResponse)
 def get_status(
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_role(["admin", "manager", "coach"])),
 ):
     """Plan, trial countdown and the purchasable plan catalogue.
 
@@ -58,23 +61,31 @@ def get_status(
     are real regardless of whether a payment provider is configured.
     `enabled=False` tells the UI to hide checkout and portal actions
     instead of offering buttons that would 503.
+
+    When the caller belongs to a coach's client organization, reflects the
+    owning coach's effective plan/trial status without exposing the coach's
+    payment details or checkout actions.
     """
     organization = current_user.organization
     if organization is None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="User has no billing organization")
 
-    provider = get_billing_provider()
+    billing_org = resolve_billing_organization(db, current_user) or organization
+    managed_by_coach = billing_org.id != organization.id
+
+    provider = None if managed_by_coach else get_billing_provider()
     plans = [BillingPlanPrice(**vars(price)) for price in provider.list_prices()] if provider else []
 
     return BillingStatusResponse(
         enabled=provider is not None,
-        plan=organization.plan,
-        subscription_status=organization.subscription_status,
-        trial_ends_at=organization.trial_ends_at,
-        trial_days_left=remaining_trial_days(organization),
+        managed_by_coach=managed_by_coach,
+        plan=billing_org.plan,
+        subscription_status=billing_org.subscription_status,
+        trial_ends_at=billing_org.trial_ends_at,
+        trial_days_left=remaining_trial_days(billing_org),
         require_card_at_signup=settings.billing_require_card_at_signup,
-        payment_method_last4=organization.payment_method_last4,
-        current_period_end=organization.current_period_end,
+        payment_method_last4=None if managed_by_coach else billing_org.payment_method_last4,
+        current_period_end=None if managed_by_coach else billing_org.current_period_end,
         plans=plans,
     )
 
@@ -83,7 +94,7 @@ def get_status(
 def create_checkout(
     payload: BillingCheckoutRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_role(["admin", "manager", "coach"])),
 ):
     """Start a checkout session for the caller's billing organization.
 
@@ -99,6 +110,13 @@ def create_checkout(
     if organization is None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="User has no billing organization")
 
+    billing_org = resolve_billing_organization(db, current_user)
+    if billing_org is not None and billing_org.id != organization.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Billing is managed by your coach",
+        )
+
     session = provider.create_checkout_session(organization, current_user, payload.plan, payload.interval)
     return BillingCheckoutResponse(url=session.url, session_id=session.session_id)
 
@@ -106,7 +124,7 @@ def create_checkout(
 @router.get("/portal", response_model=BillingPortalResponse)
 def get_portal(
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_role(["admin", "manager", "coach"])),
 ):
     """Return the billing-management portal URL for the caller's org."""
     provider = get_billing_provider()
@@ -116,6 +134,13 @@ def get_portal(
     organization = current_user.organization
     if organization is None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="User has no billing organization")
+
+    billing_org = resolve_billing_organization(db, current_user)
+    if billing_org is not None and billing_org.id != organization.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Billing is managed by your coach",
+        )
 
     return BillingPortalResponse(url=provider.get_portal_url(organization))
 
@@ -146,7 +171,7 @@ async def billing_webhook(request: Request, db: Session = Depends(get_db)):
 def checkout_callback(
     payload: BillingCheckoutCallbackRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_role(["admin", "manager", "coach"])),
 ):
     """Dev-only bridge for the fake-provider checkout stub page.
 

@@ -9,6 +9,11 @@ from config import settings
 from database import get_db
 from models import User, UserRole, user_teams, Team, UserTalent
 from services.email_service import send_team_added_email, send_invitation_email
+from services.plan_limits import (
+    assert_within_limit,
+    resolve_billing_organization,
+    resolve_billing_organization_for_org,
+)
 from services.smart_replace_service import perform_smart_replace
 from schemas import UserCreate, UserUpdate, UserResponse, UserDetailResponse, PasswordChangeRequest, AdminRoleUpdate, MoveOrganizationRequest
 from auth import (
@@ -67,6 +72,10 @@ def create_user(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only admins can create admin users"
         )
+
+    billing_org = resolve_billing_organization(db, current_user, target_org_id=active_org_id)
+    if billing_org is not None:
+        assert_within_limit(db, billing_org, "profiles")
     
     user = User(
         email=normalized_email,
@@ -813,7 +822,8 @@ def move_user_organization(
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied to user's organization")
     if not check_org_access(db, current_user, payload.organization_id):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied to target organization")
-    if not db.query(Organization).filter(Organization.id == payload.organization_id).first():
+    target_org = db.query(Organization).filter(Organization.id == payload.organization_id).first()
+    if not target_org:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Target organization not found")
 
     team = None
@@ -824,6 +834,17 @@ def move_user_organization(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Team does not belong to the target organization",
             )
+
+    if not current_user.is_superadmin and user.organization_id != payload.organization_id:
+        source_org = (
+            db.query(Organization).filter(Organization.id == user.organization_id).first()
+            if user.organization_id is not None
+            else None
+        )
+        source_billing = resolve_billing_organization_for_org(db, source_org) if source_org is not None else None
+        target_billing = resolve_billing_organization_for_org(db, target_org)
+        if source_billing is None or target_billing.id != source_billing.id:
+            assert_within_limit(db, target_billing, "profiles")
 
     user.teams.clear()
     db.query(TeamInvitation).filter(

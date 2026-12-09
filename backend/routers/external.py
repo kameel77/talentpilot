@@ -17,7 +17,11 @@ from schemas import (
 )
 from services.gallup_pdf_parser import extract_gallup_rankings
 from services.email_service import send_invitation_email
-from services.plan_limits import assert_within_limit
+from services.plan_limits import (
+    assert_within_limit,
+    has_own_paid_or_trial,
+    resolve_billing_organization_for_org,
+)
 from auth import verify_api_key, hash_password
 from config import settings
 from database import get_db
@@ -285,7 +289,12 @@ def provision_users(
         rows = db.query(Talent).filter(Talent.code.in_(talent_codes)).all()
         talent_map = {r.code: r.id for r in rows}
 
-    billing_org = _billing_org_for_api_key(db, api_key)
+    key_billing_org = _billing_org_for_api_key(db, api_key)
+    if key_billing_org is None:
+        billing_org = None
+    else:
+        resolved = resolve_billing_organization_for_org(db, org)
+        billing_org = resolved if (resolved.id != org.id or has_own_paid_or_trial(org)) else key_billing_org
 
     results: list[ExternalProvisionUserResult] = []
 

@@ -172,6 +172,7 @@ class BillingStatusResponse(BaseModel):
     simply means checkout and the portal are unavailable.
     """
     enabled: bool
+    managed_by_coach: bool = False
     plan: PlanTier
     subscription_status: SubscriptionStatus
     trial_ends_at: Optional[datetime] = None
