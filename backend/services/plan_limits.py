@@ -113,7 +113,7 @@ def resolve_billing_organization_for_org(
     # Never let a guest coach's OrganizationAccess override an organization's
     # own paid subscription or active trial (KAM-506 audit).
     if not has_own_paid_or_trial(organization):
-        owning_coach = (
+        guest_coach = (
             db.query(User)
             .join(OrganizationAccess, OrganizationAccess.user_id == User.id)
             .filter(
@@ -125,8 +125,8 @@ def resolve_billing_organization_for_org(
             .order_by(OrganizationAccess.id.asc())
             .first()
         )
-        if owning_coach is not None and owning_coach.organization is not None:
-            return owning_coach.organization
+        if guest_coach is not None and guest_coach.organization is not None:
+            return guest_coach.organization
 
     return organization
 
