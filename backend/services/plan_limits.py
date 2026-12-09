@@ -139,7 +139,7 @@ def has_own_paid_or_trial(organization: Organization) -> bool:
     return has_own_paid_plan(organization) or is_trial_active(organization)
 
 
-def _is_coach_client_org_candidate(db: Session, organization: Organization) -> bool:
+def is_coach_client_org_candidate(db: Session, organization: Organization) -> bool:
     """True when `organization` is eligible to bill via a coach's workspace.
 
     Coach-managed client organizations are non-workspace orgs without an own
@@ -160,7 +160,7 @@ def resolve_billing_organization_for_org(
     organization: Organization,
 ) -> Organization:
     """Resolve the effective billing Organization for a target `organization`."""
-    if _is_coach_client_org_candidate(db, organization):
+    if is_coach_client_org_candidate(db, organization):
         guest_coach = (
             db.query(User)
             .join(OrganizationAccess, OrganizationAccess.user_id == User.id)
@@ -190,7 +190,9 @@ def resolve_billing_organization(
     - Coaches bill against their own workspace (`user.organization`), or against
       `resolve_billing_organization_for_org(target_org)` when acting on a
       different `target_org_id` (so a guest coach cannot bypass an independent
-      company's Free limit).
+      company's Free limit; a secondary coach acting on another coach's client
+      org bills new profiles against the primary coach's workspace by earliest
+      `OrganizationAccess.id`, consistent with `_coach_counted_org_ids`).
     - Non-coach roles (`ADMIN`, `MANAGER`) bill against the owning coach's
       workspace if `target_org_id` (or `user.organization_id`) is a coach-managed
       client organization (no own ADMIN, no own paid plan) with an active coach
@@ -241,6 +243,15 @@ def _count_client_orgs(db: Session, organization: Organization) -> int:
     )
 
 
+def _count_profiles(db: Session, organization: Organization) -> int:
+    """Profiles = managed users (ghost or activated), excluding the account owner.
+
+    - For a coach workspace: counts users in the coach's workspace plus every
+      accessible client organization without its own ADMIN/COACH owner,
+      excluding the coach's own account and platform superadmins.
+    - For a non-coach organization: counts users in `organization`, excluding
+      the primary owning admin (if any) and platform superadmins.
+    """
     coach = owning_coach(db, organization)
     if coach is not None:
         org_ids = _coach_counted_org_ids(db, coach)

@@ -6,7 +6,7 @@ docs/BRIEF_BILLING_TRIAL.md §5-6. This router only ever talks to
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
-from auth import check_org_access, get_current_user, require_role
+from auth import check_org_access, get_current_active_org_id, get_current_user, require_role
 from database import get_db
 from models import Organization, User, UserRole
 from config import settings
@@ -36,6 +36,7 @@ def check_limit(
     count: int = Query(1, ge=1),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    active_org_id: int = Depends(get_current_active_org_id),
 ):
     """Fast pre-check endpoint to verify if caller can add `count` of a resource.
     
@@ -43,7 +44,8 @@ def check_limit(
     """
     if current_user.role not in (UserRole.ADMIN, UserRole.MANAGER, UserRole.COACH):
         return {"allowed": True, "resource": resource, "limit": None, "current": 0, "remaining": None, "requested": count}
-    billing_org = resolve_billing_organization(db, current_user)
+    target_org_id = active_org_id if resource == "profiles" else None
+    billing_org = resolve_billing_organization(db, current_user, target_org_id=target_org_id)
     if billing_org is None:
         return {"allowed": True, "resource": resource, "limit": None, "current": 0, "remaining": None, "requested": count}
     return check_within_limit(db, billing_org, resource, count=count)

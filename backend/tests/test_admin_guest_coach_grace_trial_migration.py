@@ -66,7 +66,7 @@ def _utc(dt: datetime) -> datetime:
     return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt
 
 
-def test_admin_org_with_guest_coach_gets_30_day_grace_and_non_admin_untouched(scratch_db):
+def test_admin_org_with_active_guest_coach_gets_30_day_grace_and_others_untouched(scratch_db):
     engine, Session = scratch_db
     db = Session()
 
@@ -77,12 +77,24 @@ def test_admin_org_with_guest_coach_gets_30_day_grace_and_non_admin_untouched(sc
         subscription_status=SubscriptionStatus.FREE,
     )
     company_with_guest_coach = Organization(
-        name="Company With Admin And Guest Coach",
+        name="Company With Admin And Active Guest Coach",
         is_workspace=False,
         plan=PlanTier.FREE,
         subscription_status=SubscriptionStatus.FREE,
         trial_ends_at=None,
         billing_customer_id=None,
+    )
+    company_without_coach = Organization(
+        name="Company With Admin And No Coach",
+        is_workspace=False,
+        plan=PlanTier.FREE,
+        subscription_status=SubscriptionStatus.FREE,
+    )
+    company_with_inactive_coach = Organization(
+        name="Company With Admin And Inactive Coach",
+        is_workspace=False,
+        plan=PlanTier.FREE,
+        subscription_status=SubscriptionStatus.FREE,
     )
     coach_client_no_admin = Organization(
         name="Coach Client Without Admin",
@@ -118,6 +130,8 @@ def test_admin_org_with_guest_coach_gets_30_day_grace_and_non_admin_untouched(sc
     db.add_all([
         coach_ws,
         company_with_guest_coach,
+        company_without_coach,
+        company_with_inactive_coach,
         coach_client_no_admin,
         superadmin_only_org,
         manager_only_org,
@@ -134,6 +148,14 @@ def test_admin_org_with_guest_coach_gets_30_day_grace_and_non_admin_untouched(sc
         is_active=True,
         organization_id=coach_ws.id,
     )
+    inactive_coach = User(
+        email="inactive-coach-m@example.com",
+        hashed_password="x",
+        full_name="Inactive Coach",
+        role=UserRole.COACH,
+        is_active=False,
+        organization_id=coach_ws.id,
+    )
     company_admin = User(
         email="co-admin@example.com",
         hashed_password="x",
@@ -141,6 +163,22 @@ def test_admin_org_with_guest_coach_gets_30_day_grace_and_non_admin_untouched(sc
         role=UserRole.ADMIN,
         is_superadmin=False,
         organization_id=company_with_guest_coach.id,
+    )
+    no_coach_admin = User(
+        email="no-coach-admin@example.com",
+        hashed_password="x",
+        full_name="No Coach Admin",
+        role=UserRole.ADMIN,
+        is_superadmin=False,
+        organization_id=company_without_coach.id,
+    )
+    inactive_co_admin = User(
+        email="inactive-co-admin@example.com",
+        hashed_password="x",
+        full_name="Inactive Co Admin",
+        role=UserRole.ADMIN,
+        is_superadmin=False,
+        organization_id=company_with_inactive_coach.id,
     )
     superadmin_user = User(
         email="sa-only@example.com",
@@ -174,17 +212,34 @@ def test_admin_org_with_guest_coach_gets_30_day_grace_and_non_admin_untouched(sc
         is_superadmin=False,
         organization_id=paid_customer_org.id,
     )
-    db.add_all([coach, company_admin, superadmin_user, manager_user, ws_admin, paid_admin])
+    db.add_all([
+        coach,
+        inactive_coach,
+        company_admin,
+        no_coach_admin,
+        inactive_co_admin,
+        superadmin_user,
+        manager_user,
+        ws_admin,
+        paid_admin,
+    ])
     db.flush()
 
     db.add_all([
         OrganizationAccess(user_id=coach.id, organization_id=company_with_guest_coach.id),
+        OrganizationAccess(user_id=inactive_coach.id, organization_id=company_with_inactive_coach.id),
         OrganizationAccess(user_id=coach.id, organization_id=coach_client_no_admin.id),
+        OrganizationAccess(user_id=coach.id, organization_id=superadmin_only_org.id),
+        OrganizationAccess(user_id=coach.id, organization_id=manager_only_org.id),
+        OrganizationAccess(user_id=coach.id, organization_id=admin_workspace.id),
+        OrganizationAccess(user_id=coach.id, organization_id=paid_customer_org.id),
     ])
     db.commit()
 
     ids = {
         "company_with_guest_coach": company_with_guest_coach.id,
+        "company_without_coach": company_without_coach.id,
+        "company_with_inactive_coach": company_with_inactive_coach.id,
         "coach_client_no_admin": coach_client_no_admin.id,
         "superadmin_only_org": superadmin_only_org.id,
         "manager_only_org": manager_only_org.id,
@@ -203,6 +258,8 @@ def test_admin_org_with_guest_coach_gets_30_day_grace_and_non_admin_untouched(sc
     assert abs((_utc(migrated.trial_ends_at) - expected).total_seconds()) < 60
 
     for untouched_key in (
+        "company_without_coach",
+        "company_with_inactive_coach",
         "coach_client_no_admin",
         "superadmin_only_org",
         "manager_only_org",
@@ -218,24 +275,34 @@ def test_admin_org_with_guest_coach_gets_30_day_grace_and_non_admin_untouched(sc
 def test_running_upgrade_twice_is_idempotent(scratch_db):
     engine, Session = scratch_db
     db = Session()
+    coach_ws = Organization(name="Coach WS Idemp", is_workspace=True)
     org = Organization(
         name="Admin Company",
         is_workspace=False,
         plan=PlanTier.FREE,
         subscription_status=SubscriptionStatus.FREE,
     )
-    db.add(org)
+    db.add_all([coach_ws, org])
     db.flush()
-    db.add(
-        User(
-            email="idemp-admin@example.com",
-            hashed_password="x",
-            full_name="Admin",
-            role=UserRole.ADMIN,
-            is_superadmin=False,
-            organization_id=org.id,
-        )
+    coach = User(
+        email="idemp-coach@example.com",
+        hashed_password="x",
+        full_name="Coach",
+        role=UserRole.COACH,
+        is_active=True,
+        organization_id=coach_ws.id,
     )
+    admin = User(
+        email="idemp-admin@example.com",
+        hashed_password="x",
+        full_name="Admin",
+        role=UserRole.ADMIN,
+        is_superadmin=False,
+        organization_id=org.id,
+    )
+    db.add_all([coach, admin])
+    db.flush()
+    db.add(OrganizationAccess(user_id=coach.id, organization_id=org.id))
     db.commit()
     org_id = org.id
     db.close()
@@ -243,6 +310,7 @@ def test_running_upgrade_twice_is_idempotent(scratch_db):
     _run_upgrade(engine)
     db = Session()
     first_trial_end = db.query(Organization).filter(Organization.id == org_id).first().trial_ends_at
+    assert first_trial_end is not None
     db.close()
 
     _run_upgrade(engine)
@@ -253,15 +321,23 @@ def test_running_upgrade_twice_is_idempotent(scratch_db):
     db.close()
 
 
-def test_downgrade_reverts_admin_grace_and_preserves_customer_and_coach_client(scratch_db):
+def test_downgrade_reverts_only_admin_with_guest_coach_and_preserves_other_trials(scratch_db):
     engine, Session = scratch_db
     db = Session()
 
-    admin_company = Organization(
+    coach_ws = Organization(name="Coach WS Down", is_workspace=True)
+    admin_company_with_coach = Organization(
         name="Admin Migrated Company",
         is_workspace=False,
         plan=PlanTier.FREE,
         subscription_status=SubscriptionStatus.FREE,
+    )
+    admin_company_no_coach_trial = Organization(
+        name="Admin Company From Registration Or A7B8",
+        is_workspace=False,
+        plan=PlanTier.FREE,
+        subscription_status=SubscriptionStatus.TRIALING,
+        trial_ends_at=datetime.now(timezone.utc) + timedelta(days=30),
     )
     coach_client_trial = Organization(
         name="Coach Client With Manual Trial",
@@ -278,16 +354,40 @@ def test_downgrade_reverts_admin_grace_and_preserves_customer_and_coach_client(s
         trial_ends_at=datetime.now(timezone.utc) + timedelta(days=14),
         billing_customer_id="cus_stripe_admin_1",
     )
-    db.add_all([admin_company, coach_client_trial, paid_customer])
-    db.flush()
     db.add_all([
+        coach_ws,
+        admin_company_with_coach,
+        admin_company_no_coach_trial,
+        coach_client_trial,
+        paid_customer,
+    ])
+    db.flush()
+
+    coach = User(
+        email="coach-down@example.com",
+        hashed_password="x",
+        full_name="Coach",
+        role=UserRole.COACH,
+        is_active=True,
+        organization_id=coach_ws.id,
+    )
+    db.add_all([
+        coach,
         User(
             email="adm-down@example.com",
             hashed_password="x",
             full_name="Admin",
             role=UserRole.ADMIN,
             is_superadmin=False,
-            organization_id=admin_company.id,
+            organization_id=admin_company_with_coach.id,
+        ),
+        User(
+            email="adm-nocoach-down@example.com",
+            hashed_password="x",
+            full_name="Admin No Coach",
+            role=UserRole.ADMIN,
+            is_superadmin=False,
+            organization_id=admin_company_no_coach_trial.id,
         ),
         User(
             email="paid-down@example.com",
@@ -298,9 +398,16 @@ def test_downgrade_reverts_admin_grace_and_preserves_customer_and_coach_client(s
             organization_id=paid_customer.id,
         ),
     ])
+    db.flush()
+    db.add_all([
+        OrganizationAccess(user_id=coach.id, organization_id=admin_company_with_coach.id),
+        OrganizationAccess(user_id=coach.id, organization_id=coach_client_trial.id),
+        OrganizationAccess(user_id=coach.id, organization_id=paid_customer.id),
+    ])
     db.commit()
     ids = {
-        "admin_company": admin_company.id,
+        "admin_company_with_coach": admin_company_with_coach.id,
+        "admin_company_no_coach_trial": admin_company_no_coach_trial.id,
         "coach_client_trial": coach_client_trial.id,
         "paid_customer": paid_customer.id,
     }
@@ -310,9 +417,13 @@ def test_downgrade_reverts_admin_grace_and_preserves_customer_and_coach_client(s
     _run_downgrade(engine)
 
     db = Session()
-    reverted = db.query(Organization).filter(Organization.id == ids["admin_company"]).first()
+    reverted = db.query(Organization).filter(Organization.id == ids["admin_company_with_coach"]).first()
     assert reverted.subscription_status == SubscriptionStatus.FREE
     assert reverted.trial_ends_at is None
+
+    no_coach_preserved = db.query(Organization).filter(Organization.id == ids["admin_company_no_coach_trial"]).first()
+    assert no_coach_preserved.subscription_status == SubscriptionStatus.TRIALING
+    assert no_coach_preserved.trial_ends_at is not None
 
     coach_client = db.query(Organization).filter(Organization.id == ids["coach_client_trial"]).first()
     assert coach_client.subscription_status == SubscriptionStatus.TRIALING
@@ -337,24 +448,34 @@ def test_alembic_upgrade_head_from_a7b8c9d0e1f2_on_sqlite(tmp_path, monkeypatch)
 
     Session = sessionmaker(bind=engine)
     db = Session()
+    coach_ws = Organization(name="Alembic Coach WS", is_workspace=True)
     org = Organization(
         name="Alembic Admin Guest Coach Co",
         is_workspace=False,
         plan=PlanTier.FREE,
         subscription_status=SubscriptionStatus.FREE,
     )
-    db.add(org)
+    db.add_all([coach_ws, org])
     db.flush()
-    db.add(
-        User(
-            email="alembic-co-admin@example.com",
-            hashed_password="x",
-            full_name="Co Admin",
-            role=UserRole.ADMIN,
-            is_superadmin=False,
-            organization_id=org.id,
-        )
+    coach = User(
+        email="alembic-coach@example.com",
+        hashed_password="x",
+        full_name="Coach",
+        role=UserRole.COACH,
+        is_active=True,
+        organization_id=coach_ws.id,
     )
+    admin = User(
+        email="alembic-co-admin@example.com",
+        hashed_password="x",
+        full_name="Co Admin",
+        role=UserRole.ADMIN,
+        is_superadmin=False,
+        organization_id=org.id,
+    )
+    db.add_all([coach, admin])
+    db.flush()
+    db.add(OrganizationAccess(user_id=coach.id, organization_id=org.id))
     db.commit()
     org_id = org.id
     db.close()
