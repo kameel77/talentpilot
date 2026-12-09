@@ -268,7 +268,7 @@ def test_downgrade_reverts_grace_trial_and_preserves_paid_customer(scratch_db):
 
 
 def test_alembic_upgrade_head_from_down_revision_on_sqlite(tmp_path, monkeypatch):
-    """Run real `alembic upgrade head` / `downgrade` from `f6a7b8c9d0e1` on SQLite."""
+    """Run real `alembic upgrade head` / `downgrade` from `h8c9d0e1f2a3` on SQLite."""
     db_file = tmp_path / "alembic_grace_trial.sqlite"
     db_url = f"sqlite:///{db_file}"
     engine = sa.create_engine(db_url)
@@ -276,7 +276,7 @@ def test_alembic_upgrade_head_from_down_revision_on_sqlite(tmp_path, monkeypatch
 
     with engine.begin() as conn:
         conn.execute(sa.text("CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL)"))
-        conn.execute(sa.text("INSERT INTO alembic_version (version_num) VALUES ('f6a7b8c9d0e1')"))
+        conn.execute(sa.text("INSERT INTO alembic_version (version_num) VALUES ('h8c9d0e1f2a3')"))
 
     Session = sessionmaker(bind=engine)
     db = Session()
@@ -310,10 +310,10 @@ def test_alembic_upgrade_head_from_down_revision_on_sqlite(tmp_path, monkeypatch
     assert org_after.trial_ends_at is not None
     db.close()
 
-    command.downgrade(cfg, "f6a7b8c9d0e1")
+    command.downgrade(cfg, "h8c9d0e1f2a3")
     with engine.connect() as conn:
         ver = conn.execute(sa.text("SELECT version_num FROM alembic_version")).scalar()
-        assert ver == "f6a7b8c9d0e1"
+        assert ver == "h8c9d0e1f2a3"
 
     db = Session()
     org_reverted = db.query(Organization).filter(Organization.id == org_id).first()

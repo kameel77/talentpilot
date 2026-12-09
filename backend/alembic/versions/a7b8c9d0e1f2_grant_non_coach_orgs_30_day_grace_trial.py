@@ -45,7 +45,7 @@ downgrade():
   not a downgrade heuristic.
 
 Revision ID: a7b8c9d0e1f2
-Revises: f6a7b8c9d0e1
+Revises: h8c9d0e1f2a3
 Create Date: 2026-12-08
 """
 from datetime import datetime, timedelta, timezone
@@ -54,7 +54,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "a7b8c9d0e1f2"
-down_revision = "f6a7b8c9d0e1"
+down_revision = "h8c9d0e1f2a3"
 branch_labels = None
 depends_on = None
 
