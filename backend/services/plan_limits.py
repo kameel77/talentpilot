@@ -32,7 +32,7 @@ PLAN_LIMITS = {
 }
 
 
-def _owning_coach(db: Session, organization: Organization) -> User | None:
+def owning_coach(db: Session, organization: Organization) -> User | None:
     """The coach whose personal workspace `organization` is.
 
     Today's architecture (see backend/routers/auth.py `register_coach`)
@@ -44,6 +44,37 @@ def _owning_coach(db: Session, organization: Organization) -> User | None:
         .filter(User.organization_id == organization.id, User.role == UserRole.COACH)
         .first()
     )
+
+
+def coach_has_org_access(db: Session, coach: User, organization_id: int) -> bool:
+    """True when `organization_id` is `coach`'s workspace or granted via OrganizationAccess."""
+    if coach.organization_id == organization_id:
+        return True
+    return (
+        db.query(OrganizationAccess.id)
+        .filter(
+            OrganizationAccess.user_id == coach.id,
+            OrganizationAccess.organization_id == organization_id,
+        )
+        .first()
+        is not None
+    )
+
+
+def _coach_counted_org_ids(db: Session, coach: User) -> set[int]:
+    """All organization IDs whose members count toward `coach`'s profile limit."""
+    org_ids: set[int] = set()
+    if coach.organization_id is not None:
+        org_ids.add(coach.organization_id)
+
+    access_org_ids = [
+        org_id
+        for (org_id,) in db.query(OrganizationAccess.organization_id)
+        .filter(OrganizationAccess.user_id == coach.id)
+        .all()
+    ]
+    org_ids.update(access_org_ids)
+    return org_ids
 
 
 def _owning_admin(db: Session, organization: Organization) -> User | None:
@@ -141,7 +172,7 @@ def _count_client_orgs(db: Session, organization: Organization) -> int:
 
     Non-coach organizations cannot own client organizations (returns 0).
     """
-    coach = _owning_coach(db, organization)
+    coach = owning_coach(db, organization)
     if coach is None:
         return 0
     return (
@@ -164,19 +195,9 @@ def _count_profiles(db: Session, organization: Organization) -> int:
     - For a non-coach organization: counts users in `organization`, excluding
       the primary owning admin (if any) and platform superadmins.
     """
-    coach = _owning_coach(db, organization)
+    coach = owning_coach(db, organization)
     if coach is not None:
-        org_ids: set[int] = set()
-        if coach.organization_id is not None:
-            org_ids.add(coach.organization_id)
-
-        access_org_ids = [
-            org_id
-            for (org_id,) in db.query(OrganizationAccess.organization_id)
-            .filter(OrganizationAccess.user_id == coach.id)
-            .all()
-        ]
-        org_ids.update(access_org_ids)
+        org_ids = _coach_counted_org_ids(db, coach)
 
         if not org_ids:
             return 0
@@ -201,14 +222,34 @@ def _count_profiles(db: Session, organization: Organization) -> int:
     return query.count()
 
 
+def is_profile_counted_in_billing_org(
+    db: Session,
+    billing_org: Organization,
+    user: User,
+) -> bool:
+    """True when `user` is already counted toward `billing_org`'s profile limit."""
+    if user.is_superadmin:
+        return False
+
+    coach = owning_coach(db, billing_org)
+    if coach is not None:
+        return user.id != coach.id and user.organization_id in _coach_counted_org_ids(db, coach)
+
+    owner = _owning_admin(db, billing_org)
+    return (
+        user.organization_id == billing_org.id
+        and (owner is None or user.id != owner.id)
+    )
+
+
 _COUNTERS = {
     "client_orgs": _count_client_orgs,
     "profiles": _count_profiles,
 }
 
 
-def _limits_apply(owning_coach: User | None) -> bool:
-    return settings.billing_provider != "disabled" or owning_coach is not None
+def _limits_apply(coach: User | None) -> bool:
+    return settings.billing_provider != "disabled" or coach is not None
 
 
 def are_limits_enforced(db: Session, organization: Organization) -> bool:
@@ -220,7 +261,7 @@ def are_limits_enforced(db: Session, organization: Organization) -> bool:
     """
     if settings.billing_provider != "disabled":
         return True
-    return _limits_apply(_owning_coach(db, organization))
+    return _limits_apply(owning_coach(db, organization))
 
 
 def check_within_limit(db: Session, organization: Organization, resource: str, count: int = 1) -> dict:
@@ -235,17 +276,17 @@ def check_within_limit(db: Session, organization: Organization, resource: str, c
     if is_trial_active(organization):
         return {"allowed": True, "resource": resource, "limit": None, "current": 0, "remaining": None, "requested": count}
 
-    owning_coach = _owning_coach(db, organization)
+    coach_owner = owning_coach(db, organization)
 
     # Non-coach organizations are not capped while billing is disabled on this
     # instance (KAM-531): users cannot upgrade via /checkout when
     # BILLING_PROVIDER=disabled. Coach workspaces keep their existing Free limits.
-    if not _limits_apply(owning_coach):
+    if not _limits_apply(coach_owner):
         return {"allowed": True, "resource": resource, "limit": None, "current": 0, "remaining": None, "requested": count}
 
     # Client organizations are a coach-only capability; non-coach orgs are not
     # subject to a `client_orgs` cap (preserves unscoped / company external provisioning).
-    if resource == "client_orgs" and owning_coach is None:
+    if resource == "client_orgs" and coach_owner is None:
         return {"allowed": True, "resource": resource, "limit": None, "current": 0, "remaining": None, "requested": count}
 
     limit = PLAN_LIMITS.get(organization.plan, {}).get(resource)
