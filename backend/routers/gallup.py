@@ -11,7 +11,7 @@ from typing import List, Optional
 
 from schemas import GallupPdfParseResponse, UserTalentCreate, UserTalentResponse, TalentResponse, TalentTranslationResponse
 from services.gallup_pdf_parser import extract_gallup_rankings
-from auth import get_current_user, require_role, check_org_access
+from auth import get_current_active_org_id, get_current_user, require_role, check_org_access
 from database import get_db
 from models import User, UserRole, Talent, TalentTranslation, UserTalent
 from services.plan_limits import assert_within_limit, resolve_billing_organization
@@ -25,7 +25,8 @@ def parse_gallup_pdf(
     language: str = "pl",
     intent: str = Query("existing", pattern="^(new_profile|existing)$"),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_current_user),
+    active_org_id: int = Depends(get_current_active_org_id),
 ) -> GallupPdfParseResponse:
     """Parse Gallup PDF and return rankings with detected page index and translations.
 
@@ -36,7 +37,7 @@ def parse_gallup_pdf(
         intent == "new_profile"
         and current_user.role in (UserRole.ADMIN, UserRole.MANAGER, UserRole.COACH)
     ):
-        billing_org = resolve_billing_organization(db, current_user)
+        billing_org = resolve_billing_organization(db, current_user, target_org_id=active_org_id)
         if billing_org is not None:
             assert_within_limit(db, billing_org, "profiles")
 

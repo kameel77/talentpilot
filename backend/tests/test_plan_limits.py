@@ -1512,3 +1512,372 @@ def test_coach_free_with_billing_disabled_still_enforces_limits(client, db_sessi
     fourth = _create_ghost(client, headers, org.id, "Coach Client 3")
     assert fourth.status_code == 402, fourth.text
     assert fourth.json()["detail"]["code"] == "plan_limit_exceeded"
+
+
+# ---------------------------------------------------------------------------
+# KAM-532: Independent company org with guest coach access
+# ---------------------------------------------------------------------------
+
+
+def test_company_with_expired_trial_and_guest_pro_coach_keeps_own_limit_and_billing(
+    client, db_session, monkeypatch
+):
+    """Expired-trial company (with ADMIN) + guest PRO coach still hits its own 3-profile cap
+    and can access /api/billing/status, /checkout, and /portal (no 403)."""
+    from models import OrganizationAccess
+
+    monkeypatch.setattr(config.settings, "billing_provider", "fake")
+
+    # 1. Company registered with organization_name -> has ADMIN, trial expired
+    reg = client.post(
+        "/api/auth/register",
+        json={
+            "email": "guest-pro-company-admin@example.com",
+            "password": "password123",
+            "full_name": "Company Owner",
+            "organization_name": "Independent Sp. z o.o.",
+        },
+    )
+    assert reg.status_code == 201, reg.text
+    company_headers = {"Authorization": f"Bearer {reg.json()['access_token']}"}
+    company_admin = db_session.query(User).filter(User.email == "guest-pro-company-admin@example.com").first()
+    company_org = _get_coach_org(db_session, company_admin.id)
+    company_org.plan = PlanTier.FREE
+    company_org.subscription_status = SubscriptionStatus.FREE
+    company_org.trial_ends_at = datetime.now(timezone.utc) - timedelta(days=1)
+
+    # 2. Superadmin grants a PRO coach OrganizationAccess to the company
+    pro_coach_headers, pro_coach_id = _register_coach(client, db_session, email="guest-pro-coach@example.com")
+    pro_coach_org = _get_coach_org(db_session, pro_coach_id)
+    pro_coach_org.plan = PlanTier.PRO
+    pro_coach_org.subscription_status = SubscriptionStatus.ACTIVE
+    pro_coach_org.trial_ends_at = None
+    db_session.add(OrganizationAccess(user_id=pro_coach_id, organization_id=company_org.id))
+    db_session.commit()
+
+    # 3. Company billing status, checkout, and portal remain available to the company
+    status_res = client.get("/api/billing/status", headers=company_headers)
+    assert status_res.status_code == 200, status_res.text
+    status_data = status_res.json()
+    assert status_data["managed_by_coach"] is False
+    assert status_data["enabled"] is True
+    assert status_data["plan"] == "free"
+    assert len(status_data["plans"]) > 0
+
+    checkout_res = client.post("/api/billing/checkout", json={"plan": "pro"}, headers=company_headers)
+    assert checkout_res.status_code == 200, checkout_res.text
+
+    portal_res = client.get("/api/billing/portal", headers=company_headers)
+    assert portal_res.status_code == 200, portal_res.text
+
+    # 4. Company is still capped at 3 profiles (both by company ADMIN and by guest PRO coach)
+    for i in range(3):
+        assert _create_ghost(client, company_headers, company_org.id, f"Employee {i}").status_code == 201
+
+    fourth_by_admin = _create_ghost(client, company_headers, company_org.id, "Employee 3")
+    assert fourth_by_admin.status_code == 402, fourth_by_admin.text
+    assert fourth_by_admin.json()["detail"]["code"] == "plan_limit_exceeded"
+
+    fourth_by_guest_coach = _create_ghost(client, pro_coach_headers, company_org.id, "Employee By Coach")
+    assert fourth_by_guest_coach.status_code == 402, fourth_by_guest_coach.text
+    assert fourth_by_guest_coach.json()["detail"]["code"] == "plan_limit_exceeded"
+
+
+def test_company_profiles_do_not_consume_guest_free_coach_limit(client, db_session, monkeypatch):
+    """Profiles in an independent company (with ADMIN) do not count toward a guest FREE coach's 3-profile cap."""
+    from models import OrganizationAccess
+
+    monkeypatch.setattr(config.settings, "billing_provider", "fake")
+
+    company_headers, company_admin_id = _register_personal_admin(
+        client, db_session, email="guest-free-company-admin@example.com"
+    )
+    company_org = _get_coach_org(db_session, company_admin_id)
+    company_org.is_workspace = False
+    company_org.plan = PlanTier.FREE
+    company_org.subscription_status = SubscriptionStatus.FREE
+    company_org.trial_ends_at = None
+    db_session.commit()
+
+    # Fill the company up to 3 managed profiles (plus the ADMIN = 4 users in company_org)
+    for i in range(3):
+        assert _create_ghost(client, company_headers, company_org.id, f"Company Staff {i}").status_code == 201
+
+    # Grant a FREE coach guest access to the company
+    free_coach_headers, free_coach_id = _register_coach(client, db_session, email="guest-free-coach-2@example.com")
+    free_coach_org = _get_coach_org(db_session, free_coach_id)
+    _end_trial(db_session, free_coach_id)
+    db_session.add(OrganizationAccess(user_id=free_coach_id, organization_id=company_org.id))
+    db_session.commit()
+
+    # Coach's own profile count must still be 0 and coach can still add 3 individual clients
+    check_res = client.get("/api/billing/check-limit?resource=profiles", headers=free_coach_headers)
+    assert check_res.status_code == 200, check_res.text
+    assert check_res.json()["allowed"] is True
+    assert check_res.json()["current"] == 0
+    assert check_res.json()["limit"] == 3
+
+    for i in range(3):
+        res = _create_ghost(client, free_coach_headers, free_coach_org.id, f"Individual Client {i}")
+        assert res.status_code == 201, res.text
+
+    fourth = _create_ghost(client, free_coach_headers, free_coach_org.id, "Individual Client 3")
+    assert fourth.status_code == 402, fourth.text
+
+
+def test_coach_created_client_org_without_admin_still_bills_to_coach_after_trial_expiry(
+    client, db_session, monkeypatch
+):
+    """A coach-created client org (no ADMIN) bills to the coach even if it had a trial that expired."""
+    from auth import create_access_token
+
+    monkeypatch.setattr(config.settings, "billing_provider", "fake")
+
+    coach_headers, coach_id = _register_coach(client, db_session, email="coach-owner-client@example.com")
+    coach_org = _get_coach_org(db_session, coach_id)
+    coach_org.plan = PlanTier.PRO
+    coach_org.subscription_status = SubscriptionStatus.ACTIVE
+    coach_org.trial_ends_at = None
+    db_session.commit()
+
+    client_org_res = _create_client_org(client, coach_headers, "Coach Created Client")
+    assert client_org_res.status_code == 201, client_org_res.text
+    client_org_id = client_org_res.json()["id"]
+
+    # Even if an expired trial existed on the client org row, billing stays on the coach
+    client_org = db_session.query(Organization).filter(Organization.id == client_org_id).first()
+    client_org.plan = PlanTier.FREE
+    client_org.subscription_status = SubscriptionStatus.TRIALING
+    client_org.trial_ends_at = datetime.now(timezone.utc) - timedelta(days=2)
+    db_session.commit()
+
+    mgr_res = client.post(
+        "/api/users",
+        json={
+            "email": "coach-client-mgr@example.com",
+            "password": "password123",
+            "full_name": "Client Mgr",
+            "role": "manager",
+        },
+        headers={**coach_headers, "X-Organization-Id": str(client_org_id)},
+    )
+    assert mgr_res.status_code == 201, mgr_res.text
+    mgr_headers = {"Authorization": f"Bearer {create_access_token({'sub': str(mgr_res.json()['id'])})}"}
+
+    # Coach is PRO -> client manager can add >3 profiles without hitting client_org's expired trial
+    for i in range(4):
+        assert _create_ghost(client, mgr_headers, client_org_id, f"Client Staff {i}").status_code == 201
+
+    status_res = client.get("/api/billing/status", headers=mgr_headers)
+    assert status_res.status_code == 200
+    assert status_res.json()["managed_by_coach"] is True
+    assert client.post("/api/billing/checkout", json={"plan": "pro"}, headers=mgr_headers).status_code == 403
+    assert client.get("/api/billing/portal", headers=mgr_headers).status_code == 403
+
+    # Also verify active trial on coach-created client org does NOT detach it from coach billing
+    client_org.trial_ends_at = datetime.now(timezone.utc) + timedelta(days=14)
+    db_session.commit()
+    assert client.post("/api/billing/checkout", json={"plan": "pro"}, headers=mgr_headers).status_code == 403
+    assert client.get("/api/billing/status", headers=mgr_headers).json()["managed_by_coach"] is True
+
+
+def test_external_provision_users_with_guest_pro_coach_key_enforces_company_limit(
+    client, db_session, monkeypatch
+):
+    """External /provision/users with a guest PRO coach's API key must enforce the
+    company's own 3-profile Free cap when the company has an ADMIN owner and expired trial."""
+    from models import ApiKey, OrganizationAccess, Team
+
+    monkeypatch.setattr(config.settings, "billing_provider", "fake")
+
+    _, company_admin_id = _register_personal_admin(
+        client, db_session, email="ext-guest-co-admin@example.com"
+    )
+    company_org = _get_coach_org(db_session, company_admin_id)
+    company_org.is_workspace = False
+    company_org.plan = PlanTier.FREE
+    company_org.subscription_status = SubscriptionStatus.FREE
+    company_org.trial_ends_at = None
+    company_team = Team(name="Company Team", organization_id=company_org.id)
+    db_session.add(company_team)
+
+    _, pro_coach_id = _register_coach(client, db_session, email="ext-guest-pro-coach@example.com")
+    pro_coach_org = _get_coach_org(db_session, pro_coach_id)
+    pro_coach_org.plan = PlanTier.PRO
+    pro_coach_org.subscription_status = SubscriptionStatus.ACTIVE
+    pro_coach_org.trial_ends_at = None
+    db_session.flush()
+
+    db_session.add(OrganizationAccess(user_id=pro_coach_id, organization_id=company_org.id))
+    db_session.add(
+        ApiKey(
+            key="ext_guest_pro_coach_key",
+            name="Guest Pro Coach App",
+            is_active=True,
+            organization_id=pro_coach_org.id,
+        )
+    )
+    db_session.commit()
+
+    with patch("routers.external.send_invitation_email"):
+        res = client.post(
+            "/api/external/v1/provision/users",
+            json={
+                "org_id": company_org.id,
+                "team_id": company_team.id,
+                "users": [
+                    {"email": f"ext-co-emp-{i}@example.com", "full_name": f"Co Emp {i}"}
+                    for i in range(4)
+                ],
+            },
+            headers={"X-API-Key": "ext_guest_pro_coach_key"},
+        )
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["created"] == 3
+    assert body["errors"] == 1
+    assert "402" in body["results"][3]["error"] or "plan_limit_exceeded" in body["results"][3]["error"]
+
+
+@patch("routers.gallup.extract_gallup_rankings")
+def test_billing_check_limit_and_parse_pdf_respect_active_org_header_for_guest_coach(
+    mock_extract, client, db_session, monkeypatch
+):
+    """/api/billing/check-limit and /api/gallup/parse-pdf?intent=new_profile respect
+    X-Organization-Id for a guest coach acting in a company context."""
+    from models import OrganizationAccess
+
+    monkeypatch.setattr(config.settings, "billing_provider", "fake")
+    mock_extract.return_value = ({"achiever": 1}, 5, GallupPersonInfo())
+
+    # 1. Expired-trial company at 3/3 profiles + guest PRO coach
+    co_headers, co_admin_id = _register_personal_admin(
+        client, db_session, email="active-hdr-co-admin@example.com"
+    )
+    co_org = _get_coach_org(db_session, co_admin_id)
+    co_org.is_workspace = False
+    _end_trial(db_session, co_admin_id)
+    for i in range(3):
+        assert _create_ghost(client, co_headers, co_org.id, f"Cap Member {i}").status_code == 201
+
+    pro_headers, pro_coach_id = _register_coach(client, db_session, email="active-hdr-pro@example.com")
+    pro_org = _get_coach_org(db_session, pro_coach_id)
+    pro_org.plan = PlanTier.PRO
+    pro_org.subscription_status = SubscriptionStatus.ACTIVE
+    pro_org.trial_ends_at = None
+    db_session.add(OrganizationAccess(user_id=pro_coach_id, organization_id=co_org.id))
+    db_session.commit()
+
+    # Without X-Organization-Id -> PRO coach's own workspace is unlimited
+    own_check = client.get("/api/billing/check-limit?resource=profiles", headers=pro_headers)
+    assert own_check.status_code == 200
+    assert own_check.json()["allowed"] is True
+
+    # With X-Organization-Id=co_org.id -> company's 3/3 cap is reported and enforced on parse-pdf
+    co_ctx_headers = {**pro_headers, "X-Organization-Id": str(co_org.id)}
+    ctx_check = client.get("/api/billing/check-limit?resource=profiles", headers=co_ctx_headers)
+    assert ctx_check.status_code == 200, ctx_check.text
+    assert ctx_check.json()["allowed"] is False
+    assert ctx_check.json()["limit"] == 3
+    assert ctx_check.json()["current"] == 3
+
+    pdf_res = client.post(
+        "/api/gallup/parse-pdf?intent=new_profile",
+        files={"file": ("test.pdf", b"%PDF-1.4 test", "application/pdf")},
+        headers=co_ctx_headers,
+    )
+    assert pdf_res.status_code == 402, pdf_res.text
+
+    # 2. Full FREE coach (3/3 in own workspace) acting in a company with free slots (0/3)
+    _, free_co_admin_id = _register_personal_admin(
+        client, db_session, email="active-hdr-open-co@example.com"
+    )
+    open_co_org = _get_coach_org(db_session, free_co_admin_id)
+    open_co_org.is_workspace = False
+    _end_trial(db_session, free_co_admin_id)
+
+    free_headers, free_coach_id = _register_coach(client, db_session, email="active-hdr-free@example.com")
+    free_org = _get_coach_org(db_session, free_coach_id)
+    _end_trial(db_session, free_coach_id)
+    for i in range(3):
+        assert _create_ghost(client, free_headers, free_org.id, f"Coach Own {i}").status_code == 201
+    db_session.add(OrganizationAccess(user_id=free_coach_id, organization_id=open_co_org.id))
+    db_session.commit()
+
+    open_ctx_headers = {**free_headers, "X-Organization-Id": str(open_co_org.id)}
+    open_check = client.get("/api/billing/check-limit?resource=profiles", headers=open_ctx_headers)
+    assert open_check.status_code == 200, open_check.text
+    assert open_check.json()["allowed"] is True
+    assert open_check.json()["limit"] == 3
+    assert open_check.json()["current"] == 0
+
+    # client_orgs resource always checks the coach's own workspace, even with X-Organization-Id
+    client_orgs_check = client.get("/api/billing/check-limit?resource=client_orgs", headers=open_ctx_headers)
+    assert client_orgs_check.status_code == 200, client_orgs_check.text
+    assert client_orgs_check.json()["allowed"] is False
+    assert client_orgs_check.json()["limit"] == 0
+
+
+def test_external_provision_users_with_guest_free_coach_key_uses_company_limit(
+    client, db_session, monkeypatch
+):
+    """External /provision/users with a guest FREE coach's API key enforces the
+    company's own 3-profile cap without consuming the FREE coach's own workspace slots."""
+    from models import ApiKey, OrganizationAccess, Team
+
+    monkeypatch.setattr(config.settings, "billing_provider", "fake")
+
+    _, company_admin_id = _register_personal_admin(
+        client, db_session, email="ext-guest-free-co-admin@example.com"
+    )
+    company_org = _get_coach_org(db_session, company_admin_id)
+    company_org.is_workspace = False
+    company_org.plan = PlanTier.FREE
+    company_org.subscription_status = SubscriptionStatus.FREE
+    company_org.trial_ends_at = None
+    company_team = Team(name="Company Free Team", organization_id=company_org.id)
+    db_session.add(company_team)
+
+    free_coach_headers, free_coach_id = _register_coach(
+        client, db_session, email="ext-guest-free-coach@example.com"
+    )
+    free_coach_org = _get_coach_org(db_session, free_coach_id)
+    _end_trial(db_session, free_coach_id)
+    db_session.flush()
+
+    db_session.add(OrganizationAccess(user_id=free_coach_id, organization_id=company_org.id))
+    db_session.add(
+        ApiKey(
+            key="ext_guest_free_coach_key",
+            name="Guest Free Coach App",
+            is_active=True,
+            organization_id=free_coach_org.id,
+        )
+    )
+    db_session.commit()
+
+    with patch("routers.external.send_invitation_email"):
+        res = client.post(
+            "/api/external/v1/provision/users",
+            json={
+                "org_id": company_org.id,
+                "team_id": company_team.id,
+                "users": [
+                    {"email": f"ext-free-co-emp-{i}@example.com", "full_name": f"Free Co Emp {i}"}
+                    for i in range(4)
+                ],
+            },
+            headers={"X-API-Key": "ext_guest_free_coach_key"},
+        )
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["created"] == 3
+    assert body["errors"] == 1
+    assert "402" in body["results"][3]["error"] or "plan_limit_exceeded" in body["results"][3]["error"]
+
+    # Company's 3 provisioned profiles did NOT eat the guest FREE coach's own 3-profile allowance
+    coach_check = client.get("/api/billing/check-limit?resource=profiles", headers=free_coach_headers)
+    assert coach_check.status_code == 200, coach_check.text
+    assert coach_check.json()["allowed"] is True
+    assert coach_check.json()["current"] == 0
+    assert coach_check.json()["limit"] == 3

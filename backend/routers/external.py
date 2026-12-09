@@ -20,6 +20,7 @@ from services.email_service import send_invitation_email
 from services.plan_limits import (
     assert_within_limit,
     coach_has_org_access,
+    has_owning_admin,
     owning_coach,
     resolve_billing_organization_for_org,
 )
@@ -311,8 +312,10 @@ def provision_users(
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail="API key does not have access to this organization",
                 )
-            # Coach API keys always bill against the coach's own workspace.
-            billing_org = key_billing_org
+            # Independent companies with an ADMIN owner always bill on their own
+            # even when provisioned via a guest coach's API key (KAM-532);
+            # coach client orgs and admin-less targets bill to the coach (KAM-533).
+            billing_org = org if has_owning_admin(db, org) else key_billing_org
         else:
             resolved = resolve_billing_organization_for_org(db, org)
             # Non-coach child orgs provisioned via `provision/org-team` (not tied

@@ -15,6 +15,7 @@ Enforcement is write-only (§8: "nie limitować odczytu"): call this only from
 the write paths listed in the brief, never from a GET/list endpoint.
 """
 from fastapi import HTTPException, status
+from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
 from config import settings
@@ -62,18 +63,42 @@ def coach_has_org_access(db: Session, coach: User, organization_id: int) -> bool
 
 
 def _coach_counted_org_ids(db: Session, coach: User) -> set[int]:
-    """All organization IDs whose members count toward `coach`'s profile limit."""
+    """All organization IDs whose members count toward `coach`'s profile limit.
+
+    Includes `coach`'s own workspace plus accessible non-workspace organizations
+    that do not have their own non-superadmin ADMIN owner or owning COACH
+    (so independent company profiles never consume a guest coach's slots).
+    """
     org_ids: set[int] = set()
     if coach.organization_id is not None:
         org_ids.add(coach.organization_id)
 
-    access_org_ids = [
+    candidate_ids = [
         org_id
-        for (org_id,) in db.query(OrganizationAccess.organization_id)
-        .filter(OrganizationAccess.user_id == coach.id)
+        for (org_id,) in db.query(Organization.id)
+        .join(OrganizationAccess, OrganizationAccess.organization_id == Organization.id)
+        .filter(
+            OrganizationAccess.user_id == coach.id,
+            Organization.is_workspace.is_(False),
+        )
         .all()
     ]
-    org_ids.update(access_org_ids)
+    if candidate_ids:
+        non_client_org_ids = {
+            org_id
+            for (org_id,) in db.query(User.organization_id)
+            .filter(
+                User.organization_id.in_(candidate_ids),
+                or_(
+                    and_(User.role == UserRole.ADMIN, User.is_superadmin.is_(False)),
+                    User.role == UserRole.COACH,
+                ),
+            )
+            .distinct()
+            .all()
+        }
+        org_ids.update(oid for oid in candidate_ids if oid not in non_client_org_ids)
+
     return org_ids
 
 
@@ -96,12 +121,37 @@ def _owning_admin(db: Session, organization: Organization) -> User | None:
     )
 
 
-def has_own_paid_or_trial(organization: Organization) -> bool:
-    """True when `organization` carries its own paid plan or active trial."""
+def has_owning_admin(db: Session, organization: Organization) -> bool:
+    """True when `organization` has at least one non-superadmin ADMIN owner."""
+    return _owning_admin(db, organization) is not None
+
+
+def has_own_paid_plan(organization: Organization) -> bool:
+    """True when `organization` carries its own paid subscription."""
     return (
         organization.plan != PlanTier.FREE
         or organization.subscription_status == SubscriptionStatus.ACTIVE
-        or is_trial_active(organization)
+    )
+
+
+def has_own_paid_or_trial(organization: Organization) -> bool:
+    """True when `organization` carries its own paid plan or active trial."""
+    return has_own_paid_plan(organization) or is_trial_active(organization)
+
+
+def is_coach_client_org_candidate(db: Session, organization: Organization) -> bool:
+    """True when `organization` is eligible to bill via a coach's workspace.
+
+    Coach-managed client organizations are non-workspace orgs without an own
+    paid subscription, without an owning non-superadmin ADMIN, and without an
+    owning COACH. Independent company orgs with an ADMIN owner always bill on
+    their own regardless of trial state or guest coach access (KAM-532).
+    """
+    return (
+        not organization.is_workspace
+        and not has_own_paid_plan(organization)
+        and _owning_admin(db, organization) is None
+        and owning_coach(db, organization) is None
     )
 
 
@@ -110,9 +160,7 @@ def resolve_billing_organization_for_org(
     organization: Organization,
 ) -> Organization:
     """Resolve the effective billing Organization for a target `organization`."""
-    # Never let a guest coach's OrganizationAccess override an organization's
-    # own paid subscription or active trial (KAM-506 audit).
-    if not has_own_paid_or_trial(organization):
+    if is_coach_client_org_candidate(db, organization):
         guest_coach = (
             db.query(User)
             .join(OrganizationAccess, OrganizationAccess.user_id == User.id)
@@ -139,16 +187,25 @@ def resolve_billing_organization(
     """Resolve the billing Organization for `user` (or `None` when exempt).
 
     - Superadmins bypass plan limits (`None`).
-    - Coaches always bill against their own workspace (`user.organization`).
+    - Coaches bill against their own workspace (`user.organization`), or against
+      `resolve_billing_organization_for_org(target_org)` when acting on a
+      different `target_org_id` (so a guest coach cannot bypass an independent
+      company's Free limit; a secondary coach acting on another coach's client
+      org bills new profiles against the primary coach's workspace by earliest
+      `OrganizationAccess.id`, consistent with `_coach_counted_org_ids`).
     - Non-coach roles (`ADMIN`, `MANAGER`) bill against the owning coach's
-      workspace if `target_org_id` (or `user.organization_id`) is a coach's
-      client organization via `OrganizationAccess` without its own paid/trial
-      plan; otherwise they bill against the organization itself.
+      workspace if `target_org_id` (or `user.organization_id`) is a coach-managed
+      client organization (no own ADMIN, no own paid plan) with an active coach
+      `OrganizationAccess`; otherwise they bill against the organization itself.
     """
     if user.is_superadmin:
         return None
 
     if user.role == UserRole.COACH:
+        if target_org_id is not None and target_org_id != user.organization_id:
+            target_org = db.query(Organization).filter(Organization.id == target_org_id).first()
+            if target_org is not None:
+                return resolve_billing_organization_for_org(db, target_org)
         return user.organization
 
     org_id = target_org_id if target_org_id is not None else user.organization_id
@@ -190,8 +247,8 @@ def _count_profiles(db: Session, organization: Organization) -> int:
     """Profiles = managed users (ghost or activated), excluding the account owner.
 
     - For a coach workspace: counts users in the coach's workspace plus every
-      client organization the coach has access to, excluding the coach's own
-      account (mirrors `dashboard.py::get_coach_dashboard_overview`).
+      accessible client organization without its own ADMIN/COACH owner,
+      excluding the coach's own account and platform superadmins.
     - For a non-coach organization: counts users in `organization`, excluding
       the primary owning admin (if any) and platform superadmins.
     """
