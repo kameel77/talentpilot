@@ -105,6 +105,9 @@ Wybierz jedną odpowiedź (rozmowa z trenerem dopiero po dniu 28):
 
 Pytanie kontrolne: Co pracownik zdecydował sam?
 → ________________________________________
+
+Bariera (jeśli wystąpiła):
+→ ________________________________________
 ```
 
 ### Wariant B1 — Do telefonu (bez profilu)
@@ -168,6 +171,9 @@ Wybierz jedną odpowiedź (rozmowa z trenerem dopiero po dniu 28):
 
 Pytanie kontrolne: Co pracownik zdecydował sam?
 → ________________________________________
+
+Bariera (jeśli wystąpiła):
+→ ________________________________________
 ```
 
 ---
@@ -184,36 +190,39 @@ Trener drukuje wybrany wariant (A2 albo B2) i rozdaje na ostatnie 10 minut warsz
 > **Prywatność:** Pola *(zostaje u lidera)* (w tym mocna strona i treść zadań) są tylko dla Ciebie. Do trenera i HR nie trafiają talenty, treść zadań ani nazwiska.
 
 **0. Koniec warsztatu (Dzień 0)**
-- **Moja mocna strona** *(zostaje u lidera)*: `__________________________________________________`
-- **Kiedy każe mi dyktować metodę** *(zostaje u lidera)*: `_____________________________________`
-- **Zadanie na 1. próbę** *(zostaje u lidera)*: `____________________` · **Planowana data (do D7):** `__-__-__`
+- **Moja mocna strona** *(zostaje u lidera)*: `_____________________________________`
+- **Kiedy każe mi dyktować metodę** *(zostaje u lidera)*: `_________________________`
+- **Zadanie na 1. próbę** *(zostaje u lidera)*: `___________________` · **Planowana data (do D7):** `__-__-__`
 
 **1. Tydzień 1 — Pierwsza próba (dni 1–7)**
+
 Ustaliłem: `[ ] Wynik` · `[ ] Granice decyzji` · `[ ] Termin` · `[ ] Zapytałem: „Którą metodę wybierasz?”`
 
 | Data próby | Wynik (trenerowi podajesz opcję, datę i barierę) |
 |---|---|
 | `__-__-__` | `[ ] nie było okazji` &nbsp; `[ ] podałem metodę` &nbsp; `[ ] pracownik wybrał metodę` |
 
-- **Co pracownik zdecydował sam?** *(bez treści zadania)*: `_________________________________________`
-- **Bariera (jeśli wystąpiła):** `_______________________________________________________________`
+- **Co pracownik zdecydował sam?** *(bez treści zadania)*: `______________________________`
+- **Bariera (jeśli wystąpiła):** `_________________________________________________`
 
 **2. Tygodnie 2–3 — Jedna korekta bariery i opcjonalna próba po korekcie**
-- **Jedna zmiana przed kolejną próbą (z trenerem):** `_____________________________________________`
+- **Jedna zmiana przed kolejną próbą (z trenerem):** `___________________________________`
 - **Próba po korekcie** *(opcjonalnie; nie liczy się do dnia 7, może być podstawą powtórki w T4)*:  
-  Data: `__-__-__` · Zadanie *(zostaje u lidera)*: `______________________________________________`  
+  Data: `__-__-__` · Zadanie *(zostaje u lidera)*: `___________________________________`  
   Wynik: `[ ] nie było okazji` &nbsp; `[ ] podałem metodę` &nbsp; `[ ] pracownik wybrał metodę`  
-  **Co pracownik zdecydował sam?** `_____________________________________________________________`
+  **Co pracownik zdecydował sam?** `__________________________________________________`
 
-**3. Tydzień 4 — Druga próba (dni 22–28, bez indywidualnego ponaglania; rozmowa po dniu 28)**
-*Warunek: inne zadanie i inny dzień niż wcześniej.* · **Drugie zadanie** *(zostaje u lidera)*: `________________`
+**3. Tydzień 4 — Druga próba (dni 22–28, bez ponaglania; rozmowa po D28)**
+- **Drugie zadanie** *(inne niż wcześniej, inny dzień; zostaje u lidera)*: `______________________`
+
 Ustaliłem: `[ ] Wynik` · `[ ] Granice decyzji` · `[ ] Termin` · `[ ] Zapytałem: „Którą metodę wybierasz?”`
 
 | Data próby | Wynik (trenerowi podajesz opcję, datę i barierę) |
 |---|---|
 | `__-__-__` | `[ ] nie było okazji` &nbsp; `[ ] podałem metodę` &nbsp; `[ ] pracownik wybrał metodę` |
 
-- **Co pracownik zdecydował sam?** *(bez treści zadania)*: `_________________________________________`
+- **Co pracownik zdecydował sam?** *(bez treści zadania)*: `______________________________`
+- **Bariera (jeśli wystąpiła):** `_________________________________________________`
 
 ---
 
@@ -225,35 +234,38 @@ Ustaliłem: `[ ] Wynik` · `[ ] Granice decyzji` · `[ ] Termin` · `[ ] Zapyta�
 > **Prywatność:** Pola *(zostaje u lidera)* są tylko dla Ciebie. Do trenera i raportu HR nie trafiają treść zadań ani nazwiska pracowników.
 
 **0. Koniec warsztatu (Dzień 0)**
-- **Co skłania mnie do dyktowania metody** *(np. pośpiech, obawa przed błędem, nawyk)*: `___________________`
-- **Zadanie na 1. próbę** *(zostaje u lidera)*: `____________________` · **Planowana data (do D7):** `__-__-__`
+- **Co skłania mnie do dyktowania metody** *(np. pośpiech, obawa przed błędem, nawyk)*: `__________`
+- **Zadanie na 1. próbę** *(zostaje u lidera)*: `___________________` · **Planowana data (do D7):** `__-__-__`
 
 **1. Tydzień 1 — Pierwsza próba (dni 1–7)**
+
 Ustaliłem: `[ ] Wynik` · `[ ] Granice decyzji` · `[ ] Termin` · `[ ] Zapytałem: „Którą metodę wybierasz?”`
 
 | Data próby | Wynik (trenerowi podajesz opcję, datę i barierę) |
 |---|---|
 | `__-__-__` | `[ ] nie było okazji` &nbsp; `[ ] podałem metodę` &nbsp; `[ ] pracownik wybrał metodę` |
 
-- **Co pracownik zdecydował sam?** *(bez treści zadania)*: `_________________________________________`
-- **Bariera (jeśli wystąpiła):** `_______________________________________________________________`
+- **Co pracownik zdecydował sam?** *(bez treści zadania)*: `______________________________`
+- **Bariera (jeśli wystąpiła):** `_________________________________________________`
 
 **2. Tygodnie 2–3 — Jedna korekta bariery i opcjonalna próba po korekcie**
-- **Jedna zmiana przed kolejną próbą (z trenerem):** `_____________________________________________`
+- **Jedna zmiana przed kolejną próbą (z trenerem):** `___________________________________`
 - **Próba po korekcie** *(opcjonalnie; nie liczy się do dnia 7, może być podstawą powtórki w T4)*:  
-  Data: `__-__-__` · Zadanie *(zostaje u lidera)*: `______________________________________________`  
+  Data: `__-__-__` · Zadanie *(zostaje u lidera)*: `___________________________________`  
   Wynik: `[ ] nie było okazji` &nbsp; `[ ] podałem metodę` &nbsp; `[ ] pracownik wybrał metodę`  
-  **Co pracownik zdecydował sam?** `_____________________________________________________________`
+  **Co pracownik zdecydował sam?** `__________________________________________________`
 
-**3. Tydzień 4 — Druga próba (dni 22–28, bez indywidualnego ponaglania; rozmowa po dniu 28)**
-*Warunek: inne zadanie i inny dzień niż wcześniej.* · **Drugie zadanie** *(zostaje u lidera)*: `________________`
+**3. Tydzień 4 — Druga próba (dni 22–28, bez ponaglania; rozmowa po D28)**
+- **Drugie zadanie** *(inne niż wcześniej, inny dzień; zostaje u lidera)*: `______________________`
+
 Ustaliłem: `[ ] Wynik` · `[ ] Granice decyzji` · `[ ] Termin` · `[ ] Zapytałem: „Którą metodę wybierasz?”`
 
 | Data próby | Wynik (trenerowi podajesz opcję, datę i barierę) |
 |---|---|
 | `__-__-__` | `[ ] nie było okazji` &nbsp; `[ ] podałem metodę` &nbsp; `[ ] pracownik wybrał metodę` |
 
-- **Co pracownik zdecydował sam?** *(bez treści zadania)*: `_________________________________________`
+- **Co pracownik zdecydował sam?** *(bez treści zadania)*: `______________________________`
+- **Bariera (jeśli wystąpiła):** `_________________________________________________`
 
 ---
 
