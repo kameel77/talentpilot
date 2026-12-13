@@ -1,233 +1,181 @@
-# Instrukcja trenera: start i prowadzenie 4-tygodniowego programu delegowania (Wariant A)
+# Instrukcja trenera: uruchomienie i prowadzenie programu delegowania (Wariant A)
 
-> **Dla kogo jest ta instrukcja:** dla trenera (w tym drugiego trenera z firmy partnerskiej), który uruchamia i prowadzi czterotygodniową grupę po warsztacie **bez udziału Kamila**.
-> **Podstawowa ścieżka:** własny kalendarz trenera + karta ćwiczenia z P1 ([`delegowanie.md`](delegowanie.md)) + arkusz klienta z P2 ([`pomiar.xlsx`](pomiar.xlsx)) + raport decyzji HR z P2 ([`raport-hr.md`](raport-hr.md)).
-> **Aplikacja TalentPilot i aktywny okres próbny nie są wymagane** do przejścia całej próby.
-
----
-
-## 1. Zasady nadrzędne (zanim zaczniesz)
-
-1. **Samowystarczalność trenera:** drugi trener przechodzi cały cykl 28 dni i rozmowę z HR wyłącznie na podstawie tej instrukcji, karty P1 i arkusza P2 — również wtedy, gdy nie ma konta ani aktywnego okresu próbnego w aplikacji.
-2. **Wyłącznie dane z P2 dla HR:** sponsor HR otrzymuje po programie **wyłącznie jedną stronę wyniku z P2** ([`raport-hr.md`](raport-hr.md)) powstałą ze zbiorczych sum z [`pomiar.xlsx`](pomiar.xlsx) oraz próbki 5 delegacji przed i 5 po.
-3. **Zero danych osobowych w raportach i w rejestrze:**
-   - Do TalentPilot trafiają **wyłącznie sumy** (liczby uczestników i sumy zdarzeń) oraz kody grup/partnerów/pracodawców.
-   - Treść konkretnego zadania zostaje wyłącznie u lidera.
-   - W raporcie dla HR **nie ma** nazwisk, talentów, cytatów, podgrup poniżej 5 osób ani obietnic przyczynowości (np. nie obiecujemy, że program „podniósł produktywność o X%”).
-4. **Bez ręcznego ponaglania w tygodniu 4:** w dniach 22–28 ani trener, ani Kamil nie ponaglają pojedynczych liderów prywatnymi wiadomościami. Sprawdzamy, czy nawyk działa bez indywidualnego pilnowania.
+> **Dla kogo jest ten dokument:** dla trenera (w tym drugiego trenera z firmy partnerskiej), który prowadzi czterotygodniową grupę liderów (8–12 osób) po warsztacie **bez udziału Kamila**.
+> **Skąd masz te pliki:** trener **nie potrzebuje dostępu do repozytorium kodu**. Przed startem grupy otrzymujesz od opiekuna w TalentPilot gotowy pakiet 4 materiałów (e-mailem lub w udostępnionym folderze):
+> 1. tę instrukcję (`instrukcja-trenera.md`),
+> 2. kartę ćwiczenia dla liderów (`delegowanie.md` — wersja do telefonu i do druku),
+> 3. arkusz klienta (`pomiar.xlsx` — do umieszczenia wyłącznie w środowisku klienta),
+> 4. wzór jednostronicowego raportu dla sponsora (`raport-hr.md`).
+>
+> **Podstawowa ścieżka:** Twój kalendarz + karta ćwiczenia + arkusz klienta. **Aplikacja TalentPilot i aktywny okres próbny nie są wymagane** do przejścia całej próby.
 
 ---
 
-## 2. Checklista przed startem (przed Dniem 0)
+## 1. Zasady programu (zanim zaczniesz)
 
-Zanim zakończysz warsztat i otworzysz grupę, dopnij 5 spraw organizacyjnych:
+1. **Samowystarczalność trenera:** przechodzisz cały 28-dniowy cykl, zbierasz wyniki po jego zakończeniu i prowadzisz rozmowę z HR wyłącznie na podstawie tej instrukcji, karty `delegowanie.md` i arkusza `pomiar.xlsx` — również wtedy, gdy nie masz konta ani aktywnego okresu próbnego w aplikacji.
+2. **Do HR trafia wyłącznie wynik P2:** sponsor HR dostaje po programie **wyłącznie jedną stronę raportu** (`raport-hr.md`) wypełnioną zbiorczymi sumami z zakładki `1_Podsumowanie_Sumy` arkusza `pomiar.xlsx` oraz wynikiem próbki 5 delegacji sprzed programu i 5 po nim.
+3. **Zero danych osobowych i treści zadań w raportach:**
+   - Treść konkretnego zadania zostaje **wyłącznie u lidera**.
+   - Arkusz `pomiar.xlsx` zostaje **wyłącznie u klienta** (na kodach uczestników `L-01`–`L-10`, bez imion i nazwisk).
+   - Do raportu HR i do TalentPilot **nie trafiają** nazwiska, nazwy talentów, cytaty, podgrupy poniżej 5 osób ani obietnice przyczynowości (nie obiecujemy, że program „zwiększył produktywność o X%”).
+4. **Co przekazujesz do TalentPilot po zakończeniu grupy:** rejestr grup prowadzi TalentPilot. Po zamknięciu rozmowy z HR przekazujesz opiekunowi w TalentPilot **wyłącznie dane zbiorcze bez nazwisk**:
+   - kod grupy, daty etapów (`D0`, `D7`, `D14`, `D28`, data rozmowy z HR) i wybraną ścieżkę narzędzi (kalendarz i arkusz / z aplikacją),
+   - sumy z `1_Podsumowanie_Sumy` (`n_zaproszonych_d0`, pierwsza próba do D7, powtórki w D22–28),
+   - sumy z próbki HR (`5` spraw przed i `5` po oraz liczba spraw dostępnych w obu pulach),
+   - decyzję HR, ewentualną datę startu kolejnej grupy oraz status oferty/powodu odmowy.
+5. **Zakaz indywidualnego ponaglania w Tygodniu 4 (dni 22–28):** w oknie drugiej próby nie wysyłasz do pojedynczych liderów prywatnych przypomnień ani pytań o to, czy już zrobili zadanie. Rozliczamy wykonanie dopiero po zamknięciu okna — **w Dniu 29 lub później**.
 
-- [ ] **Osoba i próbka po stronie HR:** ustal ze sponsorem HR, kto w firmie sprawdzi **5 ostatnich delegacji sprzed programu** oraz **5 po programie** według trzech kryteriów (**wynik**, **granice decyzji**, **termin sprawdzenia**) i zapisze, ile spraw było dostępnych.
-- [ ] **Dostęp i usunięcie arkusza klienta:** potwierdź u klienta, kto ma dostęp do pliku [`pomiar.xlsx`](pomiar.xlsx) (tylko wyznaczona osoba u klienta oraz trener na czas programu) i **kiedy arkusz jest usuwany** po zamknięciu grupy. Arkusz zostaje u klienta.
-- [ ] **Kody uczestników:** przygotuj w arkuszu kody uczestników (np. `L01`–`L10` dla grupy 8–12 liderów). Nie przekazuj listy imiennej do TalentPilot.
-- [ ] **Rezerwacje w kalendarzu trenera:** od razu wpisz w kalendarz 4 stałe terminy dla tej grupy:
-  1. **Dzień 0** (koniec warsztatu — start),
-  2. **Dzień 7** (sprawdzenie pierwszej próby),
-  3. **Dzień 14** (korekta jednej bariery),
-  4. **Dni 22–28** (zamknięcie okna drugiej próby + zebranie sum w D27–D28) oraz **konkretny termin rozmowy końcowej z HR** (D29–D30).
-- [ ] **Wpis w rejestrze zamówień:** dopisz grupę w [`rejestr-grup.csv`](rejestr-grup.csv) na etapie `oferta`, a po wpływie środków aktualizuj na `zaliczka` (np. 750 zł netto) i `pelna_wplata` (np. 1 500 zł netto).
+---
+
+## 2. Przygotowanie przed startem (przed Dniem 0)
+
+Zanim zakończysz warsztat i otworzysz grupę, dopnij 5 spraw:
+
+- [ ] **Osoba i próbka po stronie HR:** ustal z przedstawicielem HR, kto sprawdzi **5 ostatnich delegacji sprzed programu** i **5 ostatnich po programie** według trzech kryteriów (**wynik**, **granice decyzji**, **termin sprawdzenia**) oraz zapisze łączną liczbę dostępnych spraw w obu okresach (zakładka `4_Proba_HR_Klient` w `pomiar.xlsx`).
+- [ ] **Dostęp i termin usunięcia arkusza u klienta:** ustal z opiekunem HR, kto ma dostęp do `pomiar.xlsx` (tylko wyznaczona osoba w HR oraz Ty na czas programu na samych kodach) i **kiedy plik zostaje usunięty** (domyślnie najpóźniej 30 dni po spotkaniu podsumowującym HR, lub od razu przy braku kontynuacji — zgodnie z zakładką `5_Instrukcja_i_Retencja`).
+- [ ] **Kody uczestników:** wpisz do zakładki `2_Uczestnicy_Klient` kody uczestników w jednolitym formacie, np. `L-01`–`L-10` (dla 8–12 liderów). Listę przypisania kodu do osoby (jeśli potrzebna) trzyma wyłącznie wyznaczona osoba u klienta, nigdy TalentPilot.
+- [ ] **Rezerwacje w Twoim kalendarzu (z góry dla całej grupy):**
+  1. **Dzień 0** — koniec warsztatu i start programu,
+  2. **Dzień 7** — sprawdzenie pierwszej próby,
+  3. **Dzień 14** — korekta jednej bariery (tygodnie 2–3),
+  4. **Dni 22–28** — okno drugiej próby (bez indywidualnych ponagleń),
+  5. **Dzień 29 lub później (`D29+`)** — zebranie wyników z tygodnia 4, próbka HR „po programie” i przygotowanie `raport-hr.md`,
+  6. **Rozmowa końcowa z HR** — zaplanowana **dopiero po dniu przygotowania raportu** (np. Dzień 30–32).
+- [ ] **Opcjonalnie (tylko jeśli używasz aplikacji TalentPilot):** przed dodaniem ludzi lub importem PDF wykonaj checklistę z sekcji 5.
 
 ---
 
 ## 3. Harmonogram 4-tygodniowego programu
 
-### Dzień 0 — koniec warsztatu (start i zamrożenie mianownika)
+### Dzień 0 — koniec warsztatu (start i zamrożenie mianownika `N`)
 
-1. **Wybór zadania i daty:** na końcu warsztatu każdy lider wybiera **jedno własne, realne zadanie do delegowania** oraz **konkretną datę pierwszej próby** w tygodniu 1.
-2. **Wydanie karty P1:** rozdaj kartę [`delegowanie.md`](delegowanie.md) (do telefonu lub do druku — w wariancie z mocną stroną albo w wariancie bez profilu). Karta nie wymaga logowania ani pliku PDF z badania.
-   - *Przykład działania z karty:* lider, który łatwo dostrzega ryzyko, zwykle od razu dyktuje pracownikowi rozwiązanie. W tym ćwiczeniu ustala z pracownikiem **oczekiwany rezultat**, **granice decyzji** oraz **termin sprawdzenia**, a **wybór metody zostawia pracownikowi**.
-3. **Zamrożenie `N`:** policz wszystkich zaproszonych uczestników i wpisz stałą liczbę `N` (np. `N = 10`) w [`pomiar.xlsx`](pomiar.xlsx) oraz w `rejestr-grup.csv` (`n_zaproszonych_d0`).
-   - **Ważne:** od tej chwili nie zmniejszasz `N`. Osoby, które nie odpowiedzą w tygodniu 1 lub 4, pozostają w mianowniku.
-4. **Potwierdzenie terminu rozmowy z HR:** wyślij zaproszenie w kalendarzu na rozmowę końcową z HR (D29–D30), zanim opuścisz salę lub zamkniesz sesję.
+1. **Wybór zadania i daty przez każdego lidera:** na ostatnie 10–15 minut warsztatu każdy uczestnik wybiera **jedno własne zadanie do delegowania** oraz **konkretną datę pierwszej próby** w ciągu najbliższych 7 dni.
+2. **Wydanie karty ćwiczenia (`delegowanie.md`):** przekaż liderom kartę do telefonu albo do druku — w wariancie z mocną stroną (A1/A2) lub bez profilu (B1/B2). Karta działa bez logowania i bez raportu PDF z badania.
+   - *Przykład z karty:* lider, który szybko dostrzega ryzyko, zwykle od razu dyktuje rozwiązanie. Tym razem ustala z pracownikiem **wynik**, **granice decyzji** oraz **termin sprawdzenia**, a **wybór metody zostawia pracownikowi** pytaniem: *„Którą metodę wybierasz?”*.
+3. **Zamrożenie liczby zaproszonych `N`:** wpisz w `pomiar.xlsx` (zakładka `2_Uczestnicy_Klient`) wszystkie zaproszone osoby (np. `L-01`–`L-10`, czyli `N = 10`) oraz datę startu w `1_Podsumowanie_Sumy`.
+   - **Zasada mianownika:** po Dniu 0 nie usuwasz z `N` nikogo — osoby milczące i takie, które tylko otworzyły kartę, zostają w mianowniku.
+4. **Potwierdzenie terminu rozmowy z HR:** upewnij się, że termin rozmowy końcowej w kalendarzu wypada **po D29** (po zebraniu sum i próbki HR).
 
-### Dzień 7 — sprawdzenie pierwszej próby (koniec tygodnia 1)
+### Dzień 7 — sprawdzenie pierwszej próby
 
-1. **Krótki kontakt trenera:** w dniu 7 zbierz status pierwszej próby (krótkie 10–15 min połączenie z grupą albo szybkie zgłoszenie statusu z karty P1 — bez zbierania treści zadań).
-2. **Pytanie kontrolne z P1:** zadaj pytanie **„Co pracownik zdecydował sam?”** i zapisz w arkuszu klienta jedną z trzech kategorii z P1:
-   - `nie było okazji`,
-   - `podałem metodę`,
-   - `pracownik wybrał metodę`.
-3. **Zapis w arkuszu klienta (`pomiar.xlsx`):** wpisz datę pierwszej próby oraz główną kategorię bariery, jeśli próba się nie odbyła lub lider podał metodę (np. *brak granic decyzji*, *presja czasu*, *brak zadania w kalendarzu*).
-4. **Próg orientacyjny D7:** w pilotażu celujemy w **≥ 70%** zaproszonych z pierwszą próbą do D7 (np. 7 z 10 przy `N = 10`). Brak odpowiedzi liczy się jako brak próby.
+1. **Krótka rozmowa / zebranie statusu:** w dniu 7 (lub po dniu 7 dla zdarzeń z D0–D7) zbierz status pierwszej próby (krótkie 10–15 min połączenie albo zgłoszenie z karty, bez treści zadania i bez nazwisk pracowników).
+2. **Pytanie kontrolne i kwalifikacja odpowiedzi:** dla każdego uczestnika zadaj pytanie **„Co pracownik zdecydował sam?”** i zapisz w `2_Uczestnicy_Klient` (`Odpowiedź z karty (Tydzień 1)`) jedną z 3 odpowiedzi z karty:
+   - `nie było okazji` — **nie zalicza** pierwszej próby,
+   - `podałem metodę` — **nie zalicza** pierwszej próby (nawet jeśli zadanie zostało przekazane),
+   - `pracownik wybrał metodę` — **zalicza pierwszą próbę**, jeśli odbyła się w oknie `D0–D7` i lider wypełnił pytanie kontrolne *„Co pracownik zdecydował sam?”*.
+   - **Prosta reguła wyniku (70%):** do wyniku pierwszej próby do Dnia 7 wchodzi **wyłącznie** odpowiedź `pracownik wybrał metodę` w oknie `D0–D7`. Brak odpowiedzi oraz samo otwarcie karty zostają w mianowniku `N` i nie podnoszą wyniku.
+3. **Zapis bariery w arkuszu:** jeśli nie było próby lub lider podał metodę, zanotuj datę i przypisz jedną kategorię bariery w kolumnie `Kategoria bariery (T2–T3)` zgodnie z listą z `pomiar.xlsx`:
+   - `Obawa o jakość lub błąd`,
+   - `Presja czasu (szybciej zrobić samemu)`,
+   - `Brak gotowego zadania do delegowania`,
+   - `Brak zgłoszonej bariery (poszło gładko)`,
+   - `Brak danych / brak odpowiedzi`.
+4. **Cel pilotażu na D7:** **≥ 70%** zaproszonych z zaliczoną pierwszą próbą (np. `7 / 10` przy `N = 10`).
 
-### Dzień 14 — korekta jednej bariery (środek programu)
+### Dzień 14 (Tygodnie 2–3) — jedna korekta bariery i ewentualna próba po korekcie
 
-1. **Przegląd barier z D7:** otwórz arkusz klienta i wybierz **jedną najczęstszą barierę**, która pojawiła się w tygodniu 1.
-2. **Jedna interwencja trenera:** przygotuj jedną krótką korektę dla całej grupy (np. 15-minutowe spotkanie online albo jedną wiadomość grupową z konkretnym wzorem granicy decyzji). Nie wprowadzaj kilku nowych narzędzi naraz.
-3. **Przypomnienie zasad drugiej próby (na dni 22–28):** przypomnij liderom trzy warunki zaliczenia powtórki:
-   - musi być wcześniejsza pierwsza próba,
-   - druga próba musi odbyć się **innego dnia**,
-   - druga próba musi dotyczyć **innego zadania**.
+1. **Wybór jednej bariery:** spójrz na sumy barier z D7 i wybierz jedną najczęstszą przeszkodę w grupie (albo jedną konkretną barierę podczas krótkiej, jednorazowej rozmowy z liderem, który potrzebował wsparcia — w `2_Uczestnicy_Klient` zaznacz `Pomoc trenera w T2–T3` = `Tak` i wpisz `Data pomocy T2–T3`).
+2. **Jedna korekta:** pomóż liderowi doprecyzować tylko jedną rzecz (np. dwie twarde granice decyzji zamiast instrukcji krok po kroku albo wybór bezpieczniejszego zadania i daty nowej próby).
+3. **Próba po korekcie (opcjonalna, w dniach 8–21):** jeśli lider w D0–D7 miał `nie było okazji` albo `podałem metodę`, może wykonać **próbę po korekcie** w tygodniach 2–3:
+   - Próba po korekcie **nie wchodzi** do wyniku z Dnia 7 (wynik D7 jest zamknięty na D0–D7).
+   - Jeśli w próbie po korekcie lider oddał metodę (`pracownik wybrał metodę` + odpowiedź na pytanie kontrolne), ta próba **może być podstawą do zaliczenia powtórki w tygodniu 4** (o ile w `D22–D28` zrobi kolejną próbę innego dnia i przy innym zadaniu).
+   - Odnotuj datę i wynik próby po korekcie w `3_Rejestr_Zdarzen_Klient` (okno poza D7/D22–28) lub w polu roboczym arkusza po stronie klienta.
+4. **Przypomnienie przed Tygodniem 4 (jedyne grupowe przypomnienie przed D22):** na koniec D14–D21 przypomnij grupie raz, że w dniach 22–28 wchodzi druga próba — **na innym zadaniu i innego dnia**, oraz że w tygodniu 4 nie będziesz przypominać indywidualnie.
 
-### Dni 22–28 — druga próba bez indywidualnego ponaglania i zamknięcie wyniku
+### Dni 22–28 — okno drugiej próby (bez indywidualnego ponaglania)
 
-1. **Brak indywidualnego ponaglania:** w tygodniu 4 nie pisz i nie dzwoń do pojedynczych liderów z przypomnieniem o wykonaniu próby. Dopuszczalny jest wyłącznie jeden, z góry zaplanowany termin zbiorczego zebrania wyników na koniec okna (D27–D28).
-2. **Weryfikacja przez trenera (D27–D28):**
-   - Sprawdź z każdym zgłaszającym się liderem w krótkiej rozmowie, czy to była **inna sytuacja (inne zadanie i inna data)** niż w tygodniu 1, oraz ponownie zadaj pytanie **„Co pracownik zdecydował sam?”**.
-   - **Zasady zaliczania:** duplikat tego samego zadania, indywidualne ponaglenie albo samo otwarcie karty **nie podnoszą wyniku**. Powtórkę zaliczasz tylko wtedy, gdy lider miał pierwszą próbę i pracownik samodzielnie wybrał metodę w drugim, odrębnym zadaniu i w innym dniu.
-3. **Próg orientacyjny D22–28:** cel pilotażu to **≥ 50%** zaproszonych z samodzielną powtórką (np. 5 z 10 przy `N = 10`).
-4. **Próbka HR i wygenerowanie wyniku P2:**
-   - Poproś wyznaczoną osobę w HR o ocenę 5 ostatnich delegacji sprzed programu i 5 po programie (wg: wynik, granice, termin) oraz o podanie liczby dostępnych spraw.
-   - Przepisz wyłącznie **sumy** z [`pomiar.xlsx`](pomiar.xlsx) oraz sumy próbki HR do jednej strony raportu [`raport-hr.md`](raport-hr.md).
-   - **Do HR trafia wyłącznie wynik z P2.**
-   - Uzupełnij wiersz grupy w [`rejestr-grup.csv`](rejestr-grup.csv) o sumy końcowe i swój/Kamila koszt.
+- **Twoja rola w dniach 22–28:** czekasz. **Nie piszesz i nie dzwonisz indywidualnie** do pojedynczych uczestników z pytaniem „czy już zrobiłeś próbę”.
+- Jeśli w dniach 22–28 pojawiło się indywidualne przypomnienie do konkretnej osoby, zapisujesz w arkuszu `Indywidualne przypomnienie w T4 = Tak` — taka próba **nie może** zostać zaliczona jako samodzielna powtórka.
+
+### Dzień 29 lub później (`D29+`) — zebranie wyników, próbka HR i przygotowanie raportu P2
+
+Dopiero **po zamknięciu dnia 28** zbierasz wyniki tygodnia 4, sprawdzasz próbki i tworzysz raport:
+
+1. **Rozmowy / zebranie wpisów od liderów (`D29+`):** dla każdego zgłoszenia z `D22–D28` rozdzielasz **datę samej próby** (musi mieścić się w `D22–D28`) od **daty rozmowy sprawdzającej** (`D29+`). Pytasz: **„Co pracownik zdecydował sam?”** i weryfikujesz 4 warunki zaliczenia powtórki (`50%`):
+   - **Warunek 1:** istniała wcześniejsza zaliczona próba (`pracownik wybrał metodę` w `D0–D7` **albo** udana `próba po korekcie` w `T2–T3`),
+   - **Warunek 2:** obecna próba odbyła się w `D22–D28`, **innego dnia** i przy **innym zadaniu** niż poprzednia (zaznaczasz `Trener potwierdził 2 różne sytuacje (inny dzień i zadanie) = Tak`, bez zapisywania treści zadań),
+   - **Warunek 3:** odpowiedź z karty brzmi `pracownik wybrał metodę` i jest wypełnione pytanie kontrolne,
+   - **Warunek 4:** nie było indywidualnego przypomnienia w T4 (`Indywidualne przypomnienie w T4 = Nie`).
+   - **Uwaga na duplikaty i pierwszy sukces w T4:**
+     - Dwa wpisy tej samej osoby w tym samym oknie, powtórzenie tego samego zadania albo samo otwarcie karty **nie podnoszą wyniku**.
+     - Jeśli lider **nie miał** wcześniejszej zaliczonej próby (ani w D0–D7, ani w próbie po korekcie w T2–T3), a dopiero w D22–D28 po raz pierwszy oddał metodę, jest to **pierwsze zastosowanie**, a **nie** samodzielna powtórka — nie doliczaj go do wyniku powtórek w D22–28.
+2. **Cel pilotażu w D22–28:** **≥ 50%** zaproszonych z samodzielną powtórką (np. `5 / 10` przy `N = 10`).
+3. **Próbka delegacji w HR (`4_Proba_HR_Klient`, po D28):** opiekun HR wpisuje lub przekazuje Ci sumy z **5 ostatnich delegacji sprzed programu** i **5 ostatnich delegacji po programie** (z okresu po D22) według kryteriów: `Wynik uzgodniony`, `Granice decyzji uzgodnione`, `Termin sprawdzenia uzgodniony` + informacja, ile spraw było dostępnych w obu pulach i gdzie zabrakło danych.
+4. **Przygotowanie jednej strony decyzji (`raport-hr.md`):** przepisujesz z `1_Podsumowanie_Sumy` arkusza `pomiar.xlsx` wyłącznie zagregowane sumy, braki danych i wynik próbki 5+5 HR. **Do HR trafia wyłącznie ten wynik z P2.**
 
 ---
 
-## 4. Przebieg rozmowy z HR (zakończonej decyzją i terminem kolejnej grupy)
+## 4. Przebieg rozmowy z HR (po przygotowaniu raportu P2)
 
-Rozmowa trwa **20–25 minut**. Jej celem nie jest „sprzedaż aplikacji”, tylko omówienie wyniku P2 i podjęcie decyzji o kolejnej grupie.
+Rozmowa odbywa się **po D29 i po przygotowaniu `raport-hr.md`** i trwa **20–25 minut**. Jej celem jest wspólny odczyt wyniku i podjęcie decyzji o kolejnej grupie.
 
-### Krok 1 — Otwarcie i zasady odczytu wyniku (3 min)
+### Krok 1 — Otwarcie i granica interpretacji (3 min)
 
-- Przypomnij cel 4 tygodni: sprawdzenie na rzeczywistych zadaniach, ilu liderów z zaproszonej grupy zastosowało nowy sposób delegowania i powtórzyło go samodzielnie po miesiącu.
-- Zaznacz wprost granicę wniosków: **nie obiecujemy ani nie przypisujemy temu programowi przyczynowości** w wynikach biznesowych — patrzymy wyłącznie na to, co widać w dwóch próbach i w próbce zadań HR.
+- Przypomnij cel programu: sprawdzić na własnych zadaniach liderów, ilu z nich wdrożyło nowy sposób delegowania i powtórzyło go samodzielnie po miesiącu bez ponaglania.
+- Powiedz wprost: **nie obiecujemy i nie przypisujemy temu programowi przyczynowości** w wynikach biznesowych czy produktywności — rozmawiamy o faktach z dwóch prób oraz z małej próbki 5+5 delegacji.
 
-### Krok 2 — Omówienie wyniku wyłącznie z P2 (7 min)
+### Krok 2 — Przegląd wyłącznie jednej strony wyniku z P2 (7 min)
 
-Pokaż sponsorowi jedną stronę [`raport-hr.md`](raport-hr.md) i przejdź przez 4 liczby:
-1. **Mianownik `N` zamrożony w D0** (np. `N = 10`, wszystkie osoby wliczone).
-2. **Pierwsza próba do D7** (np. `7/10 = 70%`) oraz **samodzielna powtórka w D22–28** (np. `5/10 = 50%`).
-3. **Próbka delegacji HR (przed vs po):** ile z 5 ostatnich spraw przed programem i z 5 po programie miało określony wynik, granice decyzji i termin — wraz z informacją, **ile spraw było dostępnych** i jakie są **braki danych**.
-4. **Główne bariery grupowe (1–2 kategorie):** co najczęściej przeszkadzało w oddaniu wyboru metody (bez nazwisk, bez cytatów, bez podziału na małe podgrupy, bez nazw talentów).
+Przejdź z przedstawicielem HR po kolei przez sekcje `raport-hr.md`:
+1. **Mianownik `N` zamrożony w D0** (np. `N = 10`, z wliczeniem osób bez odpowiedzi i samych otwarć).
+2. **Pierwsza próba do D7** (np. `7 / 10 = 70%`) oraz **samodzielna powtórka w D22–28** (np. `5 / 10 = 50%`), z wyjaśnieniem, ile osób odpadło przez brak wcześniejszej próby, brak potwierdzenia 2 różnych sytuacji lub przypomnienie.
+3. **Korekta barier w T2–T3 (tylko sumy):** ilu osobom udzielono jednorazowej pomocy i jakie 1–2 główne kategorie barier wystąpiły w grupie (bez nazwisk, bez cytatów, bez małych podgrup `< 5` osób i bez talentów).
+4. **Próbka 5 spraw przed i 5 spraw po w HR:** ile spraw spełniło komplet 3 kryteriów (wynik, granice, termin), ile spraw było dostępnych w puli oraz jakie braki danych wystąpiły.
 
 ### Krok 3 — Decyzja i ustalenie terminu kolejnej grupy (10 min)
 
-Zadaj bezpośrednie pytanie decyzyjne:
+Zadaj bezpośrednie pytanie zamykające:
 
-> *„Mamy wynik tej grupy na jednej stronie. Czy obejmujemy tym samym 4-tygodniowym programem kolejną grupę liderów w tej samej cenie (3 000 zł netto po stronie firmy szkoleniowej) i który poniedziałek/warsztat wpisujemy jako jej Dzień 0?”*
+> *„Mamy wynik tej grupy na jednej stronie. Czy obejmujemy tym samym 4-tygodniowym programem kolejną grupę liderów w cenie ustalonej przez Twoją firmę i którą datę warsztatu wpisujemy jako jej Dzień 0?”*
 
-Zakończ rozmowę jednym z trzech konkretnych ustaleń i zapisz je w [`rejestr-grup.csv`](rejestr-grup.csv):
+Zakończ rozmowę jednym z trzech ustaleń i przekaż wynik do opiekuna TalentPilot:
 
-| Wynik rozmowy | Co trener ustala na miejscu | Wpis w `rejestr-grup.csv` |
+| Decyzja HR | Co ustalasz na spotkaniu | Co przekazujesz do TalentPilot |
 |---|---|---|
-| **Zgoda na kolejną grupę** | Konkretna data **D0** kolejnej grupy, szacowane `N` (8–12 osób), osoba z HR do próbki delegacji, termin faktury/zaliczki. | `decyzja_hr = kolejna_grupa`, wypełniona `data_kolejnej_grupy`, nowy wiersz z `oferta` i `powrot_tego_samego_pracodawcy = tak`. |
-| **Decyzja odroczona** | Konkretna data krótkiego kontaktu domykającego (maks. za 14 dni) oraz jeden warunek, od którego zależy decyzja (np. akceptacja budżetu). | `decyzja_hr = odroczona`, notatka w `uwagi` (bez danych osobowych). |
-| **Brak kontynuacji** | Jedno krótkie pytanie o główny powód odmowy (budżet, brak czasu liderów, jednorazowy warsztat). Bez przekonywania na siłę. | `decyzja_hr = brak_kontynuacji`, kategoria w `powod_odmowy`. |
+| **Kolejna grupa (`kolejna_grupa`)** | Konkretna data **D0** kolejnej grupy, szacowana wielkość (`8–12` liderów), osoba z HR do próbki 5+5. | Decyzja: `kolejna_grupa` + `data_kolejnej_grupy` + etap handlowy u partnera. |
+| **Decyzja odroczona (`odroczona`)** | Konkretny termin krótkiego kontaktu domykającego (maks. za 14 dni) oraz jeden warunek decyzji. | Decyzja: `odroczona` + krótka notatka (bez PII). |
+| **Brak kontynuacji (`brak_kontynuacji`)** | Jedno pytanie o główny powód odmowy (np. budżet, brak czasu liderów, zakup jednorazowy) — bez naciskania. | Decyzja: `brak_kontynuacji` + główny powód. |
 
 ---
 
-## 5. Opcjonalna ścieżka z aplikacją TalentPilot i demo na fikcyjnych danych
+## 5. Opcjonalnie: korzystanie z aplikacji TalentPilot i demo na fikcyjnych danych
 
-Korzystanie z aplikacji jest **opcjonalne**. Jeśli partner i trener prowadzą grupę wyłącznie na kalendarzu i arkuszu [`pomiar.xlsx`](pomiar.xlsx), całą tę sekcję można pominąć.
+> **Pamiętaj:** podstawowa ścieżka (kalendarz + `delegowanie.md` + `pomiar.xlsx` + `raport-hr.md`) nie wymaga aplikacji. Tę sekcję stosujesz **tylko wtedy**, gdy używasz aplikacji TalentPilot w pracy z grupą albo chcesz pokazać demo.
 
-### A. Obowiązkowa checklista przed importem w aplikacji
+### A. Co potwierdzasz przed importem PDF lub dodaniem uczestników
 
-Jeśli trener decyduje się użyć aplikacji TalentPilot (np. do przygotowania warsztatu lub podglądu zespołu), **przed wgraniem jakiegokolwiek pliku PDF lub dodaniem uczestników** musi potwierdzić 3 punkty:
+1. **Wybór właściwej firmy klienta w nagłówku aplikacji:**
+   - W prawym górnym rogu kliknij przełącznik organizacji i upewnij się, że aktywna jest **właściwa organizacja klienta**, a **nie** `Mój workspace` ani inna firma.
+   - Jeśli nie widzisz właściwej firmy klienta na liście, nie zakładaj nowej na własną rękę — zgłoś to do opiekuna / superadmina TalentPilot, aby nadał Ci dostęp.
+2. **Dostępność limitu profili i ważność okresu próbnego do końca programu (ważne przy drugim trenerze!):**
+   - Zakładka **Ustawienia → Rozliczenia** w aplikacji pokazuje stan **Twojego własnego workspace'u**, a nie automatycznie sposób rozliczenia firmy klienta.
+   - Jeśli firma klienta nie ma własnego administratora (`ADMIN`) i własnego płatnego planu, w aplikacji rozlicza się przez **workspace pierwszego trenera, który uzyskał do niej dostęp** (`primary_coach`), a nie przez konto drugiego trenera. W takim przypadku samo sprawdzenie swoich ustawień rozliczeń może wprowadzić w błąd!
+   - **Zasada przed importem:** potwierdź z opiekunem / superadminem w TalentPilot:
+     1. przez który workspace rozlicza się ta konkretna firma klienta,
+     2. że łączny limit profili wystarczy dla całej grupy (`N = 8–12`) — po wygaśnięciu próby w planie `Free` coach ma limit **0 nowych firm klienckich** i **maksymalnie 3 profile łącznie**,
+     3. że ważność okresu próbnego (albo płatny plan `Pro` / `Studio`) obejmuje cały program co najmniej do **Dnia 28 + 7 dni buforu**.
+   - Dopiero po otrzymaniu tego potwierdzenia od superadmina (lub gdy na rozliczającym koncie jest aktywny plan płatny / wystarczający trial) wgrywasz grupę. Jeśli limit albo okres próbny nie są gotowe, **nie importuj częściowo** — albo poczekaj na ręczne nadanie okresu próbnego przez superadmina (procedura w `obsluga-talentpilot.md`), albo prowadź grupę ścieżką podstawową bez aplikacji.
 
-1. **Właściwa firma w przełączniku organizacji:**
-   - W prawym górnym rogu panelu aplikacji kliknij selektor organizacji i sprawdź, czy aktywna jest **właściwa organizacja klienta**, a **nie** `Mój workspace` ani inna firma.
-   - Jeśli nie widzisz właściwej firmy klienta na liście, **nie zakładaj jej drugi raz bez sprawdzenia limitu** — poproś superadmina o sprawdzenie lub nadanie dostępu.
-2. **Wystarczający limit profili dla całej grupy i czas ważności do końca programu:**
-   - Wejdź w **Ustawienia → Rozliczenia** (`/dashboard/settings/billing`) i sprawdź:
-     - czy status to aktywny **Okres testowy** (`trialing`) albo płatny plan **Pro / Studio**,
-     - czy data końca okresu próbnego wypada **po dacie D28** programu (zalecane minimum: **D28 + 7 dni buforu**).
-   - **Uwaga na plan Free (po wygaśnięciu okresu próbnego):** dla konta coacha limit to **0 nowych organizacji klienckich** oraz **maksymalnie 3 profile łącznie** (liczone w workspace coacha oraz w podpiętych firmach klienckich bez własnego administratora). Przy próbie dodania paczki PDF dla grupy 8–12 osób aplikacja sprawdzi `check-limit` dla całej partii i zablokuje import, jeśli brakuje miejsc.
-3. **Brak wygaśnięcia dostępu w połowie programu:**
-   - Jeśli okres próbny kończy się np. w dniu 10 programu, wstrzymaj import do czasu ręcznego przedłużenia okresu próbnego przez superadmina (punkt B poniżej) albo prowadź grupę ścieżką podstawową (kalendarz + arkusz klienta).
+### B. Opcjonalne demo aplikacji wyłącznie na fikcyjnych danych
 
-### B. Ręczne nadanie okresu próbnego przez superadmina (bez automatycznych zmian)
-
-W aplikacji nie ma automatycznego wydłużania okresu próbnego dla grup pilotażowych ani przycisku tej operacji w panelu administratora. Jeśli trener ma użyć aplikacji, a okres próbny wygasł lub kończy się przed D28, **superadmin (Kamil) wykonuje ręczne nadanie przed startem grupy**:
-
-1. **Ustalenie właściwej organizacji rozliczeniowej:**
-   - Jeśli firma klienta jest zarządzana przez trenera (nie ma własnego `ADMIN`-a ani własnego płatnego planu), limit i okres próbny są sprawdzane na **workspace trenera (`is_workspace = true`)** — to jego `organization_id` należy przedłużyć.
-   - Jeśli firma klienta ma własnego administratora (`ADMIN`), okres próbny nadaje się bezpośrednio na **`organization_id` tej firmy klienta**.
-2. **Ręczne nadanie dostępu do firmy (gdy trener jej nie widzi):**
-   - Superadmin przypisuje trenera do organizacji klienta wywołaniem `POST /api/admin/users/{user_id}/organization-access` z `{"organization_id": <ID_FIRMY>, "has_access": true}`.
-3. **Ręczne nadanie / przedłużenie okresu próbnego przez API:**
-   - Superadmin wysyła żądanie `PATCH /api/admin/organizations/{organization_id}/billing` z ciałem:
-     ```json
-     {
-       "trial_ends_at": "2027-01-20T23:59:59Z"
-     }
-     ```
-   - Backend automatycznie ustawia status subskrypcji na `trialing`, dzięki czemu na czas trwania próby zniesiony jest limit profili i organizacji klienckich (bez użycia Stripe i bez ręcznej edycji bazy).
-4. **Weryfikacja trenera po nadaniu:**
-   - Trener odświeża **Ustawienia → Rozliczenia**, potwierdza nową datę końca okresu próbnego (> D28) oraz właściwą firmę w przełączniku w prawym górnym rogu — dopiero wtedy wykonuje import grupy.
-   - Żadne automatyczne reguły w kodzie aplikacji nie są dodawane ani zmieniane.
-
-### C. Opcjonalne demo aplikacji na fikcyjnych danych
-
-Jeśli partner chce przed sprzedażą pokazać sponsorowi HR widok aplikacji, korzysta **wyłącznie z fikcyjnej firmy i fikcyjnych profili** (np. `Firma Demo Alfa`, uczestnicy `Lider Demo 01`–`Lider Demo 08`). Zabronione jest pokazywanie na demo danych prawdziwych uczestników z innych firm. Do samego uzasadnienia zakupu służy przede wszystkim fikcyjny raport P2 ([`raport-hr.md`](raport-hr.md)).
+Jeśli przed startem chcesz pokazać sponsorowi z HR podgląd aplikacji, korzystaj **wyłącznie z fikcyjnego środowiska demo i fikcyjnych profili** (np. `Firma Demo Alfa`, fikcyjne osoby `Demo Lider 01`–`Demo Lider 08`). Nigdy nie pokazuj na demo prawdziwych danych uczestników z innych firm. Do pokazania efektu programu służy przede wszystkim fikcyjny raport z P2 (`raport-hr.md`).
 
 ---
 
-## 6. Rejestr zamówień i kosztów (`docs/pilot/rejestr-grup.csv`)
+## 6. Lista kontrolna do testu na sucho (10 kroków — dla Robina / nowego trenera)
 
-Plik [`rejestr-grup.csv`](rejestr-grup.csv) to **pusty wzór** — każdy uruchomiony lub wyceniony proces zapisujesz jako **jeden wiersz na jedną grupę** (bez danych osobowych uczestników).
+Przejdź poniższe 10 kroków wyłącznie na podstawie tego dokumentu, `delegowanie.md`, `pomiar.xlsx` i `raport-hr.md`. Jeśli w którymś kroku brakuje Ci informacji, test oznacza punkt do poprawy.
 
-### Jak rozróżniamy etapy sprzedaży i powroty (5 obowiązkowych rozróżnień)
-
-| Zdarzenie | Jak zapisać w `rejestr-grup.csv` | Zasada interpretacji |
+| Krok | Co sprawdzasz / wykonujesz | Oczekiwany wynik (kryterium przejścia) |
 |---|---|---|
-| **1. Oferta** | `etap_zamowienia = oferta`, wypełnij `data_oferty`, `kwota_oferty_hr_netto_pln`, `cena_talentpilot_netto_pln`. | Samo przedstawienie oferty HR przez partnera (bez wpłaty). Rabat ukryty w cenie warsztatu nie liczy się jako osobne zamówienie. |
-| **2. Zaliczka** | Zmień `etap_zamowienia = zaliczka`, wpisz `data_zaliczki` i `kwota_zaliczki_netto_pln` (modelowo `750`). | Pierwsza realna wpłata partnera przed startem grupy. |
-| **3. Pełna wpłata** | Zmień `etap_zamowienia = pelna_wplata`, wpisz `data_pelnej_wplaty` i `kwota_wplacona_razem_netto_pln` (modelowo `1500`). | Pełne rozliczenie grupy przez partnera z TalentPilot. |
-| **4. Powrót partnera** | `powrot_partnera = tak` (przy kolejnym wierszu z tym samym `partner_id`). | Ten sam partner szkoleniowy zamawia kolejną grupę — **nawet jeśli u innego pracodawcy**. Mierzy powtarzalność kanału partnerskiego. |
-| **5. Powrót tego samego pracodawcy** | `powrot_tego_samego_pracodawcy = tak` (przy kolejnym wierszu z tym samym `pracodawca_id`). | Ten sam klient końcowy zamawia kolejną grupę po zakończeniu poprzedniej. Mierzy faktyczne odnowienie popytu u pracodawcy. |
-
-> **Ważne:** jeśli partner sprzeda drugą grupę nowej firmie, wpisujesz `powrot_partnera = tak`, ale `powrot_tego_samego_pracodawcy = nie`. Oba wskaźniki liczymy osobno.
-
-### Jak liczymy koszt TalentPilot na grupę (cel: maks. 450 zł)
-
-Koszt obejmuje **czas Kamila** (liczony zawsze po stawce referencyjnej **200 zł/h**, nawet gdy Kamil nie pobiera wynagrodzenia) oraz **koszt narzędzi**:
-
-```text
-koszt_czasu_kamila_pln = (czas_kamila_min / 60) * stawka_kamila_pln_h
-koszt_talentpilot_razem_pln = koszt_czasu_kamila_pln + koszt_narzedzi_pln
-```
-
-| Pozycja kosztu | Wartość referencyjna (cel) | Przykład grupy **bez Kamila** (druga grupa) |
-|---|---|---|
-| Czas Kamila (`czas_kamila_min` × `200 zł/h`) | maks. **120 min (2 h) = 400 zł** | **0–15 min = 0–50 zł** (tylko ewentualny rejestr/nadanie dostępu) |
-| Koszt narzędzi (`koszt_narzedzi_pln`) | maks. **50 zł** | **0–50 zł** (0 zł przy kalendarzu i arkuszu klienta; do 50 zł przy użyciu aplikacji/AI) |
-| **Koszt TalentPilot razem** | **≤ 450 zł** (`czy_w_limicie_450_pln = tak`) | **0–100 zł** (marża przed kosztem pozyskania ≥ 1 400 zł z 1 500 zł) |
-
-- Jeśli koszt przekracza **450 zł** (`czy_w_limicie_450_pln = nie`, np. 5 godzin wsparcia = 1 000 zł + narzędzia), nie zwiększamy skali sprzedaży, tylko usuwamy konkretną przyczynę straty czasu przed kolejną grupą.
-
-### Słownik pól `rejestr-grup.csv`
-
-- **Identyfikacja (kody bez PII):** `grupa_id`, `partner_id`, `pracodawca_id`, `trener_kod`, `czy_bez_kamila` (`tak`/`nie`), `powrot_partnera` (`tak`/`nie`), `powrot_tego_samego_pracodawcy` (`tak`/`nie`).
-- **Sprzedaż i płatności:** `etap_zamowienia` (`oferta` | `zaliczka` | `pelna_wplata` | `odmowa` | `anulowana`), `data_oferty`, `kwota_oferty_hr_netto_pln`, `cena_talentpilot_netto_pln`, `data_zaliczki`, `kwota_zaliczki_netto_pln`, `data_pelnej_wplaty`, `kwota_wplacona_razem_netto_pln`, `powod_odmowy`.
-- **Harmonogram:** `sciezka_narzedzi` (`kalendarz_i_arkusz` | `kalendarz_arkusz_i_aplikacja`), `data_d0_start`, `data_d7`, `data_d14`, `data_d28_koniec`, `data_rozmowy_hr`.
-- **Wynik zbiorczy z P2 (tylko sumy):** `n_zaproszonych_d0`, `proby_1_do_d7`, `powtorki_d22_28`, `hr_przed_spelnione`, `hr_przed_dostepne`, `hr_po_spelnione`, `hr_po_dostepne`, `decyzja_hr` (`kolejna_grupa` | `odroczona` | `brak_kontynuacji` | `oczekuje`), `data_kolejnej_grupy`.
-- **Koszt TalentPilot:** `czas_kamila_min`, `stawka_kamila_pln_h`, `koszt_czasu_kamila_pln`, `koszt_narzedzi_pln`, `koszt_talentpilot_razem_pln`, `czy_w_limicie_450_pln` (`tak`/`nie`), `uwagi`.
-
-### Fikcyjny przykład wypełnienia (nie wpisywać do pustego wzoru CSV)
-
-| Pole | Grupa 1 (pierwsza u partnera) | Grupa 2 (druga grupa tego samego pracodawcy, bez Kamila) | Grupa 3 (ten sam partner, nowy pracodawca, oferta w toku) |
-|---|---|---|---|
-| `grupa_id` | `GRP-2026-01` | `GRP-2026-02` | `GRP-2026-03` |
-| `partner_id` | `PTR-ALFA` | `PTR-ALFA` | `PTR-ALFA` |
-| `pracodawca_id` | `EMP-BETA` | `EMP-BETA` | `EMP-GAMMA` |
-| `trener_kod` | `TRN-01` | `TRN-02` | `TRN-02` |
-| `czy_bez_kamila` | `nie` | `tak` | `tak` |
-| `powrot_partnera` | `nie` | `tak` | `tak` |
-| `powrot_tego_samego_pracodawcy` | `nie` | `tak` | `nie` |
-| `etap_zamowienia` | `pelna_wplata` | `zaliczka` | `oferta` |
-| `kwota_oferty_hr_netto_pln` | `3000` | `3000` | `3000` |
-| `cena_talentpilot_netto_pln` | `1500` | `1500` | `1500` |
-| `kwota_zaliczki_netto_pln` | `750` | `750` | `0` |
-| `kwota_wplacona_razem_netto_pln` | `1500` | `750` | `0` |
-| `sciezka_narzedzi` | `kalendarz_i_arkusz` | `kalendarz_i_arkusz` | `kalendarz_arkusz_i_aplikacja` |
-| `n_zaproszonych_d0` / `proby_1_do_d7` / `powtorki_d22_28` | `10` / `7` / `5` | `10` / `8` / `6` | `—` / `—` / `—` |
-| `hr_przed_spelnione` / `hr_po_spelnione` (z 5) | `2` / `4` | `—` / `—` | `—` / `—` |
-| `decyzja_hr` / `data_kolejnej_grupy` | `kolejna_grupa` / `2027-02-01` | `oczekuje` / `—` | `oczekuje` / `—` |
-| `czas_kamila_min` × `200 zł/h` + `koszt_narzedzi_pln` | `90 min` (`300 zł`) + `0 zł` = `300 zł` | `15 min` (`50 zł`) + `0 zł` = `50 zł` | `10 min` (`33,33 zł`) + `50 zł` = `83,33 zł` |
-| `czy_w_limicie_450_pln` | `tak` | `tak` | `tak` |
-
----
-
-## 7. Sygnały przerwania lub korekty po grupie
-
-Po zamknięciu grupy w `rejestr-grup.csv` sprawdź 3 progi:
-
-1. **Powtórka poniżej 30% w dwóch kolejnych grupach:** wstrzymać skalowanie i uprościć ćwiczenie z karty P1 przed kolejną ofertą.
-2. **Koszt TalentPilot > 450 zł na grupę:** zatrzymać dodawanie kolejnych grup z obsługą ręczną, zmierzyć, co pochłonęło czas Kamila, i skrócić ten krok przed następnym uruchomieniem.
-3. **Brak powrotu pracodawcy mimo pozytywnych opinii trenerów:** nie obiecywać stałego kontraktu; zweryfikować w rozmowie z HR, czy problemem była forma pomiaru, brak budżetu czy brak realnej potrzeby po warsztacie.
+| **1. Pakiet startowy** | Sprawdzasz, skąd trener bierze pliki bez dostępu do repozytorium. | Wiesz, że dostajesz 4 gotowe pliki od TalentPilot (`instrukcja-trenera.md`, `delegowanie.md`, `pomiar.xlsx`, `raport-hr.md`) i nie potrzebujesz konta ani aktywnego okresu próbnego. |
+| **2. Przygotowanie przed D0** | Sprawdzasz listę w sekcji 2 przed końcem warsztatu. | Masz ustalone: osobę HR do próbki 5+5, dostęp i termin usunięcia `pomiar.xlsx` u klienta (≤ 30 dni po spotkaniu HR), kody `L-01`–`L-10` i wpisane w kalendarzu terminy D0, D7, D14, D22–28, D29+ oraz rozmowę z HR po D29+. |
+| **3. Dzień 0 (koniec warsztatu)** | Wydajesz kartę `delegowanie.md`, zbierasz cel zadania i datę 1. próby (treść zadania zostaje u lidera) oraz wpisujesz zaproszonych do `pomiar.xlsx`. | Liczba `N` (np. `N = 10`) jest zamrożona w `2_Uczestnicy_Klient` i `1_Podsumowanie_Sumy`; każdy lider ma kartę bez logowania i bez PDF. |
+| **4. Dzień 7 (pierwsza próba)** | Dla fikcyjnego przypadku zadajesz pytanie „Co pracownik zdecydował sam?” i kwalifikujesz 3 odpowiedzi (`nie było okazji`, `podałem metodę`, `pracownik wybrał metodę`). | Zalicza się wyłącznie `pracownik wybrał metodę` z datą `D0–D7` i wypełnionym pytaniem kontrolnym (próg 70%); brak odpowiedzi i samo otwarcie karty zostają w `N`. |
+| **5. Dzień 14 i próba po korekcie (T2–T3)** | Wybierasz jedną najczęstszą barierę z 5 kategorii w `pomiar.xlsx` i obsługujesz fikcyjną „próbę po korekcie” w T2–T3 po wcześniejszym `nie było okazji`. | Jedna korekta bariery jest zapisana (`Pomoc trenera w T2–T3 = Tak` + kategoria bariery); próba po korekcie **nie podnosi** wyniku z D7, ale daje podstawę do powtórki w T4, jeśli w niej pracownik wybrał metodę. |
+| **6. Dni 22–28 (Tydzień 4)** | Weryfikujesz zachowanie trenera w oknie `D22–D28`. | Trener nie wysyła żadnych indywidualnych ponagleń. Ewentualne przypomnienie do konkretnej osoby jest oznaczone `Indywidualne przypomnienie w T4 = Tak` i blokuje zaliczenie powtórki. |
+| **7. Dzień 29+ (zebranie wyników T4)** | Po zamknięciu D28 zbierasz zgłoszenia z D22–28, rozdzielasz datę próby od daty rozmowy, sprawdzasz pierwszy sukces w T4 vs powtórkę. | Zalicza się tylko powtórka (`50%`) po wcześniejszej zaliczonej próbie (D7 lub próba po korekcie), przy innym zadaniu i innej dacie (`Trener potwierdził 2 różne sytuacje = Tak`), bez przypomnienia w T4. Pierwszy sukces dopiero w T4 jest oznaczony jako pierwsze zastosowanie, nie powtórka. |
+| **8. Próbka HR i raport P2** | Pobierasz od HR wynik 5 spraw przed i 5 po z `4_Proba_HR_Klient` (z dostępną pulą i brakami danych) i wypełniasz `raport-hr.md`. | Raport mieści się na 1 stronie, zawiera sumy z `1_Podsumowanie_Sumy`, braki danych oraz próbkę HR; nie ma nazwisk, kodów osobowych, talentów, cytatów, podgrup `< 5` ani obietnic przyczynowości. |
+| **9. Rozmowa z HR i przekazanie do TalentPilot** | Przeprowadzasz rozmowę wg sekcji 4 po przygotowaniu `raport-hr.md`, używając formuły o cenie ustalonej przez firmę partnera. | Rozmowa kończy się decyzją (`kolejna_grupa` z datą D0 / `odroczona` / `brak_kontynuacji`); do HR trafił wyłącznie wynik P2, a do TalentPilot wysyłasz tylko sumy, daty i decyzję (bez PII). |
+| **10. Opcjonalnie: aplikacja przy drugim trenerze** | Sprawdzasz sekcję 5A przed ewentualnym importem PDF jako drugi trener. | Wiesz, że w `Ustawienia → Rozliczenia` widzisz tylko swój workspace, więc przed importem potwierdzasz z superadminem TalentPilot właściwą firmę w przełączniku oraz ważność okresu próbnego i limit profili na faktycznie rozliczającym workspace'ie (`primary_coach` albo firma z własnym `ADMIN`-em) do końca D28+. |
