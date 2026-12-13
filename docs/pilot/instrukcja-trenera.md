@@ -1,11 +1,11 @@
 # Instrukcja trenera: uruchomienie i prowadzenie programu delegowania (Wariant A)
 
 > **Dla kogo jest ten dokument:** dla trenera (w tym drugiego trenera z firmy partnerskiej), który prowadzi czterotygodniową grupę liderów (8–12 osób) po warsztacie **bez udziału autora programu / zespołu TalentPilot**.
-> **Skąd masz te pliki:** trener **nie potrzebuje dostępu do repozytorium kodu**. Przed startem grupy otrzymujesz od opiekuna w TalentPilot gotowy pakiet 4 materiałów (e-mailem lub w udostępnionym folderze):
-> 1. tę instrukcję (`instrukcja-trenera.md`),
-> 2. kartę ćwiczenia dla liderów (`delegowanie.md` — wersja do telefonu i do druku),
-> 3. arkusz klienta (`pomiar.xlsx` — do umieszczenia wyłącznie w środowisku klienta),
-> 4. wzór jednostronicowego raportu dla sponsora (`raport-hr.md`).
+> **Skąd masz te pliki i czym je otwierasz:** trener **nie potrzebuje dostępu do repozytorium kodu**. Przed startem grupy otrzymujesz od opiekuna w TalentPilot kod grupy oraz gotowy pakiet 4 plików (e-mailem lub w udostępnionym folderze):
+> 1. tę instrukcję (`instrukcja-trenera.pdf` — do otwarcia w przeglądarce PDF),
+> 2. kartę ćwiczenia dla liderów (`delegowanie.docx` — do otwarcia i wydruku w Wordzie lub skopiowania do telefonu),
+> 3. arkusz klienta (`pomiar.xlsx` — do otwarcia w Excelu / arkuszu kalkulacyjnym wyłącznie w środowisku klienta),
+> 4. wzór jednostronicowego raportu dla sponsora (`raport-hr.docx` — do edycji w Wordzie i zapisu/wydruku jako 1 strona A4 przy czcionce **11 pt** i marginesach **15 mm**).
 >
 > **Podstawowa ścieżka:** Twój kalendarz + karta ćwiczenia + arkusz klienta. **Aplikacja TalentPilot i aktywny okres próbny nie są wymagane** do przejścia całej próby.
 
@@ -13,16 +13,16 @@
 
 ## 1. Zasady programu (zanim zaczniesz)
 
-1. **Samowystarczalność trenera:** przechodzisz cały 28-dniowy cykl, zbierasz wyniki po jego zakończeniu i prowadzisz rozmowę z HR wyłącznie na podstawie tej instrukcji, karty `delegowanie.md` i arkusza `pomiar.xlsx` — również wtedy, gdy nie masz konta ani aktywnego okresu próbnego w aplikacji.
-2. **Do HR trafia wyłącznie raport końcowy (`raport-hr.md`):** sponsor HR dostaje po programie **wyłącznie jedną stronę raportu** (`raport-hr.md`) wypełnioną zbiorczymi sumami z zakładki `1_Podsumowanie_Sumy` arkusza `pomiar.xlsx` oraz wynikiem próbki delegacji sprzed programu i po nim.
+1. **Samowystarczalność trenera:** przechodzisz cały 28-dniowy cykl, zbierasz wyniki po jego zakończeniu i prowadzisz rozmowę z HR wyłącznie na podstawie tej instrukcji (`instrukcja-trenera.pdf`), karty `delegowanie.docx` i arkusza `pomiar.xlsx` — również wtedy, gdy nie masz konta ani aktywnego okresu próbnego w aplikacji.
+2. **Do HR trafia wyłącznie raport końcowy (`raport-hr.docx` / PDF):** sponsor HR dostaje po programie **wyłącznie jedną stronę raportu** (`raport-hr.docx` lub wyeksportowany z niej PDF) wypełnioną zbiorczymi sumami z zakładki `1_Podsumowanie_Sumy` arkusza `pomiar.xlsx` oraz wynikiem próbki delegacji sprzed programu i po nim.
 3. **Zero danych osobowych i treści zadań w raportach:**
    - Treść konkretnego zadania zostaje **wyłącznie u lidera**.
    - Arkusz `pomiar.xlsx` zostaje **wyłącznie u klienta** (na kodach uczestników `L-01`–`L-12`, bez imion i nazwisk).
    - Do raportu HR i do TalentPilot **nie trafiają** nazwiska, nazwy talentów, cytaty, podgrupy poniżej 5 osób ani obietnice przyczynowości (ten pomiar nie pokazuje, czy zmiana wynika z programu).
-4. **Co przekazujesz do TalentPilot po zakończeniu grupy:** rejestr grup prowadzi TalentPilot. Po zamknięciu rozmowy z HR przekazujesz opiekunowi w TalentPilot **wyłącznie dane zbiorcze bez nazwisk**:
-   - kod grupy, daty etapów (`D0`, `D7`, `D14`, `D28`, data rozmowy z HR) i wybraną ścieżkę narzędzi (kalendarz i arkusz / z aplikacją),
-   - sumy z zakładki `1_Podsumowanie_Sumy` (`Liczba zaproszonych N`, pierwsza próba do D7, samodzielne powtórki w D22–28),
-   - sumy z próbki HR (sprawy przed i po programie oraz liczba spraw dostępnych w obu pulach),
+4. **Co przekazujesz do TalentPilot po zakończeniu grupy:** rejestr grup prowadzi TalentPilot, a **kod grupy nadaje opiekun w TalentPilot** przed startem. Po zamknięciu rozmowy z HR przekazujesz opiekunowi w TalentPilot **wyłącznie dane zbiorcze bez nazwisk**:
+   - kod grupy nadany przez TalentPilot, daty etapów (`D0`, `D7`, `D14`, `D28`, data rozmowy z HR) i wybraną ścieżkę narzędzi (kalendarz i arkusz / z aplikacją),
+   - sumy z zakładki `1_Podsumowanie_Sumy`: `Liczba zaproszonych N`, pierwsza próba do D7, samodzielne powtórki w D22–28, **łączną liczbę braków danych w pomiarze grupy (`B21`)** oraz **1–2 główne bariery grupowe bez liczb (`B22:B23`)**,
+   - sumy z próbki HR (sprawy przed i po programie oraz liczba spraw dostępnych w obu pulach, w tym informacja przy próbie poniżej 5 spraw),
    - decyzję HR (`kolejna grupa`, `decyzja odroczona`, `brak kontynuacji`), ewentualną datę startu kolejnej grupy oraz status oferty/powodu odmowy.
 5. **Zakaz indywidualnego ponaglania w Tygodniu 4 (dni 22–28):** w oknie drugiej próby nie wysyłasz do pojedynczych liderów prywatnych przypomnień ani pytań o to, czy już zrobili zadanie. Rozliczamy wykonanie dopiero po zamknięciu okna — **w Dniu 29 lub później**.
 
@@ -30,18 +30,19 @@
 
 ## 2. Przygotowanie przed startem (przed Dniem 0)
 
-Zanim zakończysz warsztat i otworzysz grupę, dopnij 5 spraw:
+Zanim zakończysz warsztat i otworzysz grupę, dopnij 6 spraw (w tej kolejności):
 
+- [ ] **Wyczyszczenie danych przykładowych w `pomiar.xlsx`:** zanim wpiszesz cokolwiek dla swojej grupy, otwórz `pomiar.xlsx` i wyczyść fikcyjne dane wejściowe zgodnie z zakładką `5_Instrukcja_i_Retencja` (nie usuwaj żadnych formuł). Dzięki temu Twoje kody i parametry wpisane przed D0 nie zostaną skasowane.
 - [ ] **Osoba i próbka po stronie HR:** ustal z przedstawicielem HR, kto sprawdzi **5 ostatnich delegacji sprzed programu** i **do 5 delegacji po programie (sprawy od dnia 29, najpóźniej do dnia 42)** według trzech kryteriów (**wynik**, **granice decyzji**, **termin sprawdzenia**) oraz zapisze łączną liczbę dostępnych spraw w obu okresach (zakładka `4_Proba_HR_Klient` w `pomiar.xlsx`).
 - [ ] **Dostęp i termin usunięcia arkusza u klienta:** ustal z opiekunem HR, kto ma dostęp do `pomiar.xlsx` (tylko wyznaczona osoba w HR oraz Ty na czas programu na samych kodach) i **kiedy plik zostaje usunięty** (domyślnie najpóźniej 30 dni po spotkaniu podsumowującym HR, lub od razu przy braku kontynuacji — zgodnie z zakładką `5_Instrukcja_i_Retencja`).
-- [ ] **Kody uczestników:** wpisz do zakładki `2_Uczestnicy_Klient` kody uczestników w jednolitym formacie, np. `L-01`–`L-10` (lub do `L-12` dla grupy 8–12 liderów). Listę przypisania kodu do osoby (jeśli potrzebna) trzyma wyłącznie wyznaczona osoba u klienta, nigdy TalentPilot.
+- [ ] **Kody uczestników:** wpisz do wyczyszczonego arkusza (zakładka `2_Uczestnicy_Klient`) kody uczestników w jednolitym formacie, np. `L-01`–`L-10` (lub do `L-12` dla grupy 8–12 liderów). Listę przypisania kodu do osoby (jeśli potrzebna) trzyma wyłącznie wyznaczona osoba u klienta, nigdy TalentPilot.
 - [ ] **Rezerwacje w Twoim kalendarzu (z góry dla całej grupy):**
   1. **Dzień 0** — koniec warsztatu i start programu,
   2. **Dzień 7** — sprawdzenie pierwszej próby,
   3. **Dzień 14** — korekta jednej bariery (tygodnie 2–3),
   4. **Dni 22–28** — okno drugiej próby (bez indywidualnych ponagleń),
-  5. **Dzień 29 lub później (`D29+`)** — zebranie wyników z tygodnia 4, start zbierania próbki HR „po programie” (sprawy od dnia 29; zamknięcie po 5 sprawach, najpóźniej w **dniu 42**) i przygotowanie `raport-hr.md`,
-  6. **Rozmowa końcowa z HR** — zarezerwowana wstępnie **po dniu 42**, z możliwością przyspieszenia, jeśli 5 spraw po programie zbierze się wcześniej i raport `raport-hr.md` będzie gotowy.
+  5. **Dzień 29 lub później (`D29+`)** — zebranie wyników z tygodnia 4, start zbierania próbki HR „po programie” (sprawy od dnia 29; zamknięcie po 5 sprawach, najpóźniej w **dniu 42**) i przygotowanie wersji roboczej `raport-hr.docx` na rozmowę,
+  6. **Rozmowa końcowa z HR** — zarezerwowana wstępnie **po dniu 42**, z możliwością przyspieszenia, jeśli 5 spraw po programie zbierze się wcześniej i wersja robocza `raport-hr.docx` będzie gotowa.
 - [ ] **Opcjonalnie (tylko jeśli używasz aplikacji TalentPilot):** przed dodaniem ludzi lub importem PDF wykonaj checklistę z sekcji 5.
 
 ---
@@ -50,7 +51,7 @@ Zanim zakończysz warsztat i otworzysz grupę, dopnij 5 spraw:
 
 ### Jak wypełniać arkusz `pomiar.xlsx` (kolumny ręczne, formuły i rejestr zdarzeń)
 
-Przed startem nowej grupy wyczyść fikcyjne dane wejściowe w `pomiar.xlsx` zgodnie z instrukcją w zakładce `5_Instrukcja_i_Retencja` (nie usuwaj żadnych formuł). W trakcie programu wpisujesz dane wyłącznie do poniższych komórek i kolumn:
+W wyczyszczonym przed startem arkuszu `pomiar.xlsx` (zobacz sekcja 2) wpisujesz w trakcie programu dane wyłącznie do poniższych komórek i kolumn:
 
 | Zakładka | Wpisujesz ręcznie (trener / opiekun HR) | Nie ruszasz — wyliczane automatycznie (formuły) |
 |---|---|---|
@@ -64,11 +65,11 @@ Przed startem nowej grupy wyczyść fikcyjne dane wejściowe w `pomiar.xlsx` zgo
 ### Dzień 0 — koniec warsztatu (start i zamrożenie mianownika `N`)
 
 1. **Wybór zadania i daty przez każdego lidera:** na ostatnie 10–15 minut warsztatu każdy uczestnik wybiera **jedno własne zadanie do delegowania** oraz **konkretną datę pierwszej próby** w ciągu najbliższych 7 dni.
-2. **Wydanie karty ćwiczenia (`delegowanie.md`):** przekaż liderom kartę do telefonu albo do druku — w wariancie z mocną stroną (A1/A2) lub bez profilu (B1/B2). Karta działa bez logowania i bez raportu PDF z badania.
+2. **Wydanie karty ćwiczenia (`delegowanie.docx`):** przekaż liderom kartę z pliku `delegowanie.docx` (wydrukowaną z Worda albo skopiowaną do telefonu — w wariancie z mocną stroną A1/A2 lub bez profilu B1/B2). Karta działa bez logowania i bez raportu PDF z badania.
    - *Przykład z karty:* lider, który szybko dostrzega ryzyko, zwykle od razu dyktuje rozwiązanie. Tym razem ustala z pracownikiem **wynik**, **granice decyzji** oraz **termin sprawdzenia**, a **wybór metody zostawia pracownikowi** pytaniem: *„Którą metodę wybierasz?”*.
 3. **Zamrożenie liczby zaproszonych `N`:** wpisz ręcznie stałą `Liczba zaproszonych N` (8–12) w komórce **`1_Podsumowanie_Sumy!B12`** (oraz nazwę grupy w `B6` i datę startu w `B7`). W zakładce **`2_Uczestnicy_Klient`** (`A6:B17`) wpisz wszystkie zaproszone osoby (kody `L-01`–`L-12` i `Zaproszony w D0 = Tak`), a wiersze ponad `N` zostaw puste.
    - **Zasada mianownika:** po Dniu 0 nie usuwasz z `N` ani z `1_Podsumowanie_Sumy!B12` nikogo — osoby milczące i takie, które tylko otworzyły kartę, zostają w mianowniku.
-4. **Potwierdzenie terminu rozmowy z HR:** upewnij się, że termin rozmowy końcowej w kalendarzu wypada **po dniu 42** (z opcją przyspieszenia, gdy 5 spraw po programie zbierze się wcześniej i gotowy będzie `raport-hr.md`).
+4. **Potwierdzenie terminu rozmowy z HR:** upewnij się, że termin rozmowy końcowej w kalendarzu wypada **po dniu 42** (z opcją przyspieszenia, gdy 5 spraw po programie zbierze się wcześniej i gotowa będzie wersja robocza `raport-hr.docx`).
 
 ### Dzień 7 — sprawdzenie pierwszej próby
 
@@ -77,6 +78,7 @@ Przed startem nowej grupy wyczyść fikcyjne dane wejściowe w `pomiar.xlsx` zgo
    - `nie było okazji` — **nie zalicza** pierwszej próby,
    - `podałem metodę` — **nie zalicza** pierwszej próby (nawet jeśli zadanie zostało przekazane),
    - `pracownik wybrał metodę` — **zalicza pierwszą próbę**, jeśli odbyła się w oknie `D0–D7` i lider wypełnił pytanie kontrolne *„Co pracownik zdecydował sam?”* (`F = Tak`).
+   - **Dwie próby tej samej osoby w tym samym oknie:** jeśli lider w oknie `D0–D7` najpierw **podał metodę**, a następnie przy innym zadaniu w tym samym oknie **pracownik wybrał metodę**, do `2_Uczestnicy_Klient` (`C`, `E`, `F`) wpisujesz **wyłącznie próbę zaliczoną** (`pracownik wybrał metodę`), natomiast w `3_Rejestr_Zdarzen_Klient` rejestrujesz **oba zdarzenia** chronologicznie. Wpisanie pierwszej nieudanej próby do `2_Uczestnicy_Klient` powoduje błąd zgodności **`BŁĄD` w `1_Podsumowanie_Sumy!B14`**.
    - **Prosta reguła wyniku (70%):** do wyniku pierwszej próby do Dnia 7 wchodzi **wyłącznie** odpowiedź `pracownik wybrał metodę` w oknie `D0–D7`. Brak odpowiedzi oraz samo otwarcie karty zostają w mianowniku `N` i nie podnoszą wyniku.
 3. **Zapis bariery dla każdej osoby w arkuszu:** suma barier znajduje się w zakładce **`2_Uczestnicy_Klient` (`B31:B35`)** i ma obejmować całą grupę `N` (do `1_Podsumowanie_Sumy!B22:B23` trafiają wyłącznie nazwy 1–2 głównych barier bez liczb). Dlatego kategorię w kolumnie **`J`** (`Kategoria bariery (T2–T3)`) wpisujesz **każdej osobie z listy** (zarówno osobom bez próby, jak i osobom z zaliczoną próbą):
    - osobom z zaliczoną próbą bez trudności wpisz `Brak zgłoszonej bariery (poszło gładko)`,
@@ -112,34 +114,37 @@ Dopiero **po zamknięciu dnia 28** zbierasz wyniki tygodnia 4, czekasz na próbk
      - Dwa wpisy tej samej osoby w tym samym oknie, powtórzenie tego samego zadania albo samo otwarcie karty **nie podnoszą wyniku** (każde zgłoszenie wpisujesz do `3_Rejestr_Zdarzen_Klient`, gdzie formuła automatycznie odfiltrowuje duplikaty).
      - Jeśli lider **nie miał** wcześniejszej zaliczonej próby (ani w D0–D7, ani w próbie po korekcie w D8–D21), a dopiero w D22–D28 po raz pierwszy oddał metodę, formuła w `X` oznacza to jako **pierwsze zastosowanie**, a **nie** samodzielną powtórkę — nie wchodzi do odsetka powtórek w D22–28.
 2. **Cel pilotażu w D22–28:** **≥ 50%** zaproszonych z samodzielną powtórką (np. `5 / 10` przy `N = 10`).
-3. **Próbka delegacji w HR (`4_Proba_HR_Klient`, od dnia 29 do maksymalnie dnia 42):** opiekun HR wpisuje lub przekazuje Ci sumy z **5 ostatnich delegacji sprzed programu** i **delegacji po programie (sprawy od dnia 29)**. Próbka po programie **zamyka się po zebraniu 5 spraw, najpóźniej w dniu 42** według kryteriów: `Wynik uzgodniony`, `Granice decyzji uzgodnione`, `Termin sprawdzenia uzgodniony` + informacja, ile spraw było dostępnych w obu pulach. **Jeśli do dnia 42 od dnia 29 jest mniej niż 5 spraw**, trener nie dobiera spraw sprzed dnia 29 — zamyka próbkę w dniu 42, **podaje faktyczną liczbę sprawdzonych spraw (np. 3) i zaznacza brak danych** w raporcie oraz w przekazaniu do TalentPilot.
-4. **Kontrola zgodności arkusza przed przygotowaniem raportu:** zanim przeniesiesz jakiekolwiek liczby do `raport-hr.md`, otwórz zakładkę **`1_Podsumowanie_Sumy`** i sprawdź komórki **`B13`** (`Kontrola zgodności N z listą uczestników`) oraz **`B14`** (`Kontrola zgodności z rejestrem zdarzeń`). Obie muszą pokazywać **`OK`**. Jeśli w `B13` albo `B14` widnieje **`BŁĄD`**, trener **najpierw poprawia listę uczestników (`2_Uczestnicy_Klient`) albo rejestr zdarzeń (`3_Rejestr_Zdarzen_Klient`)** do uzyskania dwóch komunikatów `OK`, i dopiero potem przenosi wyniki do raportu.
-5. **Przygotowanie i wydruk jednej strony decyzji (`raport-hr.md`):** otwierasz wzór `raport-hr.md` (wypełniony fikcyjnymi danymi):
-   - **usuwasz** nagłówek oznaczający wzór fikcyjny oraz wszystkie fikcyjne liczby, daty i nazwę firmy przykładowej,
-   - **podmieniasz** na realne dane zbiorcze grupy z `1_Podsumowanie_Sumy` i `4_Proba_HR_Klient`: nazwę organizacji i numer grupy, daty `D0`–`D28`, zamrożone `N`, wynik i odsetek 1. prób (`D0–D7`), powtórek (`D22–28`), pomocy T2–T3 i łączną liczbę braków danych, 1–2 główne bariery (bez liczb i podgrup `< 5`), sumy próbki HR (przed i po: okres, pula, próba, wynik/granice/termin, komplet 3 kryteriów, braki danych), termin usunięcia arkusza oraz końcową decyzję HR i datę.
-   - **Ustawienia wydruku / eksportu do PDF (1 strona A4):** ustaw **czcionkę 11 pt i marginesy 15 mm** — przy tych ustawieniach raport mieści się na jednej stronie A4 (przy marginesach **20 mm** wychodzą **dwie strony**).
-   - **Do HR trafia wyłącznie ta jedna strona raportu (`raport-hr.md`).**
+3. **Próbka delegacji w HR (`4_Proba_HR_Klient`, od dnia 29 do maksymalnie dnia 42):** opiekun HR wpisuje lub przekazuje Ci sumy z **5 ostatnich delegacji sprzed programu** i **delegacji po programie (sprawy od dnia 29)**. Próbka po programie **zamyka się po zebraniu 5 spraw, najpóźniej w dniu 42** według kryteriów: `Wynik uzgodniony`, `Granice decyzji uzgodnione`, `Termin sprawdzenia uzgodniony` + informacja, ile spraw było dostępnych w obu pulach.
+   - **Gdy od dnia 29 do dnia 42 jest mniej niż 5 spraw:** trener nie dobiera spraw sprzed dnia 29 i zamyka próbkę w dniu 42. Ponieważ w arkuszu komórki braków danych (`1_Podsumowanie_Sumy!B35` / `C35`) liczą braki wyłącznie z faktycznie wpisanych wierszy (przy np. 3 wpisanych sprawach zamiast 5 pokażą `0` w „Sprawy z brakiem danych”), trener w `raport-hr.docx` podaje faktyczną liczbę sprawdzonych spraw (np. `3`) oraz **dodaje jawny dopisek w raporcie**, np.: **`„Zebrano 3 z 5 spraw do dnia 42 (brak 2 spraw w puli od D29).”`** (i przekazuje tę samą informację do TalentPilot).
+4. **Kontrola zgodności arkusza przed przygotowaniem raportu:** zanim przeniesiesz jakiekolwiek liczby do `raport-hr.docx`, otwórz zakładkę **`1_Podsumowanie_Sumy`** i sprawdź komórki **`B13`** (`Kontrola zgodności N z listą uczestników`) oraz **`B14`** (`Kontrola zgodności z rejestrem zdarzeń`). Obie muszą pokazywać **`OK`**. Jeśli w `B13` albo `B14` widnieje **`BŁĄD`**, trener **najpierw poprawia listę uczestników (`2_Uczestnicy_Klient`) albo rejestr zdarzeń (`3_Rejestr_Zdarzen_Klient`)** do uzyskania dwóch komunikatów `OK`, i dopiero potem przenosi wyniki do raportu.
+5. **Przygotowanie wersji roboczej raportu na rozmowę (`raport-hr.docx`, dwa etapy — bez wpisywania decyzji przed rozmową):**
+   - **Etap 1 — przed rozmową z HR:** otwierasz `raport-hr.docx` w Wordzie (wzór wypełniony fikcyjnymi danymi):
+     - **usuwasz** nagłówek oznaczający wzór fikcyjny oraz wszystkie fikcyjne liczby, daty i nazwę firmy przykładowej,
+     - **podmieniasz** na realne dane zbiorcze grupy z `1_Podsumowanie_Sumy` i `4_Proba_HR_Klient`: nazwę organizacji i kod grupy, daty `D0`–`D28`, zamrożone `N`, wynik i odsetek 1. prób (`D0–D7`), powtórek (`D22–28`), pomocy T2–T3 i łączną liczbę braków danych, 1–2 główne bariery (bez liczb i podgrup `< 5`), sumy próbki HR (przed i po: okres, pula, próba, wynik/granice/termin, komplet 3 kryteriów, braki danych oraz ewentualny dopisek przy próbie `< 5` spraw).
+     - **Zostawiasz puste przed rozmową:** komórki `1_Podsumowanie_Sumy!B38:B40` w arkuszu zostają puste (gdy `B39` jest puste, `B41` pokazuje datę z 1900 r. — nie przepisuj jej przed rozmową!). W `raport-hr.docx` **usuwasz fikcyjne zaznaczenie `[x]`** (zostają puste pola `[ ] kolejna grupa`, `[ ] decyzja odroczona`, `[ ] brak kontynuacji`), pola decyzji, dat i decydenta zostawiasz puste, a zamiast konkretnej daty usunięcia arkusza wpisujesz: **`do 30 dni od decyzji HR`**.
+   - **Etap 2 — po rozmowie z HR (wersja końcowa):** po podjęciu decyzji na spotkaniu uzupełniasz w arkuszu `1_Podsumowanie_Sumy!B38:B40`, odczytujesz automatycznie wyliczoną datę usunięcia z `B41`, przenosisz decyzję (`[x]`), datę decyzji, ewentualną datę startu kolejnej grupy, decydenta oraz datę usunięcia z `B41` do `raport-hr.docx` i wysyłasz HR **wersję końcową** (wyłącznie tę jedną stronę, zapisaną w Wordzie lub wyeksportowaną do PDF).
+   - **Ustawienia wydruku / eksportu do PDF (1 strona A4):** ustaw w Wordzie **czcionkę 11 pt i marginesy 15 mm** — przy tych ustawieniach raport mieści się na jednej stronie A4 (przy marginesach **20 mm** wychodzą **dwie strony**).
 
 ---
 
-## 4. Przebieg rozmowy z HR (po zebraniu próbki i przygotowaniu raportu)
+## 4. Przebieg rozmowy z HR (po zebraniu próbki i przygotowaniu wersji roboczej raportu)
 
-Rozmowa odbywa się **po zebraniu próbki delegacji (po dniu 42 albo wcześniej, gdy 5 spraw od dnia 29 zbierze się przed dniem 42) i po przygotowaniu `raport-hr.md`**. Trwa **20–25 minut**. Jej celem jest wspólny odczyt wyniku i podjęcie decyzji o kolejnej grupie.
+Rozmowa odbywa się **po zebraniu próbki delegacji (po dniu 42 albo wcześniej, gdy 5 spraw od dnia 29 zbierze się przed dniem 42) i po przygotowaniu wersji roboczej `raport-hr.docx`**. Trwa **20–25 minut**. Jej celem jest wspólny odczyt wyniku i podjęcie decyzji o kolejnej grupie.
 
 ### Krok 1 — Otwarcie i granica interpretacji (3 min)
 
 - Przypomnij cel programu: sprawdzić na własnych zadaniach liderów, ilu z nich wdrożyło nowy sposób delegowania i powtórzyło go samodzielnie po miesiącu bez ponaglania.
 - Powiedz wprost: **ten pomiar nie pokazuje, czy zmiana wynika z programu**, i nie obiecujemy na jego podstawie wzrostu wyników biznesowych — rozmawiamy o faktach z dwóch prób oraz z małej próbki delegacji.
 
-### Krok 2 — Przegląd wyłącznie jednej strony raportu (`raport-hr.md`, 7 min)
+### Krok 2 — Przegląd wyłącznie jednej strony raportu (`raport-hr.docx`, 7 min)
 
-Przejdź z przedstawicielem HR po kolei przez sekcje `raport-hr.md`:
+Przejdź z przedstawicielem HR po kolei przez sekcje wersji roboczej `raport-hr.docx` (jeszcze bez wypełnionej decyzji):
 1. **Mianownik `N` zamrożony w D0** (np. `N = 10`, z wliczeniem osób bez odpowiedzi i samych otwarć).
 2. **Pierwsza próba do D7** (np. `7 / 10 = 70%`) oraz **samodzielna powtórka w D22–28** (np. `5 / 10 = 50%`), oraz łączna liczba braków danych.
 3. **Główne bariery w grupie (1–2 kategorie bez liczb podgrup `< 5`):** co najczęściej utrudniało oddanie metody (bez nazwisk, bez cytatów, bez podziału na małe podgrupy i bez talentów).
-4. **Próbka spraw przed i po programie w HR (od dnia 29 do maks. dnia 42):** ile spraw spełniło komplet 3 kryteriów (wynik, granice, termin), ile spraw było dostępnych w puli oraz jakie braki danych wystąpiły.
+4. **Próbka spraw przed i po programie w HR (od dnia 29 do maks. dnia 42):** ile spraw spełniło komplet 3 kryteriów (wynik, granice, termin), ile spraw było dostępnych w puli oraz jakie braki danych wystąpiły (w tym dopisek, jeśli zebrano mniej niż 5 spraw do dnia 42).
 
-### Krok 3 — Decyzja i ustalenie terminu kolejnej grupy (10 min)
+### Krok 3 — Decyzja, uzupełnienie wersji końcowej raportu i przekazanie do TalentPilot (10 min)
 
 Zadaj bezpośrednie pytanie zamykające:
 
@@ -147,19 +152,22 @@ Zadaj bezpośrednie pytanie zamykające:
 
 *(Trener podstawia w nawiasie kwotę ustaloną przez swoją firmę szkoleniową.)*
 
-Zakończ rozmowę jednym z trzech ustaleń i przekaż wynik do opiekuna TalentPilot:
+Po uzyskaniu decyzji zamykasz proces w 3 krokach:
+1. Wpisujesz w arkuszu `1_Podsumowanie_Sumy!B38:B40` decyzję HR, datę decyzji i ewentualną datę startu kolejnej grupy (komórka `B41` wylicza wtedy konkretną datę usunięcia arkusza).
+2. Przenosisz decyzję (`[x]`), datę decyzji, ewentualną datę kolejnej grupy, decydenta i datę usunięcia z `B41` do `raport-hr.docx` i wysyłasz sponsorowi HR **wersję końcową raportu** (1 strona A4).
+3. Przekazujesz opiekunowi w TalentPilot komplet danych zbiorczych bez nazwisk (kod grupy nadany przez TalentPilot, daty, ścieżka narzędzi, sumy `N` / D7 / D22–28 / **łączne braki danych** / **1–2 główne bariery bez liczb**, próbka HR z dopiskiem przy `< 5` spraw oraz decyzja HR wg tabeli poniżej):
 
 | Decyzja HR | Co ustalasz na spotkaniu | Co przekazujesz do TalentPilot |
 |---|---|---|
-| **kolejna grupa** | Konkretna data **D0** kolejnej grupy, szacowana wielkość (`8–12` liderów), osoba z HR do próbki delegacji. | Decyzja: `kolejna grupa` + data kolejnej grupy + etap handlowy u partnera. |
-| **decyzja odroczona** | Konkretny termin krótkiego kontaktu domykającego (maks. za 14 dni) oraz jeden warunek decyzji. | Decyzja: `decyzja odroczona` + krótka notatka (bez danych osobowych). |
-| **brak kontynuacji** | Jedno pytanie o główny powód odmowy (np. budżet, brak czasu liderów, zakup jednorazowy) — bez naciskania. | Decyzja: `brak kontynuacji` + główny powód. |
+| **kolejna grupa** | Konkretna data **D0** kolejnej grupy, szacowana wielkość (`8–12` liderów), osoba z HR do próbki delegacji. | Kod grupy + sumy (w tym braki i 1–2 bariery) + próba HR + `kolejna grupa` + data kolejnej grupy + etap handlowy u partnera. |
+| **decyzja odroczona** | Konkretny termin krótkiego kontaktu domykającego (maks. za 14 dni) oraz jeden warunek decyzji. | Kod grupy + sumy (w tym braki i 1–2 bariery) + próba HR + `decyzja odroczona` + krótka notatka (bez danych osobowych). |
+| **brak kontynuacji** | Jedno pytanie o główny powód odmowy (np. budżet, brak czasu liderów, zakup jednorazowy) — bez naciskania. | Kod grupy + sumy (w tym braki i 1–2 bariery) + próba HR + `brak kontynuacji` + główny powód. |
 
 ---
 
 ## 5. Opcjonalnie: korzystanie z aplikacji TalentPilot i demo na fikcyjnych danych
 
-> **Pamiętaj:** podstawowa ścieżka (kalendarz + `delegowanie.md` + `pomiar.xlsx` + `raport-hr.md`) nie wymaga aplikacji. Tę sekcję stosujesz **tylko wtedy**, gdy używasz aplikacji TalentPilot w pracy z grupą albo chcesz pokazać demo.
+> **Pamiętaj:** podstawowa ścieżka (kalendarz + `delegowanie.docx` + `pomiar.xlsx` + `raport-hr.docx`) nie wymaga aplikacji. Tę sekcję stosujesz **tylko wtedy**, gdy używasz aplikacji TalentPilot w pracy z grupą albo chcesz pokazać demo.
 
 ### A. Co potwierdzasz przed importem PDF lub dodaniem uczestników
 
@@ -177,23 +185,23 @@ Zakończ rozmowę jednym z trzech ustaleń i przekaż wynik do opiekuna TalentPi
 
 ### B. Opcjonalne demo aplikacji wyłącznie na fikcyjnych danych
 
-Jeśli przed startem chcesz pokazać sponsorowi z HR podgląd aplikacji, korzystaj **wyłącznie z fikcyjnego środowiska demo i fikcyjnych profili** (np. `Firma Demo Alfa`, fikcyjne osoby `Demo Lider 01`–`Demo Lider 08`). Nigdy nie pokazuj na demo prawdziwych danych uczestników z innych firm. Do pokazania efektu programu służy przede wszystkim fikcyjny wzór raportu (`raport-hr.md`).
+Jeśli przed startem chcesz pokazać sponsorowi z HR podgląd aplikacji, korzystaj **wyłącznie z fikcyjnego środowiska demo i fikcyjnych profili** (np. `Firma Demo Alfa`, fikcyjne osoby `Demo Lider 01`–`Demo Lider 08`). Nigdy nie pokazuj na demo prawdziwych danych uczestników z innych firm. Do pokazania efektu programu służy przede wszystkim fikcyjny wzór raportu (`raport-hr.docx`).
 
 ---
 
 ## 6. Lista kontrolna do testu na sucho (10 kroków)
 
-Przejdź poniższe 10 kroków wyłącznie na podstawie tego dokumentu, `delegowanie.md`, `pomiar.xlsx` i `raport-hr.md`. Jeśli w którymś kroku brakuje Ci informacji, test oznacza punkt do poprawy.
+Przejdź poniższe 10 kroków wyłącznie na podstawie otrzymanego pakietu (`instrukcja-trenera.pdf`, `delegowanie.docx`, `pomiar.xlsx`, `raport-hr.docx`). Jeśli w którymś kroku brakuje Ci informacji, test oznacza punkt do poprawy.
 
 | Krok | Co sprawdzasz / wykonujesz | Oczekiwany wynik (kryterium przejścia) |
 |---|---|---|
-| **1. Pakiet startowy** | Sprawdzasz, skąd trener bierze pliki bez dostępu do repozytorium. | Wiesz, że dostajesz 4 gotowe pliki od TalentPilot (`instrukcja-trenera.md`, `delegowanie.md`, `pomiar.xlsx`, `raport-hr.md`) i nie potrzebujesz konta ani aktywnego okresu próbnego. |
-| **2. Przygotowanie przed D0** | Sprawdzasz listę w sekcji 2 przed końcem warsztatu. | Masz ustalone: osobę HR do próbki (5 przed i do 5 po programie od dnia 29, maks. do dnia 42), dostęp i termin usunięcia `pomiar.xlsx` u klienta (≤ 30 dni po spotkaniu HR), kody `L-01`–`L-12` i wpisane w kalendarzu terminy D0, D7, D14, D22–28, D29+ oraz wstępnie rozmowę z HR **po dniu 42** (z opcją przyspieszenia, gdy 5 spraw zbierze się wcześniej i raport będzie gotowy). |
-| **3. Dzień 0 (koniec warsztatu)** | Wydajesz kartę `delegowanie.md`, zbierasz cel zadania i datę 1. próby (treść zadania zostaje u lidera) oraz wpisujesz zaproszonych do `pomiar.xlsx`. | `Liczba zaproszonych N` (np. `10`) jest wpisana ręcznie w `1_Podsumowanie_Sumy!B12`, lista `L-01`–`L-12` uzupełniona w `2_Uczestnicy_Klient!A6:B17` (bez ruszania kolumn z formułami); każdy lider ma kartę bez logowania i bez PDF. |
-| **4. Dzień 7 (pierwsza próba)** | Dla fikcyjnego przypadku zadajesz pytanie „Co pracownik zdecydował sam?”, kwalifikujesz 3 odpowiedzi (`nie było okazji`, `podałem metodę`, `pracownik wybrał metodę`), wpisujesz zdarzenie do `3_Rejestr_Zdarzen_Klient` i barierę w kolumnie `J`. | Zalicza się wyłącznie `pracownik wybrał metodę` z datą `D0–D7` i `F = Tak` (próg 70%); brak odpowiedzi i samo otwarcie karty zostają w `N`; każda osoba z `N` ma kategorię bariery (w `2_Uczestnicy_Klient!B31:B35`, w tym `Brak zgłoszonej bariery (poszło gładko)` lub `Brak danych / brak odpowiedzi`). |
+| **1. Pakiet startowy** | Sprawdzasz, skąd trener bierze pliki bez dostępu do repozytorium i czym je otwiera. | Wiesz, że dostajesz od TalentPilot kod grupy i 4 gotowe pliki (`instrukcja-trenera.pdf`, `delegowanie.docx` do Worda/telefonu, `pomiar.xlsx` do Excela oraz `raport-hr.docx` do Worda) i nie potrzebujesz konta ani aktywnego okresu próbnego. |
+| **2. Przygotowanie przed D0** | Sprawdzasz listę w sekcji 2 przed końcem warsztatu (z czyszczeniem na początku). | Najpierw wyczyszczono dane fikcyjne w `pomiar.xlsx` bez usuwania formuł; potem ustalono osobę HR do próbki (5 przed i do 5 po programie od D29, maks. do D42), dostęp i termin usunięcia arkusza u klienta (≤ 30 dni od decyzji HR), wpisano kody `L-01`–`L-12` i zarezerwowano D0, D7, D14, D22–28, D29+ oraz wstępnie rozmowę z HR **po dniu 42** (z opcją przyspieszenia przy 5 sprawach i gotowej wersji roboczej raportu). |
+| **3. Dzień 0 (koniec warsztatu)** | Wydajesz kartę `delegowanie.docx`, zbierasz cel zadania i datę 1. próby (treść zadania zostaje u lidera) oraz wpisujesz zaproszonych do `pomiar.xlsx`. | `Liczba zaproszonych N` (np. `10`) jest wpisana ręcznie w `1_Podsumowanie_Sumy!B12`, lista `L-01`–`L-12` uzupełniona w `2_Uczestnicy_Klient!A6:B17` (bez ruszania kolumn z formułami); każdy lider ma kartę bez logowania i bez PDF. |
+| **4. Dzień 7 (pierwsza próba)** | Dla fikcyjnego przypadku zadajesz pytanie „Co pracownik zdecydował sam?”, obsługujesz dwie próby w tym samym oknie (najpierw `podałem metodę`, potem `pracownik wybrał metodę`), wpisujesz zdarzenia do `3_Rejestr_Zdarzen_Klient` i barierę w kolumnie `J`. | Zalicza się wyłącznie `pracownik wybrał metodę` z datą `D0–D7` i `F = Tak` (próg 70%); przy dwóch próbach w oknie w `2_Uczestnicy_Klient` wpisano tylko próbę zaliczoną, a w `3_Rejestr_Zdarzen_Klient` oba zdarzenia (dzięki temu `B14` pokazuje `OK`); każda osoba z `N` ma kategorię bariery (w `2_Uczestnicy_Klient!B31:B35`). |
 | **5. Dzień 14 i próba po korekcie (T2–T3)** | Wybierasz jedną najczęstszą barierę z `2_Uczestnicy_Klient!B31:B35` i obsługujesz fikcyjną „próbę po korekcie” w T2–T3 po wcześniejszym `nie było okazji`. | Jedna korekta bariery jest zapisana (`H = Tak` + `I`); próba po korekcie wpisana w `2_Uczestnicy_Klient` w kolumnach `K`, `M`, `N` oraz w `3_Rejestr_Zdarzen_Klient` **nie podnosi** wyniku D7, ale daje podstawę do powtórki w T4 (`O = Tak`). |
 | **6. Dni 22–28 (Tydzień 4)** | Weryfikujesz zachowanie trenera w oknie `D22–D28`. | Trener nie wysyła żadnych indywidualnych ponagleń. Ewentualne przypomnienie do konkretnej osoby jest oznaczone `U = Tak` w `2_Uczestnicy_Klient` (i `I = Tak` w `3_Rejestr_Zdarzen_Klient`) i blokuje zaliczenie powtórki. |
 | **7. Dzień 29+ (zebranie wyników T4)** | Po zamknięciu D28 zbierasz zgłoszenia z D22–28, wpisujesz `P`, `R:U` i zdarzenia w `3_Rejestr_Zdarzen_Klient`, rozdzielasz datę próby od daty rozmowy, sprawdzasz pierwszy sukces w T4 vs powtórkę. | Zalicza się tylko powtórka (`50%`) po wcześniejszej zaliczonej próbie (`G = Tak` albo `O = Tak`), przy innym zadaniu i innej dacie (`T = Tak`), bez przypomnienia (`U = Nie`). Pierwszy sukces dopiero w T4 jest oznaczony w `X` jako `Pierwsze zastosowanie`, nie powtórka; duplikaty wyłapane w `J` (`3_Rejestr_Zdarzen_Klient`) nie podnoszą wyniku. |
-| **8. Kontrola arkusza, próbka HR (D29–D42) i wydruk raportu** | Sprawdzasz `1_Podsumowanie_Sumy!B13` i `B14`, pobierasz próbkę HR (5 przed i do 5 od D29, maks. do D42), podmieniając dane fikcyjne wypełniasz `raport-hr.md` i przygotowujesz wydruk A4. | Zarówno `B13`, jak i `B14` pokazują **`OK`** (przy `BŁĄD` najpierw poprawiasz listę lub rejestr); przy mniej niż 5 sprawach od D29 do D42 podano faktyczną liczbę i brak danych; przy czcionce **11 pt** i marginesach **15 mm** raport mieści się na **1 stronie A4** (20 mm daje 2 strony), bez nazwisk, kodów osób, talentów, cytatów i podgrup `< 5`. |
-| **9. Rozmowa z HR i przekazanie do TalentPilot** | Przeprowadzasz rozmowę wg sekcji 4 po zebraniu próbki i przygotowaniu `raport-hr.md`, podając kwotę ustaloną przez Twoją firmę szkoleniową. | Rozmowa kończy się decyzją (`kolejna grupa` z datą D0 / `decyzja odroczona` / `brak kontynuacji`); do HR trafił wyłącznie raport `raport-hr.md`, a do TalentPilot wysyłasz tylko sumy, daty i decyzję (bez danych osobowych). |
+| **8. Kontrola arkusza, próbka HR i wersja robocza raportu (przed rozmową)** | Sprawdzasz `1_Podsumowanie_Sumy!B13` i `B14`, pobierasz próbkę HR (5 przed i do 5 od D29, maks. do D42), przygotowujesz wersję roboczą `raport-hr.docx` w Wordzie przed spotkaniem. | Zarówno `B13`, jak i `B14` pokazują **`OK`**; `B38:B40` zostają puste (nie przepisujesz roku 1900 z `B41`); w `raport-hr.docx` usunięto wzór i `[x]`, pola decyzji/dat/decydenta są puste, wpisano `do 30 dni od decyzji HR`; przy `< 5` spraw od D29 do D42 dodano jawny dopisek (np. `Zebrano 3 z 5 spraw do dnia 42`); przy **11 pt** i marginesach **15 mm** mieści się na **1 stronie A4** (20 mm daje 2 strony). |
+| **9. Rozmowa z HR, wersja końcowa i przekazanie do TalentPilot** | Prowadzisz rozmowę wg sekcji 4 (podając kwotę ustaloną przez Twoją firmę szkoleniową), a po decyzji domykasz arkusz, raport końcowy i wysyłkę do TalentPilot. | Po decyzji uzupełniasz `B38:B40`, przenosisz decyzję (`[x]`), daty i datę usunięcia z `B41` do `raport-hr.docx` i wysyłasz HR wersję końcową; do TalentPilot wysyłasz wyłącznie dane zbiorcze bez nazwisk: kod grupy, daty, ścieżkę, `N` / D7 / D22–28 / **łączne braki danych** / **1–2 bariery bez liczb**, próbkę HR oraz decyzję (`kolejna grupa` / `decyzja odroczona` / `brak kontynuacji`). |
 | **10. Opcjonalnie: aplikacja przy drugim trenerze** | Sprawdzasz sekcję 5A przed ewentualnym importem PDF jako drugi trener. | Wiesz, że w `Ustawienia → Rozliczenia` widzisz tylko swój workspace, więc przed importem potwierdzasz z opiekunem / superadminem TalentPilot właściwą firmę w przełączniku oraz ważność okresu próbnego i limit profili na faktycznie rozliczającym koncie do końca D28+. |

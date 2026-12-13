@@ -7,11 +7,11 @@
 
 ## 1. Co dostaje trener przed startem (trener nie ma dostępu do repozytorium)
 
-Trener z firmy szkoleniowej nie korzysta z GitHuba ani z repozytorium kodu. Przed pierwszą grupą opiekun po stronie TalentPilot wysyła partnerowi / trenerowi (e-mailem lub przez udostępniony folder roboczy) pakiet 4 plików:
-1. [`docs/pilot/instrukcja-trenera.md`](instrukcja-trenera.md) — instrukcja prowadzenia programu, harmonogram, rozmowa z HR i checklista;
-2. [`docs/pilot/delegowanie.md`](delegowanie.md) — karta dwóch prób delegowania (do telefonu i do druku, wariant z mocną stroną i bez profilu);
-3. kopię roboczą [`docs/pilot/pomiar.xlsx`](pomiar.xlsx) — wyczyszczoną z fikcyjnych danych lub z przygotowanymi pustymi wierszami `L-01`–`L-12` do umieszczenia wyłącznie u klienta;
-4. [`docs/pilot/raport-hr.md`](raport-hr.md) — wzór jednostronicowego raportu decyzji HR (przed sprzedażą na danych fikcyjnych, po programie do wypełnienia sumami z `1_Podsumowanie_Sumy` oraz próbką 5+5 HR).
+Trener z firmy szkoleniowej nie korzysta z GitHuba ani z repozytorium kodu i nie otwiera surowych plików `.md`. Przed startem grupy opiekun po stronie TalentPilot **nadaje kod grupy (`grupa_id`)**, konwertuje materiały źródłowe do formatów biurowych i wysyła partnerowi / trenerowi (e-mailem lub przez udostępniony folder roboczy) pakiet 4 gotowych plików:
+1. `instrukcja-trenera.pdf` (wyeksportowana z [`docs/pilot/instrukcja-trenera.md`](instrukcja-trenera.md)) — instrukcja prowadzenia programu, harmonogram, rozmowa z HR i checklista;
+2. `delegowanie.docx` (wyeksportowana do Worda z [`docs/pilot/delegowanie.md`](delegowanie.md)) — karta dwóch prób delegowania (do druku lub skopiowania do telefonu, wariant z mocną stroną i bez profilu);
+3. `pomiar.xlsx` (kopia robocza [`docs/pilot/pomiar.xlsx`](pomiar.xlsx)) — arkusz do umieszczenia wyłącznie u klienta (przed startem trener czyści dane przykładowe wg `5_Instrukcja_i_Retencja`);
+4. `raport-hr.docx` (wyeksportowany do Worda z [`docs/pilot/raport-hr.md`](raport-hr.md) z ustawieniami: **czcionka 11 pt, marginesy 15 mm**, format A4) — wzór jednostronicowego raportu decyzji HR (przed sprzedażą na danych fikcyjnych, po programie do wypełnienia sumami z `1_Podsumowanie_Sumy` oraz próbką HR).
 
 Rejestr zamówień i kosztów ([`docs/pilot/rejestr-grup.csv`](rejestr-grup.csv)) zostaje po stronie TalentPilot i nie jest wysyłany partnerowi.
 
@@ -64,10 +64,11 @@ W panelu administracyjnym nie ma jeszcze przycisku do nadawania okresu próbnego
 ## 3. Odbiór danych od trenera po dniu 29 (bez PII)
 
 Po zamknięciu rozmowy z HR (`D29+`) opiekun TalentPilot odbiera od trenera wyłącznie dane zbiorcze do wpisania w [`rejestr-grup.csv`](rejestr-grup.csv):
-- identyfikatory kodowe (`grupa_id`, `partner_id`, `pracodawca_id`, `trener_kod`) i ścieżkę narzędzi (`sciezka_narzedzi`),
+- identyfikatory kodowe (`grupa_id` nadane przez TalentPilot przed startem, `partner_id`, `pracodawca_id`, `trener_kod`) i ścieżkę narzędzi (`sciezka_narzedzi`),
 - daty (`data_d0_start`, `data_d7`, `data_d14`, `data_d28_koniec`, `data_rozmowy_hr`),
-- sumy z zakładki `1_Podsumowanie_Sumy` arkusza `pomiar.xlsx` (`n_zaproszonych_d0`, `proby_1_do_d7`, `powtorki_d22_28`, łączna liczba braków danych oraz 1–2 główne bariery bez liczb),
+- sumy z zakładki `1_Podsumowanie_Sumy` arkusza `pomiar.xlsx` (`n_zaproszonych_d0`, `proby_1_do_d7`, `powtorki_d22_28`),
 - sumy z `4_Proba_HR_Klient` (`hr_przed_spelnione`, `hr_przed_dostepne`, `hr_po_spelnione`, `hr_po_dostepne`),
+- **łączną liczbę braków danych grupy (`B21`) oraz 1–2 główne bariery grupowe bez liczb (`B22:B23`)** (oraz ewentualny dopisek o mniejszej liczbie spraw HR `< 5` do dnia 42) — ponieważ w `rejestr-grup.csv` nie ma na nie osobnych kolumn, opiekun TalentPilot zapisuje je w polu **`uwagi`**,
 - wynik decyzji HR (`decyzja_hr`, `data_kolejnej_grupy`, ewentualnie `powod_odmowy`),
 - **nigdy** nie odbieramy arkusza `pomiar.xlsx`, nazwisk liderów ani treści zadań.
 
@@ -113,7 +114,7 @@ koszt_talentpilot_razem_pln = koszt_czasu_kamila_pln + koszt_narzedzi_pln
 - **Sprzedaż i płatności:** `etap_zamowienia` (`oferta` | `zaliczka` | `pelna_wplata` | `odmowa` | `anulowana`), `data_oferty`, `kwota_oferty_hr_netto_pln` *(opcjonalna cena partnera dla HR)*, `cena_talentpilot_netto_pln` *(stałe 1500)*, `data_zaliczki`, `kwota_zaliczki_netto_pln`, `data_pelnej_wplaty`, `kwota_wplacona_razem_netto_pln`, `powod_odmowy`.
 - **Harmonogram:** `sciezka_narzedzi` (`kalendarz_i_arkusz` | `kalendarz_arkusz_i_aplikacja`), `data_d0_start`, `data_d7`, `data_d14`, `data_d28_koniec`, `data_rozmowy_hr` *(po zebraniu 5 spraw od dnia 29 lub najpóźniej po dniu 42 i przygotowaniu raportu `raport-hr.md`)*.
 - **Wynik zbiorczy (tylko sumy):** `n_zaproszonych_d0`, `proby_1_do_d7`, `powtorki_d22_28`, `hr_przed_spelnione`, `hr_przed_dostepne`, `hr_po_spelnione`, `hr_po_dostepne`, `decyzja_hr` (`kolejna grupa` | `decyzja odroczona` | `brak kontynuacji` | `oczekuje`), `data_kolejnej_grupy`.
-- **Koszt TalentPilot:** `czas_kamila_min`, `stawka_kamila_pln_h`, `koszt_czasu_kamila_pln`, `koszt_narzedzi_pln`, `koszt_talentpilot_razem_pln`, `czy_w_limicie_450_pln` (`tak`/`nie`), `uwagi`.
+- **Koszt TalentPilot i notatka:** `czas_kamila_min`, `stawka_kamila_pln_h`, `koszt_czasu_kamila_pln`, `koszt_narzedzi_pln`, `koszt_talentpilot_razem_pln`, `czy_w_limicie_450_pln` (`tak`/`nie`), `uwagi` *(tu zapisujemy łączną liczbę braków danych grupy z `B21`, 1–2 główne bariery bez liczb z `B22:B23` oraz ewentualny dopisek o próbie HR `< 5` spraw do D42)*.
 
 ### Fikcyjny przykład wypełnienia (nie wpisywać do pustego wzoru CSV)
 
