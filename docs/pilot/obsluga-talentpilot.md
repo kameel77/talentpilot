@@ -7,13 +7,15 @@
 
 ## 1. Co dostaje trener przed startem (trener nie ma dostępu do repozytorium)
 
-Trener z firmy szkoleniowej nie korzysta z GitHuba ani z repozytorium kodu i nie otwiera surowych plików `.md`. Przed startem grupy opiekun po stronie TalentPilot **nadaje kod grupy (`grupa_id`)**, konwertuje materiały źródłowe do formatów biurowych i wysyła partnerowi / trenerowi (e-mailem lub przez udostępniony folder roboczy) pakiet 4 gotowych plików:
-1. `instrukcja-trenera.pdf` (wyeksportowana z [`docs/pilot/instrukcja-trenera.md`](instrukcja-trenera.md)) — instrukcja prowadzenia programu, harmonogram, rozmowa z HR i checklista;
-2. `delegowanie.docx` (wyeksportowana do Worda z [`docs/pilot/delegowanie.md`](delegowanie.md)) — karta dwóch prób delegowania (do druku lub skopiowania do telefonu, wariant z mocną stroną i bez profilu);
-3. `pomiar.xlsx` (kopia robocza [`docs/pilot/pomiar.xlsx`](pomiar.xlsx)) — arkusz do umieszczenia wyłącznie u klienta (przed startem trener czyści dane przykładowe wg `5_Instrukcja_i_Retencja`);
-4. `raport-hr.docx` (wyeksportowany do Worda z [`docs/pilot/raport-hr.md`](raport-hr.md) z ustawieniami: **czcionka 11 pt, marginesy 15 mm**, format A4) — wzór jednostronicowego raportu decyzji HR (przed sprzedażą na danych fikcyjnych, po programie do wypełnienia sumami z `1_Podsumowanie_Sumy` oraz próbką HR).
+Trener z firmy szkoleniowej nie korzysta z GitHuba ani z repozytorium kodu i nie otwiera surowych plików `.md`. Przed startem grupy opiekun po stronie TalentPilot **nadaje kod grupy (`grupa_id`)** i przekazuje partnerowi / trenerowi gotowy pakiet z katalogu [`docs/pilot/pakiet-trenera/`](pakiet-trenera/) (wygenerowany ze źródeł `.md` za pomocą `docs/pilot/build_pakiet.py` zgodnie z [`docs/pilot/README.md`](README.md)):
+1. `zacznij-tutaj.pdf` / `zacznij-tutaj.docx` — krótka mapa pakietu dla trenera;
+2. `instrukcja-trenera.pdf` / `instrukcja-trenera.docx` (z [`docs/pilot/instrukcja-trenera.md`](instrukcja-trenera.md)) — instrukcja prowadzenia programu, harmonogram, rozmowa z HR i checklista;
+3. karty ćwiczenia dla liderów (z [`docs/pilot/delegowanie.md`](delegowanie.md)): `delegowanie-do-druku-z-mocna-strona.docx` / `.pdf` (1 strona A4), `delegowanie-do-druku-bez-profilu.docx` / `.pdf` (1 strona A4), `delegowanie-do-telefonu.docx` / `.pdf` oraz `delegowanie-zasady-i-przyklady.docx` / `.pdf`;
+4. `pomiar.xlsx` (kopia robocza [`docs/pilot/pomiar.xlsx`](pomiar.xlsx) zapisana z wyliczonymi wartościami) — arkusz do umieszczenia wyłącznie u klienta (przed startem trener czyści dane przykładowe wg `5_Instrukcja_i_Retencja`);
+5. `raport-hr.docx` / `raport-hr.pdf` (z [`docs/pilot/raport-hr.md`](raport-hr.md) z ustawieniami: **czcionka 11 pt, marginesy 15 mm**, format A4) — wzór jednostronicowego raportu decyzji HR (przed sprzedażą na danych fikcyjnych, po programie do wypełnienia sumami z `1_Podsumowanie_Sumy` oraz próbką HR);
+6. `rejestr-grup.xlsx` — opcjonalny pusty rejestr grup dla partnera/trenera (bez wewnętrznych kolumn kosztowych TalentPilot).
 
-Rejestr zamówień i kosztów ([`docs/pilot/rejestr-grup.csv`](rejestr-grup.csv)) zostaje po stronie TalentPilot i nie jest wysyłany partnerowi.
+Wewnętrzny rejestr zamówień i kosztów ([`docs/pilot/rejestr-grup.csv`](rejestr-grup.csv)) zostaje po stronie TalentPilot i nie jest wysyłany partnerowi.
 
 ---
 

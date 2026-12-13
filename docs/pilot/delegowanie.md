@@ -1,4 +1,4 @@
-# Karta dwóch prób delegowania (Pilot P1 — bez konta)
+# Karta dwóch prób delegowania (bez konta)
 
 Program czterotygodniowy po warsztacie dla liderów (8–12 osób w grupie). Materiał działa **bez logowania do aplikacji, bez zakładania konta i bez raportu PDF z badania**.
 
@@ -16,7 +16,7 @@ Program czterotygodniowy po warsztacie dla liderów (8–12 osób w grupie). Mat
    - **Tydzień 1 (dni 1–7):** pierwsza próba na wybranym zadaniu.
    - **Tygodnie 2–3 (dni 8–21):** jedna korekta bariery z trenerem oraz — jeśli w Tygodniu 1 nie było zaliczonej próby — **opcjonalna próba po korekcie** w nowym terminie.
    - **Tydzień 4 (dni 22–28):** druga próba — **na innym zadaniu i w innym dniu**, **bez indywidualnego ponaglania**. Trener pyta o wynik dopiero **po dniu 28** (od dnia 29 wzwyż).
-4. **Domyślna reguła pomiaru (Kamil może zmienić):**
+4. **Reguła pomiaru:**
    - **Pierwsza próba** i **powtórka** liczą się wyłącznie przy odpowiedzi **„pracownik wybrał metodę”** (potwierdzonej odpowiedzią na pytanie kontrolne *„Co pracownik zdecydował sam?”*).
    - **Powtórka (Tydzień 4)** wymaga wcześniejszej zaliczonej próby (z Tygodnia 1 albo z próby po korekcie w Tygodniach 2–3), **innego dnia** i **innego zadania**.
    - **Próba po korekcie (Tygodnie 2–3)** nie liczy się do wyniku z dnia 7, ale po uzyskaniu odpowiedzi „pracownik wybrał metodę” może być podstawą powtórki w Tygodniu 4.
@@ -277,7 +277,7 @@ Ustaliłem: `[ ] Wynik` · `[ ] Granice decyzji` · `[ ] Termin` · `[ ] Zapyta�
 | **podałem metodę** | Lider przekazał zadanie, ale sam określił kroki/sposób wykonania (lub poprawił metodę pracownika na własną). | **Nie.** | W Tygodniach 2–3 jedna korekta bariery (granice decyzji zamiast instrukcji) i opcjonalna *próba po korekcie*. |
 | **pracownik wybrał metodę** | Lider ustalił wynik, granice i termin, a pracownik sam zdecydował o sposobie wykonania (potwierdzone odpowiedzią na *„Co pracownik zdecydował sam?”*). | **Tak** *(zgodnie z regułą poniżej)*. | Zapis daty próby, daty rozmowy oraz potwierdzenie dwóch różnych sytuacji (bez treści zadania, bez talentu i bez nazwisk). |
 
-### Domyślna reguła pomiaru (Kamil może zmienić)
+### Reguła pomiaru
 1. **Pierwsza próba** i **powtórka** liczą się **tylko** przy odpowiedzi **„pracownik wybrał metodę”**.
 2. **Powtórka (Tydzień 4, dni 22–28)** wymaga wcześniejszej zaliczonej próby (z Tygodnia 1 albo z *próby po korekcie* w Tygodniach 2–3), **innego dnia** i **innego zadania**.
 3. **Próba po korekcie (Tygodnie 2–3)** nie podnosi wyniku z dnia 7, ale po uzyskaniu odpowiedzi „pracownik wybrał metodę” może być podstawą do zaliczenia powtórki w Tygodniu 4.
