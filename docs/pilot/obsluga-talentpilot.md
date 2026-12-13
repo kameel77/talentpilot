@@ -26,8 +26,9 @@ Rejestr zamówień i kosztów ([`docs/pilot/rejestr-grup.csv`](rejestr-grup.csv)
 Na podstawie `backend/services/plan_limits.py` i `backend/routers/billing.py`:
 1. **Co widzi trener w UI:** ekran **Ustawienia → Rozliczenia** (`/dashboard/settings/billing`) wywołuje `GET /api/billing/status` bez nagłówka `X-Organization-Id` (`resolve_billing_organization(db, current_user)` bez `target_org_id`). Zalogowany coach widzi tam **wyłącznie stan własnego workspace'u**, a nie stan wybranej w nagłówku firmy klienta.
 2. **Kto faktycznie pokrywa limit firmy klienta:**
-   - Jeśli organizacja klienta ma własny płatny plan albo własnego nie-superadmina `ADMIN` (lub własnego `COACH`), limit i `trial_ends_at` są sprawdzane **na samej organizacji klienta**.
-   - Jeśli organizacja klienta **nie ma** własnego planu płatnego ani własnego `ADMIN`/`COACH` (`is_coach_client_org_candidate == True`), wszystkie profile w tej firmie są rozliczane na **workspace pierwszego aktywnego trenera** przypiętego do tej firmy (`primary_coach`, czyli najstarszy rekord `OrganizationAccess.id` dla użytkownika z rolą `COACH`).
+   - Jeśli organizacja klienta ma **własny płatny plan** (`plan != "free"` lub `subscription_status == "active"`), **rozlicza się sama — także wtedy, gdy nie ma własnego administratora**.
+   - Jeśli nie ma własnego płatnego planu, ale ma własnego nie-superadmina `ADMIN` (lub własnego `COACH`), limit i `trial_ends_at` są sprawdzane **na samej organizacji klienta**.
+   - Jeśli organizacja klienta **nie ma** własnego planu płatnego ani własnego `ADMIN`/`COACH` (`is_coach_client_org_candidate == True`), wszystkie profile w tej firmie są rozliczane na **workspace pierwszego aktywnego trenera** przypiętego do tej firmy (`primary_coach`, czyli najstarszy rekord `OrganizationAccess.id` wśród aktywnych trenerów).
 3. **Konsekwencja dla drugiego trenera:** jeśli np. trener `TRN-01` jako pierwszy podpiął firmę `EMP-BETA`, a drugą grupę w `EMP-BETA` prowadzi `TRN-02`, samo przedłużenie okresu próbnego na workspace'ie `TRN-02` **nic nie zmieni** dla importu w `EMP-BETA` — limity dalej sprawdzane są wobec workspace'u `TRN-01`!
 
 ### B. Procedura krok po kroku dla superadmina (brak UI w panelu — ręczne wywołanie API)
@@ -35,13 +36,16 @@ Na podstawie `backend/services/plan_limits.py` i `backend/routers/billing.py`:
 W panelu administracyjnym nie ma jeszcze przycisku do nadawania okresu próbnego (`frontend/lib/api.ts`: Phase 1, brak UI). Superadmin wykonuje operację ręcznie przed startem grupy (bez automatycznych przedłużeń i bez zmian w kodzie aplikacji):
 
 1. **Ustal właściwą organizację rozliczającą (`organization_id`):**
-   - Sprawdź przez `GET /api/admin/organizations` oraz `GET /api/admin/users`, czy firma klienta ma własnego `ADMIN`-a.
-   - Jeśli nie ma `ADMIN`-a — ustal, który coach ma najwcześniejszy dostęp `OrganizationAccess` do tej firmy (`primary_coach`), i zanotuj `organization_id` **workspace'u tego trenera** (`is_workspace = true`).
-   - Jeśli ma własnego `ADMIN`-a — zanotuj `organization_id` **samej firmy klienta**.
-2. **Nadaj drugiemu trenerowi dostęp do firmy klienta (jeśli go jeszcze nie ma):**
+   - Sprawdź przez `GET /api/admin/organizations`, czy firma klienta ma **własny aktywny płatny plan** (`plan != "free"` lub `subscription_status == "active"`). Jeśli tak — **rozlicza się sama** (także bez własnego administratora). **Ważne:** przy aktywnym płatnym planie **nie wywołuj** `PATCH /api/admin/organizations/{id}/billing` z `trial_ends_at`, ponieważ ustawia ono `subscription_status` na `trialing` i psuje aktywny status płatnego planu!
+   - Jeśli firma klienta nie ma własnego płatnego planu, sprawdź w `GET /api/admin/users`, czy ma własnego nie-superadmina `ADMIN`-a — jeśli tak, rozlicza się sama (`organization_id` tej firmy).
+   - Jeśli nie ma ani własnego płatnego planu, ani własnego `ADMIN`-a — sprawdź dostęp trenerów:
+     - **Uwaga techniczna:** `GET /api/admin/users` zwraca jedynie listę `organizations_access` (same ID firm) bez kolejności nadania, więc przy dwóch lub więcej trenerach **nie wskaże, kto był pierwszy**. W takim przypadku superadmin ustala `primary_coach` przez **odczyt tylko do odczytu** najniższego `OrganizationAccess.id` w tabeli `organization_access` złączonej z `users` (`role = 'coach'`, `is_active = true`, `organization_id IS NOT NULL`), a następnie bierze `organization_id` **workspace'u tego pierwszego trenera** (`is_workspace = true`).
+     - **Gdy żaden trener nie ma jeszcze dostępu do tej firmy klienta:** najpierw nadaj trenerowi dostęp (krok 2 poniżej), a dopiero potem ustal według powyższych reguł, która organizacja rozlicza tę firmę (pierwszy przypięty trener staje się wtedy `primary_coach`, jeśli firma nie ma własnego płatnego planu ani `ADMIN`-a).
+2. **Nadaj trenerowi dostęp do firmy klienta (jeśli go jeszcze nie ma):**
    - `POST /api/admin/users/{user_id}/organization-access`
    - Ciało: `{"organization_id": <ID_FIRMY_KLIENTA>, "has_access": true}`
-3. **Nadaj lub przedłuż ręcznie okres próbny na ustalonej organizacji rozliczającej:**
+3. **Nadaj lub przedłuż ręcznie okres próbny na ustalonej organizacji rozliczającej (tylko gdy nie ma aktywnego płatnego planu!):**
+   - Upewnij się jeszcze raz, że docelowa `billing_organization_id` **nie ma aktywnego płatnego planu** (nie nadpisuj `subscription_status = "active"` statusem `trialing`).
    - `PATCH /api/admin/organizations/{billing_organization_id}/billing`
    - Ciało (data `trial_ends_at` co najmniej na `D28 + 7 dni`):
      ```json
@@ -107,8 +111,8 @@ koszt_talentpilot_razem_pln = koszt_czasu_kamila_pln + koszt_narzedzi_pln
 
 - **Identyfikacja (kody bez PII):** `grupa_id`, `partner_id`, `pracodawca_id`, `trener_kod`, `czy_bez_kamila` (`tak`/`nie`), `powrot_partnera` (`tak`/`nie`), `powrot_tego_samego_pracodawcy` (`tak`/`nie`).
 - **Sprzedaż i płatności:** `etap_zamowienia` (`oferta` | `zaliczka` | `pelna_wplata` | `odmowa` | `anulowana`), `data_oferty`, `kwota_oferty_hr_netto_pln` *(opcjonalna cena partnera dla HR)*, `cena_talentpilot_netto_pln` *(stałe 1500)*, `data_zaliczki`, `kwota_zaliczki_netto_pln`, `data_pelnej_wplaty`, `kwota_wplacona_razem_netto_pln`, `powod_odmowy`.
-- **Harmonogram:** `sciezka_narzedzi` (`kalendarz_i_arkusz` | `kalendarz_arkusz_i_aplikacja`), `data_d0_start`, `data_d7`, `data_d14`, `data_d28_koniec`, `data_rozmowy_hr` *(po zebraniu próbki HR od dnia 29 i przygotowaniu raportu P2)*.
-- **Wynik zbiorczy z P2 (tylko sumy):** `n_zaproszonych_d0`, `proby_1_do_d7`, `powtorki_d22_28`, `hr_przed_spelnione`, `hr_przed_dostepne`, `hr_po_spelnione`, `hr_po_dostepne`, `decyzja_hr` (`kolejna_grupa` | `odroczona` | `brak_kontynuacji` | `oczekuje`), `data_kolejnej_grupy`.
+- **Harmonogram:** `sciezka_narzedzi` (`kalendarz_i_arkusz` | `kalendarz_arkusz_i_aplikacja`), `data_d0_start`, `data_d7`, `data_d14`, `data_d28_koniec`, `data_rozmowy_hr` *(po zebraniu 5 spraw od dnia 29 lub najpóźniej po dniu 42 i przygotowaniu raportu `raport-hr.md`)*.
+- **Wynik zbiorczy (tylko sumy):** `n_zaproszonych_d0`, `proby_1_do_d7`, `powtorki_d22_28`, `hr_przed_spelnione`, `hr_przed_dostepne`, `hr_po_spelnione`, `hr_po_dostepne`, `decyzja_hr` (`kolejna grupa` | `decyzja odroczona` | `brak kontynuacji` | `oczekuje`), `data_kolejnej_grupy`.
 - **Koszt TalentPilot:** `czas_kamila_min`, `stawka_kamila_pln_h`, `koszt_czasu_kamila_pln`, `koszt_narzedzi_pln`, `koszt_talentpilot_razem_pln`, `czy_w_limicie_450_pln` (`tak`/`nie`), `uwagi`.
 
 ### Fikcyjny przykład wypełnienia (nie wpisywać do pustego wzoru CSV)
@@ -132,7 +136,7 @@ koszt_talentpilot_razem_pln = koszt_czasu_kamila_pln + koszt_narzedzi_pln
 | `sciezka_narzedzi` | `kalendarz_i_arkusz` | `kalendarz_i_arkusz` | `kalendarz_arkusz_i_aplikacja` |
 | `n_zaproszonych_d0` / `proby_1_do_d7` / `powtorki_d22_28` | `10` / `7` / `5` | `10` / `8` / `6` | `—` / `—` / `—` |
 | `hr_przed_spelnione` / `hr_po_spelnione` (z 5) | `1` / `3` | `—` / `—` | `—` / `—` |
-| `decyzja_hr` / `data_kolejnej_grupy` | `kolejna_grupa` / `2027-02-01` | `oczekuje` / `—` | `oczekuje` / `—` |
+| `decyzja_hr` / `data_kolejnej_grupy` | `kolejna grupa` / `2027-02-01` | `oczekuje` / `—` | `oczekuje` / `—` |
 | `czas_kamila_min` × `200 zł/h` + `koszt_narzedzi_pln` | `90 min` (`300 zł`) + `0 zł` = `300 zł` | `15 min` (`50 zł`) + `0 zł` = `50 zł` | `10 min` (`33,33 zł`) + `50 zł` = `83,33 zł` |
 | `czy_w_limicie_450_pln` | `tak` | `tak` | `tak` |
 
