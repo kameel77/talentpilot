@@ -107,7 +107,7 @@ koszt_talentpilot_razem_pln = koszt_czasu_kamila_pln + koszt_narzedzi_pln
 
 - **Identyfikacja (kody bez PII):** `grupa_id`, `partner_id`, `pracodawca_id`, `trener_kod`, `czy_bez_kamila` (`tak`/`nie`), `powrot_partnera` (`tak`/`nie`), `powrot_tego_samego_pracodawcy` (`tak`/`nie`).
 - **Sprzedaż i płatności:** `etap_zamowienia` (`oferta` | `zaliczka` | `pelna_wplata` | `odmowa` | `anulowana`), `data_oferty`, `kwota_oferty_hr_netto_pln` *(opcjonalna cena partnera dla HR)*, `cena_talentpilot_netto_pln` *(stałe 1500)*, `data_zaliczki`, `kwota_zaliczki_netto_pln`, `data_pelnej_wplaty`, `kwota_wplacona_razem_netto_pln`, `powod_odmowy`.
-- **Harmonogram:** `sciezka_narzedzi` (`kalendarz_i_arkusz` | `kalendarz_arkusz_i_aplikacja`), `data_d0_start`, `data_d7`, `data_d14`, `data_d28_koniec`, `data_rozmowy_hr` *(D30+ po raporcie P2)*.
+- **Harmonogram:** `sciezka_narzedzi` (`kalendarz_i_arkusz` | `kalendarz_arkusz_i_aplikacja`), `data_d0_start`, `data_d7`, `data_d14`, `data_d28_koniec`, `data_rozmowy_hr` *(po zebraniu próbki HR od dnia 29 i przygotowaniu raportu P2)*.
 - **Wynik zbiorczy z P2 (tylko sumy):** `n_zaproszonych_d0`, `proby_1_do_d7`, `powtorki_d22_28`, `hr_przed_spelnione`, `hr_przed_dostepne`, `hr_po_spelnione`, `hr_po_dostepne`, `decyzja_hr` (`kolejna_grupa` | `odroczona` | `brak_kontynuacji` | `oczekuje`), `data_kolejnej_grupy`.
 - **Koszt TalentPilot:** `czas_kamila_min`, `stawka_kamila_pln_h`, `koszt_czasu_kamila_pln`, `koszt_narzedzi_pln`, `koszt_talentpilot_razem_pln`, `czy_w_limicie_450_pln` (`tak`/`nie`), `uwagi`.
 
