@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Iterable
 
 import openpyxl
+import pymupdf
 from docx import Document
 from docx.enum.table import WD_ALIGN_VERTICAL, WD_TABLE_ALIGNMENT
 from docx.enum.text import WD_ALIGN_PARAGRAPH
@@ -60,17 +61,81 @@ FONT_MONO = "Consolas"
 
 
 # ---------------------------------------------------------------------------
-# Pomocnicze XML dla python-docx
+# Pomocnicze XML dla python-docx (zgodność kolejności ze schematem OOXML)
 # ---------------------------------------------------------------------------
+
+TBL_PR_ORDER = [
+    "tblStyle", "tblpPr", "tblOverlap", "bidiVisual",
+    "tblStyleRowBandSize", "tblStyleColBandSize",
+    "tblW", "jc", "tblCellSpacing", "tblInd",
+    "tblBorders", "shd", "tblLayout", "tblCellMar",
+    "tblLook", "tblCaption", "tblDescription",
+]
+
+TC_PR_ORDER = [
+    "cnfStyle", "tcW", "gridSpan", "hMerge", "vMerge",
+    "tcBorders", "shd", "noWrap", "tcMar",
+    "textDirection", "tcFitText", "vAlign", "hideMark",
+]
+
+P_PR_ORDER = [
+    "pStyle", "keepNext", "keepLines", "pageBreakBefore",
+    "framePr", "widowControl", "numPr", "suppressLineNumbers",
+    "pBdr", "shd", "tabs", "suppressAutoHyphens", "kinsoku",
+    "wordWrap", "overflowPunct", "topLinePunct",
+    "autoSpaceDE", "autoSpaceDN", "bidi", "adjustRightInd",
+    "snapToGrid", "spacing", "ind", "contextualSpacing",
+    "mirrorIndents", "suppressOverlap", "jc", "textDirection",
+    "textAlignment", "textboxTightWrap", "outlineLvl",
+    "divId", "cnfStyle", "rPr", "sectPr", "pPrChange",
+]
+
+TR_PR_ORDER = [
+    "cnfStyle", "divId", "gridBefore", "gridAfter", "wBefore", "wAfter",
+    "cantSplit", "trHeight", "tblHeader", "tblCellSpacing", "jc", "hidden",
+]
+
+
+def _sort_children_by_order(el, order: list[str]) -> None:
+    rank = {f"{{{el.nsmap['w']}}}{name}": idx for idx, name in enumerate(order)}
+    children = list(el)
+    children.sort(key=lambda child: rank.get(child.tag, len(order)))
+    for child in children:
+        el.remove(child)
+    for child in children:
+        el.append(child)
+
+
+def normalize_ooxml_element_order(doc: Document) -> None:
+    root = doc.element.body
+    for tbl_pr in root.xpath(".//w:tblPr"):
+        _sort_children_by_order(tbl_pr, TBL_PR_ORDER)
+    for tr_pr in root.xpath(".//w:trPr"):
+        _sort_children_by_order(tr_pr, TR_PR_ORDER)
+    for tc_pr in root.xpath(".//w:tcPr"):
+        _sort_children_by_order(tc_pr, TC_PR_ORDER)
+    for p_pr in root.xpath(".//w:pPr"):
+        _sort_children_by_order(p_pr, P_PR_ORDER)
+
+
+def save_docx_clean(doc: Document, path: Path) -> None:
+    normalize_ooxml_element_order(doc)
+    doc.save(path)
+
 
 def set_cell_shading(cell, fill_hex: str) -> None:
     tc_pr = cell._tc.get_or_add_tcPr()
+    for existing in tc_pr.findall(qn("w:shd")):
+        tc_pr.remove(existing)
     shd = parse_xml(f'<w:shd {nsdecls("w")} w:fill="{fill_hex}"/>')
     tc_pr.append(shd)
+    _sort_children_by_order(tc_pr, TC_PR_ORDER)
 
 
 def set_cell_margins(cell, top: int = 60, bottom: int = 60, left: int = 100, right: int = 100) -> None:
     tc_pr = cell._tc.get_or_add_tcPr()
+    for existing in tc_pr.findall(qn("w:tcMar")):
+        tc_pr.remove(existing)
     tc_mar = OxmlElement("w:tcMar")
     for side, val in (("top", top), ("bottom", bottom), ("left", left), ("right", right)):
         node = OxmlElement(f"w:{side}")
@@ -78,10 +143,22 @@ def set_cell_margins(cell, top: int = 60, bottom: int = 60, left: int = 100, rig
         node.set(qn("w:type"), "dxa")
         tc_mar.append(node)
     tc_pr.append(tc_mar)
+    _sort_children_by_order(tc_pr, TC_PR_ORDER)
+
+
+def set_row_cant_split(row, is_header: bool = False) -> None:
+    tr_pr = row._tr.get_or_add_trPr()
+    if not tr_pr.findall(qn("w:cantSplit")):
+        tr_pr.append(OxmlElement("w:cantSplit"))
+    if is_header and not tr_pr.findall(qn("w:tblHeader")):
+        tr_pr.append(OxmlElement("w:tblHeader"))
+    _sort_children_by_order(tr_pr, TR_PR_ORDER)
 
 
 def set_table_borders(table, color: str = BORDER_HEX, sz: str = "4") -> None:
     tbl_pr = table._tbl.tblPr
+    for existing in tbl_pr.findall(qn("w:tblBorders")):
+        tbl_pr.remove(existing)
     borders = parse_xml(
         f'<w:tblBorders {nsdecls("w")}>'
         f'<w:top w:val="single" w:sz="{sz}" w:space="0" w:color="{color}"/>'
@@ -93,6 +170,7 @@ def set_table_borders(table, color: str = BORDER_HEX, sz: str = "4") -> None:
         f"</w:tblBorders>"
     )
     tbl_pr.append(borders)
+    _sort_children_by_order(tbl_pr, TBL_PR_ORDER)
 
 
 def set_table_fixed_widths_mm(table, col_widths_mm: list[float]) -> None:
@@ -105,6 +183,7 @@ def set_table_fixed_widths_mm(table, col_widths_mm: list[float]) -> None:
     for existing in tbl_pr.findall(qn("w:tblLayout")):
         tbl_pr.remove(existing)
     tbl_pr.append(parse_xml(f'<w:tblLayout {nsdecls("w")} w:type="fixed"/>'))
+    _sort_children_by_order(tbl_pr, TBL_PR_ORDER)
 
     tbl_grid = table._tbl.tblGrid
     for gc in list(tbl_grid):
@@ -124,6 +203,7 @@ def set_table_fixed_widths_mm(table, col_widths_mm: list[float]) -> None:
                 for existing in tc_pr.findall(qn("w:tcW")):
                     tc_pr.remove(existing)
                 tc_pr.append(parse_xml(f'<w:tcW {nsdecls("w")} w:w="{w_dxa}" w:type="dxa"/>'))
+                _sort_children_by_order(tc_pr, TC_PR_ORDER)
 
 
 def set_paragraph_shading_and_border(
@@ -134,6 +214,8 @@ def set_paragraph_shading_and_border(
 ) -> None:
     p_pr = paragraph._p.get_or_add_pPr()
     if left_border_hex:
+        for existing in p_pr.findall(qn("w:pBdr")):
+            p_pr.remove(existing)
         p_bdr = parse_xml(
             f'<w:pBdr {nsdecls("w")}>'
             f'<w:left w:val="single" w:sz="{border_sz}" w:space="8" w:color="{left_border_hex}"/>'
@@ -141,26 +223,38 @@ def set_paragraph_shading_and_border(
         )
         p_pr.append(p_bdr)
     if fill_hex:
+        for existing in p_pr.findall(qn("w:shd")):
+            p_pr.remove(existing)
         shd = parse_xml(f'<w:shd {nsdecls("w")} w:fill="{fill_hex}"/>')
         p_pr.append(shd)
+    _sort_children_by_order(p_pr, P_PR_ORDER)
 
 
 def set_paragraph_bottom_rule(paragraph, color: str = BORDER_HEX, sz: str = "6") -> None:
     p_pr = paragraph._p.get_or_add_pPr()
+    for existing in p_pr.findall(qn("w:pBdr")):
+        p_pr.remove(existing)
     p_bdr = parse_xml(
         f'<w:pBdr {nsdecls("w")}>'
         f'<w:bottom w:val="single" w:sz="{sz}" w:space="4" w:color="{color}"/>'
         f"</w:pBdr>"
     )
     p_pr.append(p_bdr)
+    _sort_children_by_order(p_pr, P_PR_ORDER)
 
 
 def configure_a4_document(
     margin_mm: float = 18.0,
     base_pt: float = 10.5,
     font_name: str = FONT_WORD,
+    title: str = "",
 ) -> Document:
     doc = Document()
+    doc.core_properties.title = title
+    doc.core_properties.author = "TalentPilot"
+    doc.core_properties.comments = ""
+    doc.core_properties.last_modified_by = "TalentPilot"
+
     sec = doc.sections[0]
     sec.page_width = Mm(210)
     sec.page_height = Mm(297)
@@ -186,7 +280,7 @@ def configure_a4_document(
 # ---------------------------------------------------------------------------
 
 INLINE_TOKEN_RE = re.compile(
-    r"(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`|\[[^\]]+\]\([^)]+\))"
+    r"(\*\*(?:(?!\*\*).)+?\*\*|`[^`]+`|\*[^*\n]+?\*|\[[^\]]+\]\([^)]+\))"
 )
 
 
@@ -508,6 +602,7 @@ def render_blocks_to_docx(
             # Rozsądne szerokości kolumn zależnie od liczby kolumn
             col_widths = compute_col_widths(header, rows, content_width_mm)
             set_table_fixed_widths_mm(tbl, col_widths)
+            set_row_cant_split(tbl.rows[0], is_header=True)
 
             for c_idx, h_text in enumerate(header):
                 cell = tbl.cell(0, c_idx)
@@ -530,6 +625,7 @@ def render_blocks_to_docx(
                 )
 
             for r_idx, r_cells in enumerate(rows):
+                set_row_cant_split(tbl.rows[r_idx + 1], is_header=False)
                 for c_idx in range(ncols):
                     val = r_cells[c_idx] if c_idx < len(r_cells) else ""
                     cell = tbl.cell(r_idx + 1, c_idx)
@@ -708,11 +804,13 @@ def html_to_pdf_chrome(
     font_pt: float = 10.5,
     table_pt: float = 9.5,
     extra_css: str = "",
+    title: str = "",
 ) -> None:
     full_html = f"""<!doctype html>
 <html lang="pl">
 <head>
 <meta charset="utf-8">
+<title>{html_mod.escape(title)}</title>
 <style>
 @page {{
   size: A4 portrait;
@@ -781,6 +879,13 @@ table {{
   margin: 4pt 0 6pt 0;
   font-size: {table_pt}pt;
 }}
+thead {{
+  display: table-header-group;
+}}
+tr {{
+  break-inside: avoid;
+  page-break-inside: avoid;
+}}
 th, td {{
   border: 0.6pt solid #{BORDER_HEX};
   padding: 3.5pt 5pt;
@@ -837,6 +942,17 @@ ul.md-list li .m {{
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
+        pdf_doc = pymupdf.open(out_pdf)
+        pdf_doc.set_metadata({
+            "title": title,
+            "author": "TalentPilot",
+            "creator": "TalentPilot",
+            "producer": "TalentPilot",
+        })
+        tmp_pdf = out_pdf.with_suffix(".tmp.pdf")
+        pdf_doc.save(tmp_pdf, garbage=3, deflate=True)
+        pdf_doc.close()
+        tmp_pdf.replace(out_pdf)
     finally:
         tmp_path.unlink(missing_ok=True)
 
@@ -866,7 +982,8 @@ def build_raport_hr() -> None:
     pdf_path = OUT_DIR / "raport-hr.pdf"
 
     # Marginesy 15 mm, czcionka 11 pt zgodnie z instrukcją trenera
-    doc = configure_a4_document(margin_mm=15.0, base_pt=11.0)
+    title = "Strona decyzji HR — program delegowania"
+    doc = configure_a4_document(margin_mm=15.0, base_pt=11.0, title=title)
     render_blocks_to_docx(
         doc,
         blocks,
@@ -875,7 +992,7 @@ def build_raport_hr() -> None:
         content_width_mm=180.0,
         compact=True,
     )
-    doc.save(docx_path)
+    save_docx_clean(doc, docx_path)
 
     if not convert_docx_via_soffice_if_available(docx_path, OUT_DIR):
         extra_css = """
@@ -894,6 +1011,7 @@ def build_raport_hr() -> None:
             font_pt=11.0,
             table_pt=9.5,
             extra_css=extra_css,
+            title=title,
         )
 
 
@@ -909,7 +1027,7 @@ def extract_section(md: str, start_marker: str, end_marker: str | None = None) -
     return md[s_idx:e_idx].strip()
 
 
-def build_print_card(variant_md: str, filename_stem: str) -> None:
+def build_print_card(variant_md: str, filename_stem: str, title: str) -> None:
     # Usuwamy początkowe '---' oraz końcowe '---', podnosimy ### na #
     lines = [l for l in variant_md.splitlines() if l.strip() != "---"]
     cleaned = "\n".join(lines).strip()
@@ -920,7 +1038,7 @@ def build_print_card(variant_md: str, filename_stem: str) -> None:
     pdf_path = OUT_DIR / f"{filename_stem}.pdf"
 
     # Marginesy 13 mm i zwarty układ zapewniają 1 stronę A4 w Wordzie, Pages i PDF
-    doc = configure_a4_document(margin_mm=13.0, base_pt=9.5)
+    doc = configure_a4_document(margin_mm=13.0, base_pt=9.5, title=title)
     render_blocks_to_docx(
         doc,
         blocks,
@@ -929,7 +1047,7 @@ def build_print_card(variant_md: str, filename_stem: str) -> None:
         content_width_mm=184.0,
         compact=True,
     )
-    doc.save(docx_path)
+    save_docx_clean(doc, docx_path)
 
     if not convert_docx_via_soffice_if_available(docx_path, OUT_DIR):
         extra_css = """
@@ -948,6 +1066,7 @@ def build_print_card(variant_md: str, filename_stem: str) -> None:
             font_pt=9.5,
             table_pt=9.0,
             extra_css=extra_css,
+            title=title,
         )
 
 
@@ -957,19 +1076,28 @@ def build_delegowanie_package() -> None:
     # 2a. Dwie karty do druku (1 strona A4 każda)
     var_a2 = extract_section(md, "### Wariant A2", "### Wariant B2")
     var_b2 = extract_section(md, "### Wariant B2", "## 5. Jak trener")
-    build_print_card(var_a2, "delegowanie-do-druku-z-mocna-strona")
-    build_print_card(var_b2, "delegowanie-do-druku-bez-profilu")
+    build_print_card(
+        var_a2,
+        "delegowanie-do-druku-z-mocna-strona",
+        "Karta dwóch prób delegowania — do druku (z mocną stroną)",
+    )
+    build_print_card(
+        var_b2,
+        "delegowanie-do-druku-bez-profilu",
+        "Karta dwóch prób delegowania — do druku (bez profilu)",
+    )
 
     # 2b. Wersja do telefonu (Wariant A1 + Wariant B1)
     phone_sec = extract_section(md, "## 3. Wersja DO TELEFONU", "## 4. Wersja DO DRUKU")
     phone_md = "# Karta dwóch prób delegowania — wersja do telefonu\n\n" + phone_sec.split("\n", 1)[1].lstrip()
     phone_blocks = parse_markdown_blocks(phone_md)
 
+    phone_title = "Karta dwóch prób delegowania — wersja do telefonu"
     phone_docx = OUT_DIR / "delegowanie-do-telefonu.docx"
     phone_pdf = OUT_DIR / "delegowanie-do-telefonu.pdf"
-    doc = configure_a4_document(margin_mm=16.0, base_pt=10.0)
+    doc = configure_a4_document(margin_mm=16.0, base_pt=10.0, title=phone_title)
     render_blocks_to_docx(doc, phone_blocks, body_pt=10.0, table_pt=9.5, content_width_mm=178.0)
-    doc.save(phone_docx)
+    save_docx_clean(doc, phone_docx)
     if not convert_docx_via_soffice_if_available(phone_docx, OUT_DIR):
         extra_css = """
         h1 { font-size: 13.5pt; margin-bottom: 4pt; }
@@ -983,22 +1111,40 @@ def build_delegowanie_package() -> None:
             font_pt=9.5,
             table_pt=9.0,
             extra_css=extra_css,
+            title=phone_title,
         )
 
-    # 2c. Zasady i fikcyjne sytuacje dla trenera (Sekcje 1, 2, 5, 6 z delegowanie.md)
+    # 2c. Zasady i fikcyjne sytuacje dla trenera (Sekcje 1–4 z delegowanie.md)
     title_line = md.splitlines()[0]
     intro_part = extract_section(md, title_line, "## 3. Wersja DO TELEFONU")
     trainer_part = extract_section(md, "## 5. Jak trener przeprowadza sprawdzenie", None)
+    trainer_part = trainer_part.replace(
+        "## 5. Jak trener przeprowadza sprawdzenie",
+        "## 3. Jak trener przeprowadza sprawdzenie",
+        1,
+    ).replace(
+        "## 6. Dwie fikcyjne sytuacje przeprowadzone przez trenera",
+        "## 4. Dwie fikcyjne sytuacje przeprowadzone przez trenera",
+        1,
+    )
     guide_md = intro_part + "\n\n---\n\n" + trainer_part
     guide_blocks = parse_markdown_blocks(guide_md)
 
+    guide_title = "Karta dwóch prób delegowania — zasady i przykłady dla trenera"
     guide_docx = OUT_DIR / "delegowanie-zasady-i-przyklady.docx"
     guide_pdf = OUT_DIR / "delegowanie-zasady-i-przyklady.pdf"
-    doc = configure_a4_document(margin_mm=16.0, base_pt=10.0)
+    doc = configure_a4_document(margin_mm=16.0, base_pt=10.0, title=guide_title)
     render_blocks_to_docx(doc, guide_blocks, body_pt=10.0, table_pt=9.0, content_width_mm=178.0)
-    doc.save(guide_docx)
+    save_docx_clean(doc, guide_docx)
     if not convert_docx_via_soffice_if_available(guide_docx, OUT_DIR):
-        html_to_pdf_chrome(render_blocks_to_html(guide_blocks), guide_pdf, margin_mm=16.0, font_pt=10.0, table_pt=9.0)
+        html_to_pdf_chrome(
+            render_blocks_to_html(guide_blocks),
+            guide_pdf,
+            margin_mm=16.0,
+            font_pt=10.0,
+            table_pt=9.0,
+            title=guide_title,
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -1009,12 +1155,13 @@ def build_instrukcja_trenera() -> None:
     md = (PILOT_DIR / "instrukcja-trenera.md").read_text(encoding="utf-8")
     blocks = parse_markdown_blocks(md)
 
+    title = "Instrukcja trenera: uruchomienie i prowadzenie programu delegowania"
     docx_path = OUT_DIR / "instrukcja-trenera.docx"
     pdf_path = OUT_DIR / "instrukcja-trenera.pdf"
 
-    doc = configure_a4_document(margin_mm=15.0, base_pt=10.0)
+    doc = configure_a4_document(margin_mm=15.0, base_pt=10.0, title=title)
     render_blocks_to_docx(doc, blocks, body_pt=10.0, table_pt=8.8, content_width_mm=180.0)
-    doc.save(docx_path)
+    save_docx_clean(doc, docx_path)
 
     if not convert_docx_via_soffice_if_available(docx_path, OUT_DIR):
         html_to_pdf_chrome(
@@ -1023,6 +1170,7 @@ def build_instrukcja_trenera() -> None:
             margin_mm=15.0,
             font_pt=10.0,
             table_pt=8.6,
+            title=title,
         )
 
 
@@ -1071,22 +1219,22 @@ Ten folder zawiera komplet gotowych materiałów do przeprowadzenia czterotygodn
 
 ---
 
-## 4. Edycja w Wordzie i odtwarzanie PDF-ów
+## 4. Edycja w Wordzie i zapis do PDF
 
-- Pola w `raport-hr.docx` oraz w kartach `delegowanie-do-druku-*.docx` (nazwa firmy, kody, daty, liczby, decyzja HR) możesz bezpośrednio edytować w Microsoft Word, LibreOffice Writer lub Apple Pages.
+- Pola w `raport-hr.docx` oraz w kartach `delegowanie-do-druku-z-mocna-strona.docx` i `delegowanie-do-druku-bez-profilu.docx` (nazwa firmy, kody, daty, liczby, decyzja HR) możesz bezpośrednio edytować w Microsoft Word, LibreOffice Writer lub Apple Pages.
 - Aby po edycji `raport-hr.docx` zachować **1 stronę A4**, użyj **czcionki 11 pt i marginesów 15 mm**, a następnie wybierz *Plik → Zapisz jako / Eksportuj jako PDF*.
-- Wzorcowe pliki źródłowe (`.md`) utrzymuje opiekun po stronie TalentPilot; opis techniczny odtwarzania całego pakietu znajduje się w `README.md` w katalogu nadrzędnym materiałów pilotażowych.
 """
 
 
 def build_zacznij_tutaj() -> None:
     blocks = parse_markdown_blocks(ZACZNIJ_TUTAJ_MD)
+    title = "Zacznij tutaj — pakiet trenera do programu delegowania"
     docx_path = OUT_DIR / "zacznij-tutaj.docx"
     pdf_path = OUT_DIR / "zacznij-tutaj.pdf"
 
-    doc = configure_a4_document(margin_mm=14.0, base_pt=9.5)
+    doc = configure_a4_document(margin_mm=14.0, base_pt=9.5, title=title)
     render_blocks_to_docx(doc, blocks, body_pt=9.5, table_pt=8.5, content_width_mm=182.0, compact=True)
-    doc.save(docx_path)
+    save_docx_clean(doc, docx_path)
 
     if not convert_docx_via_soffice_if_available(docx_path, OUT_DIR):
         extra_css = """
@@ -1105,6 +1253,7 @@ def build_zacznij_tutaj() -> None:
             font_pt=9.5,
             table_pt=8.5,
             extra_css=extra_css,
+            title=title,
         )
 
 
