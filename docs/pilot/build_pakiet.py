@@ -120,6 +120,9 @@ def normalize_ooxml_element_order(doc: Document) -> None:
 
 def save_docx_clean(doc: Document, path: Path) -> None:
     normalize_ooxml_element_order(doc)
+    for zoom in doc.settings.element.findall(qn("w:zoom")):
+        if zoom.get(qn("w:percent")) is None:
+            zoom.set(qn("w:percent"), "100")
     doc.save(path)
 
 
@@ -127,7 +130,7 @@ def set_cell_shading(cell, fill_hex: str) -> None:
     tc_pr = cell._tc.get_or_add_tcPr()
     for existing in tc_pr.findall(qn("w:shd")):
         tc_pr.remove(existing)
-    shd = parse_xml(f'<w:shd {nsdecls("w")} w:fill="{fill_hex}"/>')
+    shd = parse_xml(f'<w:shd {nsdecls("w")} w:val="clear" w:color="auto" w:fill="{fill_hex}"/>')
     tc_pr.append(shd)
     _sort_children_by_order(tc_pr, TC_PR_ORDER)
 
@@ -137,7 +140,7 @@ def set_cell_margins(cell, top: int = 60, bottom: int = 60, left: int = 100, rig
     for existing in tc_pr.findall(qn("w:tcMar")):
         tc_pr.remove(existing)
     tc_mar = OxmlElement("w:tcMar")
-    for side, val in (("top", top), ("bottom", bottom), ("left", left), ("right", right)):
+    for side, val in (("top", top), ("left", left), ("bottom", bottom), ("right", right)):
         node = OxmlElement(f"w:{side}")
         node.set(qn("w:w"), str(val))
         node.set(qn("w:type"), "dxa")
@@ -225,7 +228,7 @@ def set_paragraph_shading_and_border(
     if fill_hex:
         for existing in p_pr.findall(qn("w:shd")):
             p_pr.remove(existing)
-        shd = parse_xml(f'<w:shd {nsdecls("w")} w:fill="{fill_hex}"/>')
+        shd = parse_xml(f'<w:shd {nsdecls("w")} w:val="clear" w:color="auto" w:fill="{fill_hex}"/>')
         p_pr.append(shd)
     _sort_children_by_order(p_pr, P_PR_ORDER)
 
