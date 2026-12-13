@@ -66,7 +66,7 @@ W panelu administracyjnym nie ma jeszcze przycisku do nadawania okresu próbnego
 Po zamknięciu rozmowy z HR (`D29+`) opiekun TalentPilot odbiera od trenera wyłącznie dane zbiorcze do wpisania w [`rejestr-grup.csv`](rejestr-grup.csv):
 - identyfikatory kodowe (`grupa_id`, `partner_id`, `pracodawca_id`, `trener_kod`) i ścieżkę narzędzi (`sciezka_narzedzi`),
 - daty (`data_d0_start`, `data_d7`, `data_d14`, `data_d28_koniec`, `data_rozmowy_hr`),
-- sumy z zakładki `1_Podsumowanie_Sumy` arkusza `pomiar.xlsx` (`n_zaproszonych_d0`, `proby_1_do_d7`, `powtorki_d22_28`),
+- sumy z zakładki `1_Podsumowanie_Sumy` arkusza `pomiar.xlsx` (`n_zaproszonych_d0`, `proby_1_do_d7`, `powtorki_d22_28`, łączna liczba braków danych oraz 1–2 główne bariery bez liczb),
 - sumy z `4_Proba_HR_Klient` (`hr_przed_spelnione`, `hr_przed_dostepne`, `hr_po_spelnione`, `hr_po_dostepne`),
 - wynik decyzji HR (`decyzja_hr`, `data_kolejnej_grupy`, ewentualnie `powod_odmowy`),
 - **nigdy** nie odbieramy arkusza `pomiar.xlsx`, nazwisk liderów ani treści zadań.
