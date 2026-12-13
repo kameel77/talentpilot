@@ -14,12 +14,17 @@ Program czterotygodniowy po warsztacie dla liderów (8–12 osób w grupie). Mat
    - **Metoda zostaje u pracownika** — lider pyta: *„Którą metodę wybierasz?”* i nie narzuca sposobu wykonania.
 3. **Rytm 4 tygodni:**
    - **Tydzień 1 (dni 1–7):** pierwsza próba na wybranym zadaniu.
-   - **Tygodnie 2–3 (dni 8–21):** jedna krótka korekta bariery z trenerem (tylko jeśli pierwsza próba się nie udała lub pojawiła się trudność).
-   - **Tydzień 4 (dni 22–28):** druga próba — **na innym zadaniu i w innym dniu**, **bez indywidualnego ponaglania** ze strony trenera ani TalentPilot.
-4. **Prywatność i treść zadania:**
-   - **Treść zadania, szczegóły pracy i nazwiska pracowników zostają wyłącznie u lidera.**
+   - **Tygodnie 2–3 (dni 8–21):** jedna korekta bariery z trenerem oraz — jeśli w Tygodniu 1 nie było zaliczonej próby — **opcjonalna próba po korekcie** w nowym terminie.
+   - **Tydzień 4 (dni 22–28):** druga próba — **na innym zadaniu i w innym dniu**, **bez indywidualnego ponaglania**. Trener pyta o wynik dopiero **po dniu 28** (od dnia 29 wzwyż).
+4. **Domyślna reguła pomiaru (Kamil może zmienić):**
+   - **Pierwsza próba** i **powtórka** liczą się wyłącznie przy odpowiedzi **„pracownik wybrał metodę”** (potwierdzonej odpowiedzią na pytanie kontrolne *„Co pracownik zdecydował sam?”*).
+   - **Powtórka (Tydzień 4)** wymaga wcześniejszej zaliczonej próby (z Tygodnia 1 albo z próby po korekcie w Tygodniach 2–3), **innego dnia** i **innego zadania**.
+   - **Próba po korekcie (Tygodnie 2–3)** nie liczy się do wyniku z dnia 7, ale po uzyskaniu odpowiedzi „pracownik wybrał metodę” może być podstawą powtórki w Tygodniu 4.
+   - **Pierwszy sukces dopiero w Tygodniu 4** (bez wcześniejszej zaliczonej próby) liczy się jako **„pierwsze zastosowanie”**, a nie powtórka.
+5. **Prywatność i treść zadania:**
+   - **Treść zadania, szczegóły pracy, mocne strony/talenty lidera oraz nazwiska pracowników zostają wyłącznie u lidera.**
    - Do trenera (a w podsumowaniu zbiorczym do HR) trafiają wyłącznie: kod uczestnika, daty prób, wybór jednej z trzech odpowiedzi (*„nie było okazji”*, *„podałem metodę”*, *„pracownik wybrał metodę”*) oraz kategoria bariery.
-5. **Granica obietnicy:** program sprawdza, czy lider zastosował uzgodniony sposób delegowania i powtórzył go samodzielnie po miesiącu. Nie obiecuje automatycznego wzrostu produktywności ani wyników biznesowych na podstawie samej małej próby.
+6. **Granica obietnicy:** program sprawdza, czy lider zastosował uzgodniony sposób delegowania i powtórzył go samodzielnie po miesiącu. Nie obiecuje automatycznego wzrostu produktywności ani wyników biznesowych na podstawie samej małej próby.
 
 ---
 
@@ -29,7 +34,7 @@ Program czterotygodniowy po warsztacie dla liderów (8–12 osób w grupie). Mat
 >
 > **Zmiana w tym programie:** Tym razem lider opisuje pracownikowi **oczekiwany wynik** (kompletne zestawienie gotowe do wysłania), **granice decyzji** (zakres danych obowiązkowych, limit budżetu/czasu i warunek zgłoszenia błędu przed wysyłką) oraz **termin sprawdzenia** (czwartek o 11:00). Wybór metody zostawia pracownikowi pytaniem: *„Którą metodę wybierasz?”*.
 >
-> **Po wykonaniu zadania:** Lider odpowiada sobie i trenerowi na pytanie kontrolne: **„Co pracownik zdecydował sam?”** (np. sam wybrał sposób zebrania danych i układ tabeli, bez dyktowania kroków przez lidera). Treści samego raportu ani nazwiska pracownika nie przekazuje dalej.
+> **Po wykonaniu zadania:** Lider odpowiada sobie i trenerowi na pytanie kontrolne: **„Co pracownik zdecydował sam?”** (np. sam wybrał sposób zebrania danych i układ tabeli, bez dyktowania kroków przez lidera). Treści samego raportu, swojej mocnej strony ani nazwiska pracownika nie przekazuje dalej.
 
 ---
 
@@ -44,12 +49,12 @@ KARTA DELEGOWANIA · MOJA MOCNA STRONA (bez konta)
 Kod uczestnika (jeśli nadany): ________
 
 [DZIEŃ 0 — KONIEC WARSZTATU]
-1. Moja mocna strona / nawyk z warsztatu:
+1. Moja mocna strona / nawyk z warsztatu (ZOSTAJE U LIDERA — nie trafia do raportu HR):
    (np. szybko widzę ryzyko / lubię tempo / dbam o dokładność)
    → ________________________________________
-2. Kiedy w delegowaniu każe mi to narzucać metodę?
+2. Kiedy w delegowaniu każe mi to narzucać metodę? (ZOSTAJE U LIDERA):
    → ________________________________________
-3. Zadanie na 1. próbę (ZOSTAJE U MNIE — nie wysyłam treści):
+3. Zadanie na 1. próbę (ZOSTAJE U LIDERA — nie wysyłam treści):
    → ________________________________________
 4. Data 1. próby (Tydzień 1, do dnia 7): ____-____-____
 
@@ -59,7 +64,8 @@ Przed rozmową ustaliłem z pracownikiem:
 [ ] Zostawiłem wybór metody („Którą metodę wybierasz?”)
 
 Data próby: ____-____-____
-Wybierz jedną odpowiedź (przekażesz trenerowi tylko literę/opcję):
+Wybierz jedną odpowiedź (trenerowi przekazujesz opcję, datę próby
+i ewentualną kategorię bariery — treść zadania zostaje u Ciebie):
 ( ) nie było okazji
 ( ) podałem metodę
 ( ) pracownik wybrał metodę
@@ -71,20 +77,28 @@ Pytanie kontrolne: Co pracownik zdecydował sam?
 Jeśli było trudno — co zatrzymało? (jedna bariera):
 → ________________________________________
 
-[TYGODNIE 2–3 — JEDNA KOREKTA BARIERY]
-Jedna zmiana przed drugą próbą (po krótkiej rozmowie z trenerem):
+[TYGODNIE 2–3 — JEDNA KOREKTA BARIERY I OPCJONALNA PRÓBA]
+Jedna zmiana przed kolejną próbą (po krótkiej rozmowie z trenerem):
+→ ________________________________________
+
+Próba po korekcie (opcjonalnie — po „nie było okazji” / „podałem metodę”;
+nie liczy się do wyniku dnia 7, ale może być podstawą powtórki w T4):
+Zadanie (ZOSTAJE U LIDERA): __________________________________
+Data próby po korekcie (dni 8–21): ____-____-____
+( ) nie było okazji   ( ) podałem metodę   ( ) pracownik wybrał metodę
+Pytanie kontrolne: Co pracownik zdecydował sam?
 → ________________________________________
 
 [TYDZIEŃ 4 — DRUGA PRÓBA (dni 22–28, bez ponaglania)]
-Inne zadanie niż w Tygodniu 1 (ZOSTAJE U MNIE):
+Inne zadanie niż wcześniej (ZOSTAJE U LIDERA):
 → ________________________________________
-Inna data niż w Tygodniu 1: ____-____-____
+Inna data niż wcześniej: ____-____-____
 
 Przed rozmową ustaliłem:
 [ ] Wynik   [ ] Granice decyzji   [ ] Termin sprawdzenia
 [ ] Zostawiłem wybór metody
 
-Wybierz jedną odpowiedź:
+Wybierz jedną odpowiedź (rozmowa z trenerem dopiero po dniu 28):
 ( ) nie było okazji
 ( ) podałem metodę
 ( ) pracownik wybrał metodę
@@ -103,7 +117,7 @@ Kod uczestnika (jeśli nadany): ________
 1. Co zwykle sprawia, że podaję pracownikowi gotowy sposób działania?
    (np. pośpiech, obawa przed błędem, nawyk „sam zrobię szybciej”)
    → ________________________________________
-2. Zadanie na 1. próbę (ZOSTAJE U MNIE — nie wysyłam treści):
+2. Zadanie na 1. próbę (ZOSTAJE U LIDERA — nie wysyłam treści):
    → ________________________________________
 3. Data 1. próby (Tydzień 1, do dnia 7): ____-____-____
 
@@ -113,7 +127,8 @@ Przed rozmową ustaliłem z pracownikiem:
 [ ] Zostawiłem wybór metody („Którą metodę wybierasz?”)
 
 Data próby: ____-____-____
-Wybierz jedną odpowiedź:
+Wybierz jedną odpowiedź (trenerowi przekazujesz opcję, datę próby
+i ewentualną kategorię bariery — treść zadania zostaje u Ciebie):
 ( ) nie było okazji
 ( ) podałem metodę
 ( ) pracownik wybrał metodę
@@ -125,20 +140,28 @@ Pytanie kontrolne: Co pracownik zdecydował sam?
 Jeśli było trudno — co zatrzymało? (jedna bariera):
 → ________________________________________
 
-[TYGODNIE 2–3 — JEDNA KOREKTA BARIERY]
-Jedna zmiana przed drugą próbą (po krótkiej rozmowie z trenerem):
+[TYGODNIE 2–3 — JEDNA KOREKTA BARIERY I OPCJONALNA PRÓBA]
+Jedna zmiana przed kolejną próbą (po krótkiej rozmowie z trenerem):
+→ ________________________________________
+
+Próba po korekcie (opcjonalnie — po „nie było okazji” / „podałem metodę”;
+nie liczy się do wyniku dnia 7, ale może być podstawą powtórki w T4):
+Zadanie (ZOSTAJE U LIDERA): __________________________________
+Data próby po korekcie (dni 8–21): ____-____-____
+( ) nie było okazji   ( ) podałem metodę   ( ) pracownik wybrał metodę
+Pytanie kontrolne: Co pracownik zdecydował sam?
 → ________________________________________
 
 [TYDZIEŃ 4 — DRUGA PRÓBA (dni 22–28, bez ponaglania)]
-Inne zadanie niż w Tygodniu 1 (ZOSTAJE U MNIE):
+Inne zadanie niż wcześniej (ZOSTAJE U LIDERA):
 → ________________________________________
-Inna data niż w Tygodniu 1: ____-____-____
+Inna data niż wcześniej: ____-____-____
 
 Przed rozmową ustaliłem:
 [ ] Wynik   [ ] Granice decyzji   [ ] Termin sprawdzenia
 [ ] Zostawiłem wybór metody
 
-Wybierz jedną odpowiedź:
+Wybierz jedną odpowiedź (rozmowa z trenerem dopiero po dniu 28):
 ( ) nie było okazji
 ( ) podałem metodę
 ( ) pracownik wybrał metodę
@@ -156,86 +179,81 @@ Trener drukuje wybrany wariant (A2 albo B2) i rozdaje na ostatnie 10 minut warsz
 ### Wariant A2 — Do druku (z odwołaniem do swojej mocnej strony)
 
 ---
-**KARTA DWÓCH PRÓB DELEGOWANIA (Z MOCNĄ STRONĄ)** · Kod uczestnika: `________` · Grupa: `________`
+**KARTA DWÓCH PRÓB DELEGOWANIA (Z MOCNĄ STRONĄ)** · Kod: `________` · Grupa: `________`
 
-> **Zasada prywatności:** Pola oznaczone *(zostaje u lidera)* są wyłącznie dla Ciebie. Nie przekazujesz treści zadań ani nazwisk pracowników trenerowi ani do raportu HR.
+> **Prywatność:** Pola *(zostaje u lidera)* (w tym mocna strona i treść zadań) są tylko dla Ciebie. Do trenera i HR nie trafiają talenty, treść zadań ani nazwiska.
 
-#### 0. Koniec warsztatu (Dzień 0)
-- **Moja mocna strona zauważona na warsztacie:** `_________________________________________________`
-- **Kiedy w delegowaniu przejmuje kontrolę i każe mi dyktować metodę:** `___________________________`
-- **Wybrane zadanie na 1. próbę** *(zostaje u lidera)*: `____________________________________________`
-- **Planowana data 1. próby (Tydzień 1, do dnia 7):** `____ - ____ - ____`
+**0. Koniec warsztatu (Dzień 0)**
+- **Moja mocna strona** *(zostaje u lidera)*: `__________________________________________________`
+- **Kiedy każe mi dyktować metodę** *(zostaje u lidera)*: `_____________________________________`
+- **Zadanie na 1. próbę** *(zostaje u lidera)*: `____________________` · **Planowana data (do D7):** `__-__-__`
 
-#### 1. Tydzień 1 — Pierwsza próba (dni 1–7)
-Ustaliłem z pracownikiem: `[ ] Wynik` · `[ ] Granice decyzji` · `[ ] Termin sprawdzenia` · `[ ] Zapytałem: „Którą metodę wybierasz?”`
+**1. Tydzień 1 — Pierwsza próba (dni 1–7)**
+Ustaliłem: `[ ] Wynik` · `[ ] Granice decyzji` · `[ ] Termin` · `[ ] Zapytałem: „Którą metodę wybierasz?”`
 
-| Data 1. próby | Wynik próby (zaznacz dokładnie jedno) |
+| Data próby | Wynik (trenerowi podajesz opcję, datę i barierę) |
 |---|---|
-| `____ - ____ - ____` | `[ ] nie było okazji` &nbsp;&nbsp; `[ ] podałem metodę` &nbsp;&nbsp; `[ ] pracownik wybrał metodę` |
+| `__-__-__` | `[ ] nie było okazji` &nbsp; `[ ] podałem metodę` &nbsp; `[ ] pracownik wybrał metodę` |
 
-- **Pytanie kontrolne — Co pracownik zdecydował sam?** *(bez podawania treści zadania)*:  
-  `__________________________________________________________________________________________`
-- **Największa trudność / bariera (jeśli wystąpiła):** `_____________________________________________`
+- **Co pracownik zdecydował sam?** *(bez treści zadania)*: `_________________________________________`
+- **Bariera (jeśli wystąpiła):** `_______________________________________________________________`
 
-#### 2. Tygodnie 2–3 — Jedna korekta bariery (z trenerem)
-- **Co dokładnie zmieniam przed drugą próbą (jedna rzecz):**  
-  `__________________________________________________________________________________________`
+**2. Tygodnie 2–3 — Jedna korekta bariery i opcjonalna próba po korekcie**
+- **Jedna zmiana przed kolejną próbą (z trenerem):** `_____________________________________________`
+- **Próba po korekcie** *(opcjonalnie; nie liczy się do dnia 7, może być podstawą powtórki w T4)*:  
+  Data: `__-__-__` · Zadanie *(zostaje u lidera)*: `______________________________________________`  
+  Wynik: `[ ] nie było okazji` &nbsp; `[ ] podałem metodę` &nbsp; `[ ] pracownik wybrał metodę`  
+  **Co pracownik zdecydował sam?** `_____________________________________________________________`
 
-#### 3. Tydzień 4 — Druga próba (dni 22–28, bez indywidualnego ponaglania)
-*Warunek: inne zadanie i inny dzień niż w Tygodniu 1.*
-- **Drugie zadanie** *(zostaje u lidera)*: `_________________________________________________________`
+**3. Tydzień 4 — Druga próba (dni 22–28, bez indywidualnego ponaglania; rozmowa po dniu 28)**
+*Warunek: inne zadanie i inny dzień niż wcześniej.* · **Drugie zadanie** *(zostaje u lidera)*: `________________`
+Ustaliłem: `[ ] Wynik` · `[ ] Granice decyzji` · `[ ] Termin` · `[ ] Zapytałem: „Którą metodę wybierasz?”`
 
-Ustaliłem z pracownikiem: `[ ] Wynik` · `[ ] Granice decyzji` · `[ ] Termin sprawdzenia` · `[ ] Zapytałem: „Którą metodę wybierasz?”`
-
-| Data 2. próby | Wynik próby (zaznacz dokładnie jedno) |
+| Data próby | Wynik (trenerowi podajesz opcję, datę i barierę) |
 |---|---|
-| `____ - ____ - ____` | `[ ] nie było okazji` &nbsp;&nbsp; `[ ] podałem metodę` &nbsp;&nbsp; `[ ] pracownik wybrał metodę` |
+| `__-__-__` | `[ ] nie było okazji` &nbsp; `[ ] podałem metodę` &nbsp; `[ ] pracownik wybrał metodę` |
 
-- **Pytanie kontrolne — Co pracownik zdecydował sam?** *(bez podawania treści zadania)*:  
-  `__________________________________________________________________________________________`
+- **Co pracownik zdecydował sam?** *(bez treści zadania)*: `_________________________________________`
 
 ---
 
 ### Wariant B2 — Do druku (bez profilu)
 
 ---
-**KARTA DWÓCH PRÓB DELEGOWANIA (BEZ PROFILU)** · Kod uczestnika: `________` · Grupa: `________`
+**KARTA DWÓCH PRÓB DELEGOWANIA (BEZ PROFILU)** · Kod: `________` · Grupa: `________`
 
-> **Zasada prywatności:** Pola oznaczone *(zostaje u lidera)* są wyłącznie dla Ciebie. Nie przekazujesz treści zadań ani nazwisk pracowników trenerowi ani do raportu HR.
+> **Prywatność:** Pola *(zostaje u lidera)* są tylko dla Ciebie. Do trenera i raportu HR nie trafiają treść zadań ani nazwiska pracowników.
 
-#### 0. Koniec warsztatu (Dzień 0)
-- **Co zwykle skłania mnie do podawania gotowej metody** *(np. pośpiech, ryzyko błędu, nawyk)*:  
-  `__________________________________________________________________________________________`
-- **Wybrane zadanie na 1. próbę** *(zostaje u lidera)*: `____________________________________________`
-- **Planowana data 1. próby (Tydzień 1, do dnia 7):** `____ - ____ - ____`
+**0. Koniec warsztatu (Dzień 0)**
+- **Co skłania mnie do dyktowania metody** *(np. pośpiech, obawa przed błędem, nawyk)*: `___________________`
+- **Zadanie na 1. próbę** *(zostaje u lidera)*: `____________________` · **Planowana data (do D7):** `__-__-__`
 
-#### 1. Tydzień 1 — Pierwsza próba (dni 1–7)
-Ustaliłem z pracownikiem: `[ ] Wynik` · `[ ] Granice decyzji` · `[ ] Termin sprawdzenia` · `[ ] Zapytałem: „Którą metodę wybierasz?”`
+**1. Tydzień 1 — Pierwsza próba (dni 1–7)**
+Ustaliłem: `[ ] Wynik` · `[ ] Granice decyzji` · `[ ] Termin` · `[ ] Zapytałem: „Którą metodę wybierasz?”`
 
-| Data 1. próby | Wynik próby (zaznacz dokładnie jedno) |
+| Data próby | Wynik (trenerowi podajesz opcję, datę i barierę) |
 |---|---|
-| `____ - ____ - ____` | `[ ] nie było okazji` &nbsp;&nbsp; `[ ] podałem metodę` &nbsp;&nbsp; `[ ] pracownik wybrał metodę` |
+| `__-__-__` | `[ ] nie było okazji` &nbsp; `[ ] podałem metodę` &nbsp; `[ ] pracownik wybrał metodę` |
 
-- **Pytanie kontrolne — Co pracownik zdecydował sam?** *(bez podawania treści zadania)*:  
-  `__________________________________________________________________________________________`
-- **Największa trudność / bariera (jeśli wystąpiła):** `_____________________________________________`
+- **Co pracownik zdecydował sam?** *(bez treści zadania)*: `_________________________________________`
+- **Bariera (jeśli wystąpiła):** `_______________________________________________________________`
 
-#### 2. Tygodnie 2–3 — Jedna korekta bariery (z trenerem)
-- **Co dokładnie zmieniam przed drugą próbą (jedna rzecz):**  
-  `__________________________________________________________________________________________`
+**2. Tygodnie 2–3 — Jedna korekta bariery i opcjonalna próba po korekcie**
+- **Jedna zmiana przed kolejną próbą (z trenerem):** `_____________________________________________`
+- **Próba po korekcie** *(opcjonalnie; nie liczy się do dnia 7, może być podstawą powtórki w T4)*:  
+  Data: `__-__-__` · Zadanie *(zostaje u lidera)*: `______________________________________________`  
+  Wynik: `[ ] nie było okazji` &nbsp; `[ ] podałem metodę` &nbsp; `[ ] pracownik wybrał metodę`  
+  **Co pracownik zdecydował sam?** `_____________________________________________________________`
 
-#### 3. Tydzień 4 — Druga próba (dni 22–28, bez indywidualnego ponaglania)
-*Warunek: inne zadanie i inny dzień niż w Tygodniu 1.*
-- **Drugie zadanie** *(zostaje u lidera)*: `_________________________________________________________`
+**3. Tydzień 4 — Druga próba (dni 22–28, bez indywidualnego ponaglania; rozmowa po dniu 28)**
+*Warunek: inne zadanie i inny dzień niż wcześniej.* · **Drugie zadanie** *(zostaje u lidera)*: `________________`
+Ustaliłem: `[ ] Wynik` · `[ ] Granice decyzji` · `[ ] Termin` · `[ ] Zapytałem: „Którą metodę wybierasz?”`
 
-Ustaliłem z pracownikiem: `[ ] Wynik` · `[ ] Granice decyzji` · `[ ] Termin sprawdzenia` · `[ ] Zapytałem: „Którą metodę wybierasz?”`
-
-| Data 2. próby | Wynik próby (zaznacz dokładnie jedno) |
+| Data próby | Wynik (trenerowi podajesz opcję, datę i barierę) |
 |---|---|
-| `____ - ____ - ____` | `[ ] nie było okazji` &nbsp;&nbsp; `[ ] podałem metodę` &nbsp;&nbsp; `[ ] pracownik wybrał metodę` |
+| `__-__-__` | `[ ] nie było okazji` &nbsp; `[ ] podałem metodę` &nbsp; `[ ] pracownik wybrał metodę` |
 
-- **Pytanie kontrolne — Co pracownik zdecydował sam?** *(bez podawania treści zadania)*:  
-  `__________________________________________________________________________________________`
+- **Co pracownik zdecydował sam?** *(bez treści zadania)*: `_________________________________________`
 
 ---
 
@@ -243,15 +261,21 @@ Ustaliłem z pracownikiem: `[ ] Wynik` · `[ ] Granice decyzji` · `[ ] Termin s
 
 | Odpowiedź na karcie | Co oznacza w praktyce | Czy zalicza próbę / powtórkę? | Kolejny krok trenera |
 |---|---|---|---|
-| **nie było okazji** | Lider nie przekazał zadania lub odłożył rozmowę delegującą na później. | **Nie.** | W Tygodniach 2–3 znaleźć prostsze zadanie o mniejszym ryzyku i wpisać konkretny termin. |
-| **podałem metodę** | Lider przekazał zadanie, ale sam określił kroki/sposób wykonania (lub poprawił metodę pracownika na własną). | **Nie.** | W Tygodniach 2–3 jedna korekta bariery: doprecyzować granice decyzji, żeby lider nie musiał pilnować kroków. |
-| **pracownik wybrał metodę** | Lider ustalił wynik, granice i termin, a pracownik sam zdecydował o sposobie wykonania (potwierdzone odpowiedzią na *„Co pracownik zdecydował sam?”*). | **Tak** *(w T4 tylko wtedy, gdy była 1. próba oraz inny dzień i inne zadanie)*. | Zapis daty i potwierdzenie dwóch różnych sytuacji (bez treści zadania i bez nazwisk). |
+| **nie było okazji** | Lider nie przekazał zadania lub odłożył rozmowę delegującą na później. | **Nie.** | W Tygodniach 2–3 znaleźć prostsze zadanie i wpisać termin na *próbę po korekcie*. |
+| **podałem metodę** | Lider przekazał zadanie, ale sam określił kroki/sposób wykonania (lub poprawił metodę pracownika na własną). | **Nie.** | W Tygodniach 2–3 jedna korekta bariery (granice decyzji zamiast instrukcji) i opcjonalna *próba po korekcie*. |
+| **pracownik wybrał metodę** | Lider ustalił wynik, granice i termin, a pracownik sam zdecydował o sposobie wykonania (potwierdzone odpowiedzią na *„Co pracownik zdecydował sam?”*). | **Tak** *(zgodnie z regułą poniżej)*. | Zapis daty próby, daty rozmowy oraz potwierdzenie dwóch różnych sytuacji (bez treści zadania, bez talentu i bez nazwisk). |
+
+### Domyślna reguła pomiaru (Kamil może zmienić)
+1. **Pierwsza próba** i **powtórka** liczą się **tylko** przy odpowiedzi **„pracownik wybrał metodę”**.
+2. **Powtórka (Tydzień 4, dni 22–28)** wymaga wcześniejszej zaliczonej próby (z Tygodnia 1 albo z *próby po korekcie* w Tygodniach 2–3), **innego dnia** i **innego zadania**.
+3. **Próba po korekcie (Tygodnie 2–3)** nie podnosi wyniku z dnia 7, ale po uzyskaniu odpowiedzi „pracownik wybrał metodę” może być podstawą do zaliczenia powtórki w Tygodniu 4.
+4. **Pierwszy sukces dopiero w Tygodniu 4** (bez wcześniejszej zaliczonej próby w T1 ani T2–T3) oznacza **„pierwsze zastosowanie”**, a nie powtórkę.
 
 ### Zasady prowadzenia przez trenera
 1. **Dzień 0 (koniec warsztatu):** trener nie wypuszcza grupy bez wpisanej na karcie (i w kalendarzu lidera) konkretnej daty pierwszej próby oraz wybranego zadania (zadanie zostaje u lidera).
-2. **Tydzień 1 (sprawdzenie do dnia 7):** krótkie sprawdzenie statusu; trener pyta wprost: *„Co pracownik zdecydował sam?”*, aby odróżnić deklarację od faktycznego oddania metody.
-3. **Tygodnie 2–3 (jedna korekta bariery):** trener pomaga skorygować **jedną** konkretną barierę (np. brak jasnej granicy bezpieczeństwa, lęk przed opóźnieniem, nawyk poprawiania).
-4. **Tydzień 4 (dni 22–28):** **zakaz indywidualnego ponaglania** (brak prywatnych wiadomości „przypominam, zrób próbę dzisiaj”). Wynik ma pokazać, czy lider powtarza nawyk samodzielnie w innej sytuacji i innego dnia.
+2. **Tydzień 1 (sprawdzenie po dacie próby, do dnia 7):** krótkie sprawdzenie statusu; trener pyta wprost: *„Co pracownik zdecydował sam?”*, aby odróżnić deklarację od faktycznego oddania metody.
+3. **Tygodnie 2–3 (jedna korekta bariery + opcjonalna próba po korekcie):** jeśli w Tygodniu 1 nie było zaliczonej próby, trener pomaga skorygować **jedną** barierę i ustala nowy termin na opcjonalną *próbę po korekcie*.
+4. **Tydzień 4 (dni 22–28):** **zakaz indywidualnego ponaglania** (brak prywatnych wiadomości „przypominam, zrób próbę dzisiaj”). **Trener pyta o wynik drugiej próby dopiero po dniu 28** (od dnia 29 wzwyż), aby rozmowa w trakcie okna 22–28 nie działała jak przypomnienie.
 
 ---
 
@@ -259,34 +283,39 @@ Ustaliłem z pracownikiem: `[ ] Wynik` · `[ ] Granice decyzji` · `[ ] Termin s
 
 Poniższe przykłady służą do przećwiczenia rozmowy przez trenera przed startem grupy. Wszystkie dane i sytuacje są w 100% fikcyjne i nie zawierają danych osobowych.
 
-### Fikcyjna sytuacja 1 — Dzień 4 programu (Tydzień 1, wariant A: z mocną stroną)
+### Fikcyjna sytuacja 1 — Tydzień 1: próba w Dniu 3, rozmowa z trenerem w Dniu 4 (wariant A: z mocną stroną)
 
-- **Uczestnik (dane fikcyjne):** `L-01`, lider zespołu operacyjnego (wariant z odwołaniem do mocnej strony: łatwość dostrzegania ryzyka).
-- **Co działo się u lidera:** Lider wybrał na koniec warsztatu zadanie *(treść zadania zostaje wyłącznie w prywatnej notatce lidera L-01, trener jej nie zapisuje)*. Przed rozmową z pracownikiem zauważył potencjalne błędy w przygotowaniu i odruchowo wysłał własną instrukcję krok po kroku.
+- **Uczestnik (dane fikcyjne):** `L-01`, lider zespołu operacyjnego (wariant z odwołaniem do mocnej strony; sama mocna strona zostaje u lidera i nie trafia do zapisu ani raportu).
+- **Co działo się u lidera:** Lider wybrał na koniec warsztatu zadanie *(treść zadania zostaje wyłącznie na karcie lidera L-01, trener jej nie zapisuje)*. W **Dniu 3** przed rozmową z pracownikiem zauważył ryzyko błędów i odruchowo wysłał własną instrukcję krok po kroku.
 - **Krótka rozmowa trenera w Dniu 4 (5 minut):**
-  - *Trener:* „Czy w tym tygodniu udało się przeprowadzić pierwszą próbę delegowania z daty ustalonej na warsztacie?”
-  - *L-01:* „Tak, przekazałem temat w środę, ustaliliśmy cel na piątek.”
+  - *Trener:* „Kiedy odbyła się pierwsza próba z terminu wybranego na warsztacie?”
+  - *L-01:* „Przekazałem temat w środę (Dzień 3), ustaliliśmy cel na piątek.”
   - *Trener:* „Którą z trzech opcji zaznaczasz na karcie: *nie było okazji*, *podałem metodę* czy *pracownik wybrał metodę*?”
   - *L-01:* „Wyglądało dobrze, ale szczerze mówiąc — *podałem metodę*.”
   - *Trener (pytanie kontrolne):* **„Co pracownik zdecydował sam?”**
   - *L-01:* „W sumie nic — dałem mu gotową listę kroków, bo bałem się, że pominie ważny warunek.”
-- **Zapis trenera (bez treści zadania i bez nazwisk):**
-  - Kod: `L-01` · Data: `Dzień 4` · Odpowiedź: **podałem metodę** · Bariera: obawa przed ryzykiem / brak wyznaczonej granicy błędu.
-- **Jedna korekta bariery na Tygodnie 2–3:** Trener ustala z `L-01` jedną zmianę przed kolejną próbą: zamiast listy kroków lider spisuje tylko **dwie granice decyzji** (np. próg kwotowy i moment obowiązkowej konsultacji przed wysyłką) i na końcu rozmowy zadaje pytanie *„Którą metodę wybierasz?”*.
+- **Zapis trenera (rozdzielone daty, bez treści zadania, bez mocnej strony i bez nazwisk):**
+  - Kod: `L-01` · Data próby: `Dzień 3` · Data rozmowy z trenerem: `Dzień 4` · Odpowiedź T1: **podałem metodę** *(nie zalicza 1. próby do wyniku dnia 7)* · Bariera: obawa przed ryzykiem / brak wyznaczonej granicy błędu.
+- **Jedna korekta bariery i działanie reguły pomiaru dla `L-01`:**
+  - Trener ustala z `L-01` jedną zmianę: zamiast listy kroków lider spisuje tylko **dwie granice decyzji** i zadaje pytanie *„Którą metodę wybierasz?”*, a następnie wpisuje termin na **próbę po korekcie** w Tygodniach 2–3.
+  - **Jak liczy się dalszy ciąg `L-01`:**
+    - Jeśli `L-01` wykona udaną *próbę po korekcie* (np. w `Dniu 12`, odpowiedź *„pracownik wybrał metodę”*), nie zmienia to wyniku z dnia 7 (T1 zostaje niezaliczone), ale daje podstawę, by sukces w Tygodniu 4 (inny dzień, inne zadanie) zaliczyć jako **powtórkę**.
+    - Jeśli `L-01` nie zrobi *próby po korekcie* w Tygodniach 2–3 i dopiero w Tygodniu 4 uzyska *„pracownik wybrał metodę”*, wynik liczy się jako **pierwsze zastosowanie**, a nie powtórka.
 
 ---
 
-### Fikcyjna sytuacja 2 — Dzień 25 programu (Tydzień 4, wariant B: bez profilu, bez ponaglania)
+### Fikcyjna sytuacja 2 — Tydzień 4: próba w Dniu 23, rozmowa z trenerem w Dniu 29 (wariant B: bez profilu, po zamknięciu okna)
 
-- **Uczestnik (dane fikcyjne):** `L-02`, lider zespołu obsługi (wariant bez profilu; pierwsza próba zaliczona w Dniu 5, brak indywidualnego ponaglania ze strony trenera w Tygodniu 4).
-- **Warunek powtórki:** Próba odbywa się **w innym dniu** (`Dzień 25` zamiast `Dzień 5`) i dotyczy **innego zadania** niż w Tygodniu 1 *(treść obu zadań zostaje wyłącznie na karcie lidera L-02)*.
-- **Krótka rozmowa trenera w Dniu 25 (5 minut):**
-  - *Trener:* „W tym tygodniu nie wysyłałem indywidualnego przypomnienia. Czy w dniach 22–28 udało się zrobić drugą próbę przy innym zadaniu i w innym dniu niż w Tygodniu 1?”
-  - *L-02:* „Tak, tym razem przy zupełnie nowej sprawie z początku tygodnia. Zdefiniowałem wynik końcowy, dwie granice formalne i termin przeglądu w środę rano.”
+- **Uczestnik (dane fikcyjne):** `L-02`, lider zespołu obsługi (wariant bez profilu; pierwsza próba zaliczona w `Dniu 5`, brak indywidualnego ponaglania ze strony trenera w Tygodniu 4).
+- **Warunek powtórki:** Druga próba odbywa się **w innym dniu** (`Dzień 23` zamiast `Dzień 5`) i dotyczy **innego zadania** niż w Tygodniu 1 *(treść obu zadań zostaje wyłącznie na karcie lidera L-02)*. Trener kontaktuje się dopiero **po dniu 28** (`Dzień 29`), aby nie przypominać w trakcie okna.
+- **Krótka rozmowa trenera w Dniu 29 (5 minut):**
+  - *Trener:* „Okno na drugą próbę (dni 22–28) zamknęło się wczoraj; w tym tygodniu nie wysyłałem indywidualnych przypomnień. Czy udało się przeprowadzić próbę przy innym zadaniu i w innym dniu niż w Tygodniu 1?”
+  - *L-02:* „Tak, zrobiłem ją na początku tygodnia, w **Dniu 23**, przy zupełnie nowym zadaniu. Zdefiniowałem wynik końcowy, dwie granice formalne i termin przeglądu.”
   - *Trener:* „Którą odpowiedź zaznaczasz: *nie było okazji*, *podałem metodę* czy *pracownik wybrał metodę*?”
   - *L-02:* **„pracownik wybrał metodę”**.
   - *Trener (pytanie kontrolne):* **„Co pracownik zdecydował sam?”**
   - *L-02:* „Sam zdecydował o kolejności kontaktów i formie podsumowania — przyszedł na przegląd już z własnym rozwiązaniem mieszczącym się w granicach.” *(Lider nie podaje treści sprawy ani imienia pracownika).*
-- **Zapis trenera (bez treści zadania i bez nazwisk):**
-  - Kod: `L-02` · Data 2. próby: `Dzień 25` (inna niż `Dzień 5`) · Potwierdzenie trenera: dwie różne sytuacje / dwa różne zadania · Indywidualne ponaglanie w T4: `Nie` · Odpowiedź: **pracownik wybrał metodę** *(zalicza samodzielną powtórkę)*.
-- **Dla porównania w tej samej grupie (fikcyjny przykład `L-03` w Dniu 26):** Gdyby uczestnik w rozmowie powiedział, że „planował delegować, ale tydzień był zajęty”, trener zaznacza **„nie było okazji”** (nie liczy się jako próba ani powtórka; powód trafia do kategorii barier bez danych zadania).
+- **Zapis trenera (rozdzielone daty, bez treści zadania i bez nazwisk):**
+  - Kod: `L-02` · Data 1. próby: `Dzień 5` · Data 2. próby: `Dzień 23` (inna niż `Dzień 5`) · Data rozmowy z trenerem: `Dzień 29` · Potwierdzenie trenera: dwie różne sytuacje / dwa różne zadania · Indywidualne ponaglanie w T4: `Nie` · Odpowiedź T4: **pracownik wybrał metodę** *(zalicza samodzielną powtórkę)*.
+- **Dla porównania w tej samej grupie (fikcyjny przykład `L-03`, rozmowa po oknie w Dniu 30):**
+  - Okno 2. próby: `dni 22–28` (brak próby) · Data rozmowy z trenerem: `Dzień 30`. Ponieważ pełne okno minęło bez próby, trener zaznacza **„nie było okazji”** (nie liczy się jako próba ani powtórka; powód trafia do kategorii barier bez danych zadania).
