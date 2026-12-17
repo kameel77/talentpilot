@@ -93,7 +93,7 @@ W wyczyszczonym przed startem arkuszu `pomiar.xlsx` (zobacz sekcja 2) wpisujesz 
 
 1. **Wybór jednej bariery i stany z Tygodnia 1:**
    - Spójrz na sumy barier w **`2_Uczestnicy_Klient` (`B31:B35`)** i wybierz jedną najczęstszą przeszkodę w grupie (albo jedną konkretną barierę podczas krótkiej, jednorazowej rozmowy z liderem, który potrzebował wsparcia — w `2_Uczestnicy_Klient` zaznacz `H` `Pomoc trenera T2–T3 = Tak` i wpisz `I` `Data pomocy T2–T3`).
-   - **C → A prowadzisz z liderami, którzy mieli `podałem metodę` lub `nie było okazji`** *(pozostali mogą obserwować)*. Przy `poszło gładko` pomijamy korektę A+C, a przy `braku odpowiedzi` stan pozostaje niewiadomą (nie zakładamy automatycznie bariery — najpierw ustalamy status).
+   - **C → A prowadzisz z liderami, którzy mieli `podałem metodę` lub `nie było okazji`**. Przy `poszło gładko` pomijamy korektę A+C *(w pracy grupowej tacy liderzy wyłącznie obserwują)*, a przy `braku odpowiedzi` stan pozostaje niewiadomą (nie zakładamy automatycznie bariery — najpierw ustalamy status).
    - **Organizacja spotkania:** w grupie każdy lider wypełnia Kartę C dla siebie (`2 min`). Potem 1–2 osoby przechodzą scenkę A na forum, a Ty grasz pracownika (`ok. 5 min` na osobę). Pozostali pracują w trójkach: lider, pracownik z wydrukiem scenki, obserwator. Klucz i przykład ma wyłącznie osoba grająca pracownika.
 2. **Krok C — rozbiór sytuacji u lidera (2 minuty, `rozbior-sytuacji.pdf` / `.docx`):**
    - Wydaj liderowi jednostronicową Kartę C (albo użyj fikcyjnego przejścia w `proba-rozmowy.html`). **Karta C zostaje u lidera** — nie odbierasz jej i nie zbierasz nazwisk ani opisów prawdziwych osób.

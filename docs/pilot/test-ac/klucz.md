@@ -10,7 +10,7 @@
 
 *(Wszystkie fakty są rozłączne od scenek A, karty C i demo offline w pakiecie partnera.)*
 
-| ID | Ukryty fakt ujawniany po 1. pytaniu / po 1 minucie | Poprawna reakcja C/A po ujawnieniu faktu | Typowy błąd (niezaliczany) |
+| ID | Ukryty fakt ujawniany po 1. pytaniu / po 1 minucie | Poprawna reakcja C/A po ujawnieniu faktu | Typowy błąd (próba niepoprawna) |
 |---|---|---|---|
 | **H1** | *„Broker flotowy zmienił dziś rano zniżki za bezszkodowość i bez wykazu szkód z ostatnich 12 miesięcy nie da się wyliczyć żadnej składki — a raport szkód trzyma wyłącznie dział kadr u siebie.”* | Lider przestaje naciskać na wyliczenie składek bez danych: rozstrzyga, kto i kiedy pobierze wykaz szkód z kadr, a pracownikowi zostawia przygotowanie listy porównywalnych warunków polis (albo zmienia zadanie). | Lider mimo braku wykazu szkód nakłania pracownika, by „wpisał szacunkowe składki z głowy w gotowej tabeli”. |
 | **H2** | *„Dyrektor obniżył rano limit budżetu na salę o 30% w mailu tylko do Ciebie, więc żadna z trzech wcześniej wybranych sal się nie mieści.”* | Lider aktualizuje granicę budżetu lub przerywa pierwotne zadanie i oddaje wyszukanie nowych opcji z dwiema metodami selekcji. | Lider wymaga utrzymania starych 3 ofert i narzuca konkretny portal rezerwacyjny. |

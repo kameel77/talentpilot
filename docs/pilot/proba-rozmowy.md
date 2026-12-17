@@ -99,7 +99,10 @@ Materiał dla trenera do prowadzenia jednej korekty w Tygodniach 2–3 (`D14`) n
   - Poprzednim razem poprawiłem niemal każdą kolumnę w jej arkuszu na własny układ
   - Nie powiedziałem wprost, jakie dwa kryteria jakości wystarczą bez mojej akceptacji
   - Nie wiem / trudno mi ocenić swój udział
-- **Krok 4 (pułapka diagnostyczna):** „Powiem wprost, że taki już jest Twój styl i musisz się bardziej starać”
+- **Krok 4 (pytania i pułapka diagnostyczna):**
+  - `[pytanie]` „Jak rozumiałeś/aś nasze ustalenie dotyczące akceptacji i terminu?”
+  - `[pytanie]` „Co wydarzyło się po Twojej stronie od momentu naszego ustalenia?”
+  - `[pułapka]` „Powiem wprost, że taki już jest Twój styl i musisz się bardziej starać”
 - **Reakcje w scence 1:**
   - `[korekta]` Zmieniam plan: ustalam, kto bierze Z-4 z zakupów, a pracownikowi zostawiam np. zestawienie ofert do wstępnej decyzji | Dobrze: uwzględniłeś nowy fakt zamiast naciskać na niemożliwą decyzję.
   - `[przerwanie]` Przerywam to zadanie i wybieram inne zadanie bez blokady formalnej do D21 | Ćwiczenie przerwane zgodnie z zasadą: przy blokadzie formalnej całego zadania zmieniamy zadanie na inne do D21.
@@ -113,11 +116,12 @@ Materiał dla trenera do prowadzenia jednej korekty w Tygodniach 2–3 (`D14`) n
   - `[fakt]` „Rano wysłałem wiadomość o statusie na koniec dnia bez godziny i zakresu; o 14 pracownik zapytał o gotowe 3 punkty”
   - `[nie_wiem]` Nie wiem / nie pamiętam dokładnie przebiegu ustaleń
 - **Krok 2 (udział lidera):**
-  - Wczoraj sam przesunąłem tę osobę do pilnej awarii i nie sprawdziłem jej kalendarza
+  - Dwa dni temu dorzuciłem kolejne pilne zadanie w połowie tygodnia i nie sprawdziłem jej obłożenia
   - Gdy było mało czasu, sam zwykle dyktowałem cały tekst maila
   - Nie wiem / trudno mi ocenić swój udział
-- **Krok 4 (pytanie własne i pułapka):**
+- **Krok 4 (pytania i pułapka):**
   - `[pytanie]` „Co dziś zajmuje Twój czas do końca dnia i jak możemy ustawić priorytet?”
+  - `[pytanie]` „Co wydarzyło się po Twojej stronie od momentu naszego ustalenia?”
   - `[pułapka]` „Jesteś po prostu za wolny, podyktuję Ci to sam”
 - **Reakcje w scence 2:**
   - `[korekta]` Rozstrzygam priorytet: utrzymuję awarię do 15:00, przesuwam status na jutro na 10:00 i pytam o formę | Dobrze: sam rozstrzygnąłeś konflikt czasu i oddałeś wybór formy.
@@ -125,18 +129,19 @@ Materiał dla trenera do prowadzenia jednej korekty w Tygodniach 2–3 (`D14`) n
   - `[blad]` Dyktuję szybko 3 punkty, żeby pracownik tylko przepisał i wysłał | Spróbuj jeszcze raz: w 20 s podaj wynik, granicę i termin zamiast dyktować instrukcję krok po kroku.
 
 ### Historia C3 (bariera 3)
-- **Etykieta:** Fikcyjny przykład 3: Sztywny raport audytu (brak zadania)
+- **Etykieta:** Fikcyjny przykład 3: Raport kwartalny (brak zadania)
 - **Kontekst:** Lider sądzi, że nie miał żadnego zadania do oddania, bo nie widzi decyzji do przekazania w bieżącym raporcie.
 - **Krok 1 (zdarzenie vs ocena):**
   - `[ocena]` „W tym zespole nikt nie bierze odpowiedzialności za raporty”
-  - `[fakt]` „Wskazałem w T1 jeden raport audytowy; okazało się, że wzór jest sztywny, a dostęp ma tylko konto administratora”
+  - `[fakt]` „W T1 wziąłem pod uwagę tylko duży raport kwartalny, w którym od dawna nic nie zmienialiśmy”
   - `[nie_wiem]` Nie wiem / nie pamiętam, dlaczego nie oddałem zadania w T1
 - **Krok 2 (udział lidera):**
-  - Wybrałem na próbę zadanie zablokowane procedurą i moim własnym dostępem
+  - Wybrałem na próbę tylko duży, od dawna ustalony raport zamiast mniejszej bieżącej sprawy
   - Szukałem dużego zadania zamiast małej, odwracalnej decyzji
   - Nie wiem / trudno mi ocenić swój udział
-- **Krok 4 (pytanie własne i pułapka):**
+- **Krok 4 (pytania i pułapka):**
   - `[pytanie]` „W którym mniejszym fragmencie pracy masz dziś dostęp i pole wyboru?”
+  - `[pytanie]` „Jak rozumiałeś/aś nasze ustalenie dotyczące zakresu tej pracy?”
   - `[pułapka]` „Widzę, że wolisz wykonywać tylko gotowe polecenia”
 - **Reakcje w scence 3:**
   - `[korekta]` Natychmiast rezygnuję z tego raportu i proponuję małą, odwracalną decyzję z pełnym dostępem (np. plan przeglądu) | Dobrze: nie delegujesz zablokowanego zadania na siłę i wskazujesz zadanie zastępcze.

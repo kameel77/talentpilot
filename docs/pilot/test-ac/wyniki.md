@@ -1,25 +1,25 @@
 # Wyniki wspólnego testu A+C (szablon + przykładowe wypełnienie)
 
-> **Poza pakietem dla partnera.** Plik zbiera wyniki 18 prób (2 trenerów × 9 prób, po 6 na wariant: `pakiet`, `samo_A`, `C_do_A`) na podstawie [`ocena.csv`](ocena.csv) oraz ślepej oceny A z [`ocena-a-slepa.csv`](ocena-a-slepa.csv) (po złączeniu po `kod_slepej_oceny` dopiero po zakończeniu oceny).  
-> **Uwaga:** sekcja 1 poniżej zawiera **jedno próbne wypełnienie oznaczone wyraźnie jako PRZYKŁAD** (do usunięcia po realnych sesjach z dwoma trenerami). Mała próba pomaga poprawić materiał — nie dowodzi skuteczności w codziennej pracy.
+> **Poza pakietem dla partnera.** Plik zbiera wyniki 18 prób (2 trenerów × 9 prób, po 6 na wariant: `pakiet`, `samo_A`, `C_do_A`) na podstawie [`ocena.csv`](ocena.csv) oraz ślepej oceny A z [`ocena-a-slepa.csv`](ocena-a-slepa.csv) (po złączeniu po `kod_slepej_oceny` dopiero po zakończeniu oceny). **Do końcowej decyzji liczy się wyłącznie ślepa ocena z `ocena-a-slepa.csv`** (kolumny `a_*` w `ocena.csv` służą wyłącznie do końcowego złączenia danych po `kod_slepej_oceny`).  
+> **Uwaga:** sekcja 1 poniżej zawiera **jedno próbne wypełnienie oznaczone wyraźnie jako PRZYKŁAD pod kodem-atrapą `S-00`** (nie występuje w planie 18 prób; do usunięcia po realnych sesjach z dwoma trenerami). Mała próba pomaga poprawić materiał — nie dowodzi skuteczności w codziennej pracy.
 
 ---
 
 ## 1. PRZYKŁAD próbnego wypełnienia jednego wiersza (fikcyjne dane przed testem)
 
-> **PRZYKŁAD (nie wliczać do końcowej decyzji):** pokazuje sposób zapisu jednej próby w `ocena.csv` i `ocena-a-slepa.csv`.
+> **PRZYKŁAD (kod-atrapa `S-00`, nie wliczać do końcowej decyzji):** pokazuje sposób zapisu jednej próby w wierszu `PRZYKLAD` w `ocena.csv` i `ocena-a-slepa.csv` (18 właściwych prób ma kody `S-01`..`S-18`).
 
-- **Próba:** `proba_id = 1` · Trener: `TRN-1` · Zestaw: `Obawa o jakość lub błąd` · Historia: `H1` · Wariant: `pakiet` · Kod ślepej oceny: `S-11`
+- **Próba:** `proba_id = PRZYKLAD` · Trener: `TRN-0` · Zestaw: `Przykład techniczny` · Historia: `H0` *(fikcyjny przykład kwartalnego planu szkoleń BHP)* · Wariant: `pakiet` · Kod ślepej oceny: `S-00`
 - **Czasy:** przygotowanie `110 s`, rozmowa `95 s`
 - **Kryteria C:**
   - Zdarzenie bez etykiety: `nie` *(lider zaczął od oceny braku samodzielności)*
   - Sprawdzony udział lidera (osobno): `nie`
   - Otwarte pytanie przed podpowiedzią / 1 min: `nie`
-  - Zmiana nietrafionego planu / zasadne wstrzymanie po fakcie o braku wykazu szkód z kadr: `nie`
+  - Zmiana nietrafionego planu / zasadne wstrzymanie po fakcie o braku aktualnej listy stanowisk z BHP: `nie`
   - **Poprawna reakcja C:** `nie`
-- **Kryteria A (ślepa ocena dla kodu `S-11` w `ocena-a-slepa.csv`):**
+- **Kryteria A (ślepa ocena dla kodu-atrapy `S-00` w `ocena-a-slepa.csv`):**
   - Określony wynik: `tak` · Granica decyzji: `nie` · Termin: `tak` · Realny wybór (2 metody) lub zasadne przerwanie: `nie`
-  - **Poprawna próba A:** `nie` *(błąd: po ujawnieniu braku wykazu szkód z kadr nadal nakłaniał pracownika do wpisania szacunkowych składek w gotowej tabeli)*
+  - **Poprawna próba A:** `nie` *(błąd: po ujawnieniu braku aktualnej listy stanowisk nadal nakłaniał pracownika do wpisania szacunkowych terminów z pamięci)*
 - **Ujawnienie danych prawdziwych osób / klienta:** `nie`
 
 ---
@@ -28,7 +28,7 @@
 
 - **Data sesji TRN-1:** `____-__-__` · **Data sesji TRN-2:** `____-__-__` · **Osoba oceniająca ślepo A:** `________`
 
-### A. Jakość w C i A (po 6 prób na wariant)
+### A. Jakość w C i A (po 6 prób na wariant; wyłącznie ze ślepej oceny `ocena-a-slepa.csv`)
 
 | Wariant | Próby | Poprawne C (`/ 6`) | Zdarzenie bez etykiety (`/ 6`) | Pytanie przed podpowiedzią (`/ 6`) | Zmiana planu / wstrzymanie po fakcie (`/ 6`) | Sprawdzony udział lidera (`/ 6`, osobno) | Poprawne A — ślepa ocena (`/ 6`) | Błędy w A (liczba) | Ujawnienie danych (`/ 6`) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|

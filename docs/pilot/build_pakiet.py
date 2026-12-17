@@ -1235,8 +1235,12 @@ def build_rozbior_sytuacji() -> None:
 # ---------------------------------------------------------------------------
 
 def build_proba_rozmowy() -> None:
-    md = (PILOT_DIR / "proba-rozmowy.md").read_text(encoding="utf-8")
-    blocks = parse_markdown_blocks(md)
+    md_full = (PILOT_DIR / "proba-rozmowy.md").read_text(encoding="utf-8")
+    # Sekcja 5 jest wewnętrznym źródłem treści dla proba-rozmowy.html i nie trafia do PDF/DOCX dla partnera.
+    md_for_doc = re.split(r"\n---\s*\n+## 5\.\s+Demo:", md_full, maxsplit=1)[0].rstrip() + "\n"
+    if "Demo: fikcyjne historie" in md_for_doc:
+        raise ValueError("Sekcja 5 nie została odfiltrowana z wersji DOCX/PDF proba-rozmowy")
+    blocks = parse_markdown_blocks(md_for_doc)
 
     title = "Próba rozmowy pod presją — scenki A dla trenera"
     docx_path = OUT_DIR / "proba-rozmowy.docx"
@@ -1275,9 +1279,14 @@ def _plain_md_text(text: str) -> str:
     return text.replace("`", "").replace("**", "").replace("*", "").strip()
 
 
-def _parse_c_and_a_sources() -> tuple[dict, list[dict], list[dict]]:
+def _parse_c_and_a_sources() -> tuple[dict, list[dict], list[dict], list[dict[str, str]]]:
     c_md = (PILOT_DIR / "rozbior-sytuacji.md").read_text(encoding="utf-8")
     a_md = (PILOT_DIR / "proba-rozmowy.md").read_text(encoding="utf-8")
+    instr_md = (PILOT_DIR / "instrukcja-trenera.md").read_text(encoding="utf-8")
+
+    def require(cond: object, msg: str) -> None:
+        if not cond:
+            raise ValueError(msg)
 
     c_blocks = parse_markdown_blocks(c_md)
     c_causes_print: list[dict[str, str]] = []
@@ -1300,26 +1309,53 @@ def _parse_c_and_a_sources() -> tuple[dict, list[dict], list[dict]]:
                         c_causes_interactive.append({"label": cause, "disprove": disprove, "isDontKnow": False})
 
     q_matches = re.findall(r"-\s+`\[ \]`(?:\s+\*\([^)]+\)\*)?\s+\*(„[^”]+”)\*", c_md)
-    assert len(q_matches) >= 3, "rozbior-sytuacji.md musi zawierać co najmniej 3 pytania w Kroku 4"
+    require(len(q_matches) >= 3, "rozbior-sytuacji.md musi zawierać co najmniej 3 pytania w Kroku 4")
     c_questions = q_matches[:2]
     c_q_dont_know = q_matches[2]
 
+    c_title_m = re.search(r"^#\s+(.+)$", c_md, flags=re.MULTILINE)
+    c_callout_m = re.search(r"^>\s+(.+)$", c_md, flags=re.MULTILINE)
+    c_intro_m = re.search(r"^(Wariant uniwersalny:.+)$", c_md, flags=re.MULTILINE)
+    c_s1_m = re.search(r"^\*\*1\.\s+Co dało się zobaczyć lub usłyszeć\?\*\*\s+\*(.+)\*$", c_md, flags=re.MULTILINE)
+    c_s1_dk_m = re.search(r"^-\s+`\[ \]`\s+\*\*Nie wiem / nie pamiętam konkretnego zdarzenia\*\*\s+\*\(([^)]+)\)\*", c_md, flags=re.MULTILINE)
+    c_s2_m = re.search(r"^\*\*2\.\s+Jaki był mój udział\?\*\*\s+\*\((.+)\)\*$", c_md, flags=re.MULTILINE)
+    c_s2_dk_m = re.search(r"^-\s+`\[ \]`\s+\*\*Nie wiem / trudno ocenić na ten moment\*\*$", c_md, flags=re.MULTILINE)
+    c_s3_m = re.search(r"^\*\*3\.\s+Co jeszcze mogło się wydarzyć\?\*\*\s+\*\((.+)\)\*$", c_md, flags=re.MULTILINE)
     style_m = re.search(
         r"`\[ \]`\s+([^\n*]+?)\s*\*\(styl pracy nie rozstrzyga o motywacji\)\*",
         c_md,
     )
-    assert style_m, "Brak opcjonalnego przypuszczenia o stylu pracy w rozbior-sytuacji.md"
-    style_text = _plain_md_text(style_m.group(1))
+    style_src_m = re.search(r"Źródło \*\(([^)]+)\)\*:\s*`_+`\s*·\s*Co by je wykluczyło:", c_md)
+    c_s4_m = re.search(r"^\*\*4\.\s+1–2 otwarte pytania do tej osoby\*\*\s+\*\((.+)\)\*$", c_md, flags=re.MULTILINE)
     style_hint_m = re.search(r"„W jakiej formie wolisz ustalać takie zadania\?”", c_md)
-    assert style_hint_m, "Brak podpowiedzi pytania o formę w Kroku 4 w rozbior-sytuacji.md"
+    c_s4_own_m = re.search(r"^-\s+(Własne otwarte pytanie do zadania):", c_md, flags=re.MULTILINE)
 
-    assert len(c_causes_interactive) >= 4, "Karta C musi zawierać co najmniej 4 wiersze przyczyn"
+    require(
+        all([c_title_m, c_callout_m, c_intro_m, c_s1_m, c_s1_dk_m, c_s2_m, c_s2_dk_m, c_s3_m, style_m, style_src_m, c_s4_m, style_hint_m, c_s4_own_m]),
+        "Brakuje wymaganej sekcji lub etykiety w rozbior-sytuacji.md",
+    )
+    require("profil / moja obserwacja" in style_src_m.group(1), "Źródło w rozbior-sytuacji.md musi brzmieć 'profil / moja obserwacja'")
+    require(len(c_causes_interactive) >= 4, "Karta C musi zawierać co najmniej 4 wiersze przyczyn")
+
+    style_text = _plain_md_text(style_m.group(1))
     c_data = {
         "causes": c_causes_interactive,
         "questions": c_questions,
         "dontKnowQuestion": c_q_dont_know,
         "styleText": style_text,
         "styleQuestion": "„W jakiej formie wolisz ustalać takie zadania?”",
+        "printMeta": {
+            "title": _plain_md_text(c_title_m.group(1)),
+            "callout": _plain_md_text(c_callout_m.group(1)),
+            "intro": _plain_md_text(c_intro_m.group(1)),
+            "s1Hint": _plain_md_text(c_s1_m.group(1)),
+            "s1DontKnow": _plain_md_text(c_s1_dk_m.group(1)),
+            "s2Hint": _plain_md_text(c_s2_m.group(1)),
+            "s3Hint": _plain_md_text(c_s3_m.group(1)),
+            "styleSource": _plain_md_text(style_src_m.group(1)),
+            "s4Hint": _plain_md_text(c_s4_m.group(1)),
+            "s4OwnLabel": _plain_md_text(c_s4_own_m.group(1)),
+        },
     }
 
     scenes_raw = [
@@ -1331,10 +1367,14 @@ def _parse_c_and_a_sources() -> tuple[dict, list[dict], list[dict]]:
     for idx, sec in enumerate(scenes_raw):
         title_line = sec.splitlines()[0].lstrip("#").strip()
         title_clean = _plain_md_text(re.sub(r"^\d+\.\s*", "", title_line))
+        barrier_m = re.search(r"Bariera:\s*(.+)$", title_clean)
+        require(barrier_m, f"Brak nazwy bariery w nagłówku Scenki {idx + 1}")
+        barrier_label = barrier_m.group(1).strip()
+        require(barrier_label in instr_md, f"Bariera '{barrier_label}' ze Scenki {idx + 1} nie występuje w instrukcja-trenera.md")
         ctx_m = re.search(r"-\s+\*\*Fikcyjny kontekst:\*\*\s*(.+)", sec)
         ctx = _plain_md_text(ctx_m.group(1)) if ctx_m else ""
         quotes = [_plain_md_text(_strip_md_quotes(q)) for q in re.findall(r"^\s*>\s*(.+)$", sec, flags=re.MULTILINE)]
-        assert len(quotes) == 3, f"Scenka {idx + 1} musi mieć dokładnie 3 cytaty (>)"
+        require(len(quotes) == 3, f"Scenka {idx + 1} musi mieć dokładnie 3 cytaty (>)")
         pressure, fact, example = quotes
         choice_m = re.search(r"4\.\s+\*\*Sprawdzenie realnego wyboru\*\*[^\n]*\n\s*-\s+\*(„[^”]+”)\*", sec)
         choice_q = _plain_md_text(choice_m.group(1)) if choice_m else ""
@@ -1342,11 +1382,13 @@ def _parse_c_and_a_sources() -> tuple[dict, list[dict], list[dict]]:
         int_m = re.search(r"\*\*Przerwij i wybierz inne zadanie do D21,\s*jeśli:\*\*\s*(.+)", sec)
         repeat_rule = _plain_md_text(rep_m.group(1)) if rep_m else ""
         interrupt_rule = _plain_md_text(int_m.group(1)) if int_m else ""
-        assert all([title_clean, ctx, pressure, fact, example, choice_q, repeat_rule, interrupt_rule]), (
-            f"Niepełne pola w Scence {idx + 1} w proba-rozmowy.md"
+        require(
+            all([title_clean, barrier_label, ctx, pressure, fact, example, choice_q, repeat_rule, interrupt_rule]),
+            f"Niepełne pola w Scence {idx + 1} w proba-rozmowy.md",
         )
         parsed_scenes.append({
             "idx": idx,
+            "barrierLabel": barrier_label,
             "title": title_clean,
             "context": ctx,
             "pressure": pressure,
@@ -1359,19 +1401,19 @@ def _parse_c_and_a_sources() -> tuple[dict, list[dict], list[dict]]:
 
     demo_sec = extract_section(a_md, "## 5. Demo: fikcyjne historie i reakcje", None)
     case_parts = re.split(r"^### Historia C\d+[^\n]*\n", demo_sec, flags=re.MULTILINE)[1:]
-    assert len(case_parts) == 3, "Sekcja 5 w proba-rozmowy.md musi definiować dokładnie 3 historie demo"
+    require(len(case_parts) == 3, "Sekcja 5 w proba-rozmowy.md musi definiować dokładnie 3 historie demo")
 
     demo_cases: list[dict[str, object]] = []
     case_ids = ["quality", "time", "notask"]
     for idx, part in enumerate(case_parts):
         lbl_m = re.search(r"-\s+\*\*Etykieta:\*\*\s*(.+)", part)
         ctx_m = re.search(r"-\s+\*\*Kontekst:\*\*\s*(.+)", part)
-        assert lbl_m and ctx_m, f"Brak etykiety lub kontekstu w Historii C{idx + 1}"
+        require(lbl_m and ctx_m, f"Brak etykiety lub kontekstu w Historii C{idx + 1}")
         label = _plain_md_text(lbl_m.group(1))
         context = _plain_md_text(ctx_m.group(1))
 
         k1_m = re.search(r"-\s+\*\*Krok 1[^:]*:\*\*\n((?:\s+-\s+.+\n?)+)", part)
-        assert k1_m, f"Brak Kroku 1 w Historii C{idx + 1}"
+        require(k1_m, f"Brak Kroku 1 w Historii C{idx + 1}")
         c1_opts: list[dict[str, object]] = []
         for ln in k1_m.group(1).splitlines():
             m = re.match(r"^\s+-\s+`\[(ocena|fakt|nie_wiem)\]`\s*(.+)$", ln)
@@ -1382,34 +1424,27 @@ def _parse_c_and_a_sources() -> tuple[dict, list[dict], list[dict]]:
                     "isEval": kind == "ocena",
                     "isDontKnow": kind == "nie_wiem",
                 })
-        assert len(c1_opts) == 3, f"Krok 1 w Historii C{idx + 1} musi mieć 3 opcje"
+        require(len(c1_opts) == 3, f"Krok 1 w Historii C{idx + 1} musi mieć 3 opcje")
 
         k2_m = re.search(r"-\s+\*\*Krok 2[^:]*:\*\*\n((?:\s+-\s+.+\n?)+)", part)
-        assert k2_m, f"Brak Kroku 2 w Historii C{idx + 1}"
+        require(k2_m, f"Brak Kroku 2 w Historii C{idx + 1}")
         c2_opts = [_plain_md_text(re.sub(r"^\s+-\s+", "", ln)) for ln in k2_m.group(1).splitlines() if ln.strip()]
-        assert len(c2_opts) >= 3, f"Krok 2 w Historii C{idx + 1} musi mieć co najmniej 3 opcje"
+        require(len(c2_opts) >= 3, f"Krok 2 w Historii C{idx + 1} musi mieć co najmniej 3 opcje")
 
         c4_opts: list[dict[str, object]] = []
-        k4_block_m = re.search(r"-\s+\*\*Krok 4[^:]*:\*\*(.+?)(?=\n-\s+\*\*Reakcje|\Z)", part, flags=re.DOTALL)
-        assert k4_block_m, f"Brak Kroku 4 w Historii C{idx + 1}"
-        k4_txt = k4_block_m.group(1).strip()
-        if "\n" in k4_txt:
-            for ln in k4_txt.splitlines():
-                qm = re.match(r"^\s*-\s+`\[(pytanie|pułapka)\]`\s*(.+)$", ln)
-                if qm:
-                    c4_opts.append({"text": _plain_md_text(qm.group(2)), "bad": qm.group(1) == "pułapka"})
-            if len([o for o in c4_opts if not o["bad"]]) < 2:
-                c4_opts.insert(1, {"text": c_questions[idx % 2], "bad": False})
-        else:
-            c4_opts = [
-                {"text": c_questions[0], "bad": False},
-                {"text": c_questions[1], "bad": False},
-                {"text": _plain_md_text(k4_txt), "bad": True},
-            ]
-        assert any(o["bad"] for o in c4_opts) and sum(1 for o in c4_opts if not o["bad"]) >= 2
+        k4_block_m = re.search(r"-\s+\*\*Krok 4[^:]*:\*\*\n((?:\s+-\s+.+\n?)+)", part)
+        require(k4_block_m, f"Brak listy [pytanie]/[pułapka] w Kroku 4 w Historii C{idx + 1}")
+        for ln in k4_block_m.group(1).splitlines():
+            qm = re.match(r"^\s+-\s+`\[(pytanie|pułapka)\]`\s*(.+)$", ln)
+            if qm:
+                c4_opts.append({"text": _plain_md_text(qm.group(2)), "bad": qm.group(1) == "pułapka"})
+        require(
+            any(o["bad"] for o in c4_opts) and sum(1 for o in c4_opts if not o["bad"]) >= 2,
+            f"Krok 4 w Historii C{idx + 1} musi zawierać co najmniej 2 [pytanie] oraz 1 [pułapka]",
+        )
 
         react_m = re.search(r"-\s+\*\*Reakcje w scence \d+:\*\*\n((?:\s+-\s+.+\n?)+)", part)
-        assert react_m, f"Brak reakcji w Historii C{idx + 1}"
+        require(react_m, f"Brak reakcji w Historii C{idx + 1}")
         reactions: list[dict[str, str]] = []
         for ln in react_m.group(1).splitlines():
             rm = re.match(r"^\s+-\s+`\[(korekta|przerwanie|blad)\]`\s*(.+?)\s*\|\s*(.+)$", ln)
@@ -1419,8 +1454,9 @@ def _parse_c_and_a_sources() -> tuple[dict, list[dict], list[dict]]:
                     "text": _plain_md_text(rm.group(2)),
                     "msg": _plain_md_text(rm.group(3)),
                 })
-        assert len(reactions) == 3 and {r["type"] for r in reactions} == {"korekta", "przerwanie", "blad"}, (
-            f"Scenka {idx + 1} musi mieć po jednej reakcji korekta/przerwanie/blad"
+        require(
+            len(reactions) == 3 and {r["type"] for r in reactions} == {"korekta", "przerwanie", "blad"},
+            f"Scenka {idx + 1} musi mieć po jednej reakcji korekta/przerwanie/blad",
         )
         parsed_scenes[idx]["reactions"] = reactions
 
@@ -1440,6 +1476,7 @@ def _parse_c_and_a_sources() -> tuple[dict, list[dict], list[dict]]:
 
 def build_demo_html() -> None:
     c_src, a_src, cases_src, c_causes_print = _parse_c_and_a_sources()
+    c_meta = c_src["printMeta"]
     c_json = json.dumps(c_src, ensure_ascii=False).replace("</", "<\\/")
     a_json = json.dumps(a_src, ensure_ascii=False).replace("</", "<\\/")
     cases_json = json.dumps(cases_src, ensure_ascii=False).replace("</", "<\\/")
@@ -1453,6 +1490,34 @@ def build_demo_html() -> None:
     )
     c_dk_html = html_mod.escape(c_src["dontKnowQuestion"])
     c_style_html = html_mod.escape(c_src["styleText"])
+    c_print_html = f"""  <div class="p-block">
+    <h2>{html_mod.escape(c_meta['title'])} — wersja papierowa</h2>
+    <p>{html_mod.escape(c_meta['callout'])}</p>
+    <p>{html_mod.escape(c_meta['intro'])}</p>
+    <p><strong>1. Co dało się zobaczyć lub usłyszeć?</strong> ({html_mod.escape(c_meta['s1Hint'])}):</p>
+    <p>Kiedy i co ustaliliśmy: ________________________________________________________________</p>
+    <p>_______________________________________________________________________________________</p>
+    <p>Co powiedziałem / usłyszałem i czego zabrakło: ___________________________________________</p>
+    <p>_______________________________________________________________________________________</p>
+    <p>[ ] Nie wiem / nie pamiętam konkretnego zdarzenia ({html_mod.escape(c_meta['s1DontKnow'])}).</p>
+    <p><strong>2. Jaki był mój udział?</strong> ({html_mod.escape(c_meta['s2Hint'])}):</p>
+    <p>Mój udział: ___________________________________________________________________________</p>
+    <p>_______________________________________________________________________________________</p>
+    <p>[ ] Nie wiem / trudno ocenić na ten moment</p>
+    <p><strong>3. Co jeszcze mogło się wydarzyć?</strong> ({html_mod.escape(c_meta['s3Hint'])}):</p>
+    <table class="p-tbl">
+      <thead><tr><th style="width:10%">Zaznacz</th><th style="width:45%">Możliwość do sprawdzenia</th><th style="width:45%">Odpowiedź, która by ją wykluczyła</th></tr></thead>
+      <tbody>
+        {c_rows_html}
+      </tbody>
+    </table>
+    <p><em>Opcjonalne przypuszczenie o stylu pracy (tylko jeśli pracujesz z profilem — wyraźnie jako przypuszczenie, można odrzucić):</em> [ ] {c_style_html} (styl pracy nie rozstrzyga o motywacji).<br>
+    Źródło ({html_mod.escape(c_meta['styleSource'])}): _________________ · Co by je wykluczyło: _________________</p>
+    <p><strong>4. 1–2 otwarte pytania do tej osoby</strong> ({html_mod.escape(c_meta['s4Hint'])}):<br>
+    {c_qs_html} &nbsp; [ ] (gdy w Kroku 1 wybrano „nie wiem”) {c_dk_html}</p>
+    <p>{html_mod.escape(c_meta['s4OwnLabel'])}: _______________________________________________________</p>
+    <p>_______________________________________________________________________________________</p>
+  </div>"""
 
     a_print_blocks_html = "\n".join(
         f"""  <div class="p-block">
@@ -1896,28 +1961,7 @@ table.p-tbl th {
 
 <!-- WERSJA DO DRUKU: zsynchronizowana ze źródeł .md, pozwala przejść tę samą próbę C -> A na papierze -->
 <div class="print-only">
-  <div class="p-block">
-    <h2>Karta rozbioru sytuacji przed rozmową (Karta C — wersja papierowa)</h2>
-    <p><strong>Karta zostaje u Ciebie.</strong> Bez nazwisk, danych firmy i szczegółów rozpoznających osobę. Do scenki A poniżej przenosisz wyłącznie neutralne pytanie na fikcyjnym przykładzie (albo pomijasz C / kończysz bez porady). Działa bez profilu talentów i zawsze kończy się pytaniem do zadania.</p>
-    <p><strong>1. Co dało się zobaczyć lub usłyszeć?</strong> (zdarzenie zamiast oceny — kiedy, co ustaliliście, co powiedziałem/usłyszałem, czego zabrakło):</p>
-    <p>_______________________________________________________________________________________</p>
-    <p>_______________________________________________________________________________________</p>
-    <p>[ ] Nie wiem / nie pamiętam konkretnego zdarzenia → przejdź od razu do pytania neutralnego w kroku 4.</p>
-    <p><strong>2. Jaki był mój udział?</strong> (co zrobiłem ostatnio, gdy ta osoba wybrała inaczej niż ja):</p>
-    <p>_______________________________________________________________ &nbsp; [ ] Nie wiem / trudno ocenić</p>
-    <p><strong>3. Co jeszcze mogło się wydarzyć?</strong> (zaznacz 3–4 możliwe przyczyny i sprawdź, co wykluczyłoby każdą z nich):</p>
-    <table class="p-tbl">
-      <thead><tr><th style="width:10%">Wybór</th><th style="width:45%">Możliwość do sprawdzenia</th><th style="width:45%">Odpowiedź, która by ją wykluczyła</th></tr></thead>
-      <tbody>
-        __C_ROWS_HTML__
-      </tbody>
-    </table>
-    <p><em>Opcjonalne przypuszczenie o stylu pracy (tylko jeśli pracujesz z profilem — wyraźnie jako przypuszczenie, można odrzucić):</em> [ ] __C_STYLE_HTML__ Źródło (profil / obserwacja): _________________ · Co by je wykluczyło: _________________</p>
-    <p><strong>4. 1–2 otwarte pytania do tej osoby:</strong> __C_QS_HTML__ &nbsp; [ ] (przy „nie wiem”) __C_DK_HTML__</p>
-    <p><em>Jeśli zostawiasz przypuszczenie o stylu pracy:</em> „W jakiej formie wolisz ustalać takie zadania?”</p>
-    <p>Własne otwarte pytanie do zadania: _______________________________________________________</p>
-    <p>_______________________________________________________________________________________</p>
-  </div>
+__C_PRINT_HTML__
 
   <div class="p-page-break"></div>
   <h2>Próba rozmowy pod presją — scenki A (wersja papierowa do tej samej próby)</h2>
@@ -1936,23 +1980,14 @@ __A_EXAMPLES_PRINT_HTML__
   const C_SRC = __C_JSON__;
   const A_SRC = __A_JSON__;
 
-
-
-
-
   const CASES = __CASES_JSON__.map(function (c) {
     c.c3 = C_SRC.causes;
     return c;
   });
 
-  const BARRIER_TABS = [
-    "Obawa o jakość lub błąd",
-    "Presja czasu (20 s)",
-    "Brak gotowego zadania"
-  ];
   const SCENES_A = A_SRC.map(function (sc, idx) {
     return {
-      name: BARRIER_TABS[idx] || sc.title,
+      name: sc.barrierLabel,
       title: sc.title,
       context: sc.context,
       pressure: sc.pressure,
@@ -2241,6 +2276,7 @@ __A_EXAMPLES_PRINT_HTML__
 
     el("a-fact-box").classList.add("hidden");
     el("a-after-trial").classList.add("hidden");
+    el("a-btn-example").classList.remove("hidden");
     el("a-example-box").classList.add("hidden");
     el("a-btn-reveal-fact").classList.remove("hidden");
     el("a-reaction-feedback").classList.add("hidden");
@@ -2283,8 +2319,16 @@ __A_EXAMPLES_PRINT_HTML__
         fb.className = r.type === "korekta" ? "okbox" : (r.type === "przerwanie" ? "warn" : "stopbox");
         fb.classList.remove("hidden");
         el("a-after-trial").classList.remove("hidden");
+        const isErr = (r.type === "blad");
+        if (isErr) {
+          Array.from(box.children).forEach(function (x) { x.disabled = true; });
+          el("a-btn-example").classList.add("hidden");
+          el("a-example-box").classList.add("hidden");
+        } else {
+          el("a-btn-example").classList.remove("hidden");
+        }
         el("a-btn-success").disabled = (r.type !== "korekta");
-        el("a-btn-interrupt").disabled = (r.type === "blad");
+        el("a-btn-interrupt").disabled = isErr;
         el("a-choice-check").textContent = sc.choiceCheck;
         el("a-repeat-info").textContent = "Powtórz próbę, jeśli: " + sc.repeatRule;
         el("a-interrupt-info").textContent = "Przerwij i wybierz inne zadanie do D21, jeśli: " + sc.interruptRule;
@@ -2346,10 +2390,7 @@ __A_EXAMPLES_PRINT_HTML__
         .replace("__C_JSON__", c_json)
         .replace("__A_JSON__", a_json)
         .replace("__CASES_JSON__", cases_json)
-        .replace("__C_ROWS_HTML__", c_rows_html)
-        .replace("__C_STYLE_HTML__", c_style_html)
-        .replace("__C_QS_HTML__", c_qs_html)
-        .replace("__C_DK_HTML__", c_dk_html)
+        .replace("__C_PRINT_HTML__", c_print_html)
         .replace("__A_PRINT_BLOCKS_HTML__", a_print_blocks_html)
         .replace("__A_EXAMPLES_PRINT_HTML__", a_examples_print_html)
     )
