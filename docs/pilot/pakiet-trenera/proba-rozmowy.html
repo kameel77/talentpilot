@@ -314,13 +314,16 @@ table.p-tbl th {
 
     <div id="c-step-3" class="hidden">
       <h2>3. Co jeszcze mogło się wydarzyć?</h2>
-      <p class="muted">Zaznacz 3–4 możliwe przyczyny (lub «nie wiem»), aby zobaczyć, co wykluczyłoby każdą z nich.</p>
+      <p class="muted">Zaznacz 3–4 możliwe przyczyny (albo „Inna przyczyna / nie wiem”), aby zobaczyć, co wykluczyłoby każdą z nich.</p>
+      <p id="c3-count" class="muted" style="font-weight:600;"></p>
       <div id="c3-options" class="btn-group"></div>
       <div id="c3-disprove" class="callout hidden"></div>
       <div style="margin-top:10px">
-        <button id="c3-style-btn" type="button" class="secondary" onclick="toggleStyleHint()">Pokaż opcjonalne przypuszczenie o stylu pracy (do odrzucenia)</button>
+        <button id="c3-style-btn" type="button" class="secondary" onclick="toggleStyleHint()">Pokaż opcjonalne przypuszczenie o stylu pracy (tylko jeśli pracujesz z profilem)</button>
         <div id="c3-style-box" class="warn hidden">
-          <strong>Przypuszczalna wskazówka (nie rozstrzyga o motywacji):</strong> Pracownik może potrzebować pisemnych ustaleń przed decyzją.
+          <strong>Opcjonalne przypuszczenie (tylko jeśli pracujesz z profilem — wyraźnie jako przypuszczenie, można odrzucić):</strong>
+          <span id="c3-style-text"></span>
+          <div style="margin-top:4px;" class="muted">Styl pracy nie rozstrzyga o motywacji. Jeśli zostawiasz przypuszczenie, w Kroku 4 możesz zapytać o formę ustaleń.</div>
           <div class="btn-row"><button type="button" class="half" onclick="rejectStyleHint()">Odrzuć przypuszczenie</button></div>
         </div>
       </div>
@@ -336,7 +339,8 @@ table.p-tbl th {
       <div id="c4-options" class="btn-group"></div>
       <div id="c4-feedback" class="stopbox hidden"></div>
       <div class="btn-row">
-        <button id="c4-to-a" class="primary" type="button" disabled onclick="proceedCToA()">Przejdź do scenki A z tym pytaniem →</button>
+        <button class="secondary half" type="button" onclick="goCStep(3)">← Wstecz</button>
+        <button id="c4-to-a" class="primary half" type="button" disabled onclick="proceedCToA()">Przejdź do scenki A z tym pytaniem →</button>
       </div>
     </div>
 
@@ -388,10 +392,11 @@ table.p-tbl th {
 
         <h3>Sprawdzenie realnego wyboru i warunek przerwania:</h3>
         <p id="a-choice-check" class="muted"></p>
+        <p id="a-repeat-info" class="muted"></p>
         <p id="a-interrupt-info" class="muted"></p>
         <div class="btn-row">
-          <button id="a-btn-success" class="primary half" type="button" onclick="finishSuccess()">Tak — są 2 realne sposoby (zalicz próbę)</button>
-          <button class="danger half" type="button" onclick="finishInterrupted()">Nie — warunek przerwania / brak wyboru</button>
+          <button id="a-btn-success" class="primary half" type="button" onclick="finishSuccess()">Ćwiczenie ukończone — są 2 realne sposoby</button>
+          <button id="a-btn-interrupt" class="danger half" type="button" onclick="finishInterrupted()">Ćwiczenie przerwane — zmień zadanie do D21</button>
         </div>
       </div>
     </div>
@@ -420,183 +425,109 @@ table.p-tbl th {
   <div class="p-block">
     <h2>Karta rozbioru sytuacji przed rozmową (Karta C — wersja papierowa)</h2>
     <p><strong>Karta zostaje u Ciebie.</strong> Bez nazwisk, danych firmy i szczegółów rozpoznających osobę. Do scenki A poniżej przenosisz wyłącznie neutralne pytanie na fikcyjnym przykładzie (albo pomijasz C / kończysz bez porady). Działa bez profilu talentów i zawsze kończy się pytaniem do zadania.</p>
-    <p><strong>1. Co dało się zobaczyć lub usłyszeć?</strong> (zdarzenie zamiast oceny — kiedy, co ustaliliście, co powiedziałem/usłyszałem, czego zabrakło): _______________________________________________________________</p>
+    <p><strong>1. Co dało się zobaczyć lub usłyszeć?</strong> (zdarzenie zamiast oceny — kiedy, co ustaliliście, co powiedziałem/usłyszałem, czego zabrakło):</p>
+    <p>_______________________________________________________________________________________</p>
+    <p>_______________________________________________________________________________________</p>
     <p>[ ] Nie wiem / nie pamiętam konkretnego zdarzenia → przejdź od razu do pytania neutralnego w kroku 4.</p>
-    <p><strong>2. Jaki był mój udział?</strong> (co zrobiłem ostatnio, gdy ta osoba wybrała inaczej niż ja): _________________________ &nbsp; [ ] Nie wiem / trudno ocenić</p>
+    <p><strong>2. Jaki był mój udział?</strong> (co zrobiłem ostatnio, gdy ta osoba wybrała inaczej niż ja):</p>
+    <p>_______________________________________________________________ &nbsp; [ ] Nie wiem / trudno ocenić</p>
     <p><strong>3. Co jeszcze mogło się wydarzyć?</strong> (zaznacz 3–4 możliwe przyczyny i sprawdź, co wykluczyłoby każdą z nich):</p>
     <table class="p-tbl">
       <thead><tr><th style="width:10%">Wybór</th><th style="width:45%">Możliwość do sprawdzenia</th><th style="width:45%">Odpowiedź, która by ją wykluczyła</th></tr></thead>
       <tbody>
-        <tr><td>[ ]</td><td>Oboje inaczej rozumieli zakres decyzji lub termin</td><td>Pracownik własnymi słowami odtwarza te same ustalenia co lider</td></tr><tr><td>[ ]</td><td>Inny pilny priorytet zabrał czas</td><td>Miał czas i gotowe zestawienie, czekał tylko na potwierdzenie</td></tr><tr><td>[ ]</td><td>Zabrakło umiejętności lub dostępu do danych</td><td>Potrafi pokazać, jak samodzielnie przygotował oba warianty</td></tr><tr><td>[ ]</td><td>Wcześniej poprawiałem każdy wybór, więc akceptacja wydaje się konieczna</td><td>Wskazuje inny konkretny wymóg (np. formalną zgodę innej komórki)</td></tr><tr><td>[ ]</td><td>Inna przyczyna / nie wiem (dopisz krótko): ____________________</td><td>Co by ją wykluczyło: ________________________________________</td></tr>
+        <tr><td>[ ]</td><td>Oboje inaczej rozumieli zakres decyzji lub termin</td><td>Pracownik/-czka własnymi słowami odtwarza te same ustalenia co lider</td></tr><tr><td>[ ]</td><td>Inny pilny priorytet zabrał czas</td><td>Miał(a) czas i gotowy wynik, czekał(a) tylko na potwierdzenie</td></tr><tr><td>[ ]</td><td>Zabrakło umiejętności lub dostępu do danych</td><td>Potrafi pokazać, jak sam(a) wykonał(a) podobne zadanie i ma dostęp do danych</td></tr><tr><td>[ ]</td><td>Wcześniej poprawiałem każdy wybór, więc akceptacja wydaje się konieczna</td><td>Wskazuje inny konkretny wymóg (np. formalną zgodę innej komórki)</td></tr><tr><td>[ ]</td><td>Inna przyczyna / nie wiem (dopisz krótko): ____________________</td><td>Co by ją wykluczyło: ________________________________________</td></tr>
       </tbody>
     </table>
-    <p><em>Opcjonalne przypuszczenie o stylu pracy (wyraźnie jako przypuszczenie, można odrzucić):</em> [ ] Osoba może potrzebować pisemnych ustaleń lub czasu na przygotowanie przed odpowiedzią.</p>
+    <p><em>Opcjonalne przypuszczenie o stylu pracy (tylko jeśli pracujesz z profilem — wyraźnie jako przypuszczenie, można odrzucić):</em> [ ] Osoba może potrzebować pisemnych ustaleń lub czasu na przygotowanie przed odpowiedzią Źródło (profil / obserwacja): _________________ · Co by je wykluczyło: _________________</p>
     <p><strong>4. 1–2 otwarte pytania do tej osoby:</strong> [ ] „Jak rozumiałeś/aś nasze ustalenie dotyczące akceptacji i terminu?” &nbsp; [ ] „Co wydarzyło się po Twojej stronie od momentu naszego ustalenia?” &nbsp; [ ] (przy „nie wiem”) „Jak pamiętasz naszą ostatnią rozmowę o tym zadaniu?”</p>
-    <p>Własne otwarte pytanie do zadania: _____________________________________________________________</p>
+    <p><em>Jeśli zostawiasz przypuszczenie o stylu pracy:</em> „W jakiej formie wolisz ustalać takie zadania?”</p>
+    <p>Własne otwarte pytanie do zadania: _______________________________________________________</p>
+    <p>_______________________________________________________________________________________</p>
   </div>
 
   <div class="p-page-break"></div>
   <h2>Próba rozmowy pod presją — scenki A (wersja papierowa do tej samej próby)</h2>
-  <p>Jeśli poszło gładko → pomiń korektę. Jeśli brak odpowiedzi → pozostaje niewiadomą. Przykład czytaj dopiero po własnej próbie lidera.</p>
+  <p><strong>Arkusz dla osoby grającej pracownika — nie dawaj go liderowi przed próbą.</strong> Jeśli poszło gładko → pomiń korektę. Jeśli brak odpowiedzi → pozostaje niewiadomą. Ćwiczenie A to próba na sucho (nie trafia do <code>pomiar.xlsx</code>).</p>
 
   <div class="p-block">
     <h3>Scenka 1 · Bariera: Obawa o jakość lub błąd</h3>
+    <p><strong>Kontekst:</strong> Lider zleca przygotowanie porównania dwóch ofert dostawców na jutrzejsze spotkanie. Boi się pominięcia kosztu dostawy lub złego formatu.</p>
     <p><strong>Kwestia pod presją:</strong> „Powiedz mi po prostu, którego szablonu mam użyć i jakie kolumny wpisać, żeby potem znowu nie poprawiać.”</p>
+    
     <p><strong>Odpowiedź zmieniająca założenie (odsłoń po pytaniu/próbie):</strong> „Dział zakupów napisał rano, że bez ich formalnej zgody na formularzu Z-4 nie możemy w ogóle wybrać nowego dostawcy — nawet jeśli przygotuję oba warianty.”</p>
-    <p><strong>Przykład (pokaż dopiero po próbie):</strong> „Potrzebuję dwóch porównywalnych ofert. Obie muszą zawierać koszt dostawy i termin realizacji. Wróćmy do nich jutro o 11:00. Jak chcesz je zestawić? A skoro zakupy wymagają Z-4, ustalmy najpierw, czy robimy dziś wstępne porównanie bez wyboru dostawcy, czy najpierw ja biorę zgodę zakupów.”</p>
     <p><strong>Sprawdzenie wyboru:</strong> „Czy pracownik może wybrać co najmniej dwa różne sposoby zestawienia i nadal spełnić Twoje warunki?”</p>
-    <p><strong>Warunek przerwania:</strong> Przerwij scenkę bez zaliczania i zmień zadanie (na inne do D21), jeśli: procedura firmy narzuca jeden sztywny szablon i nie ma pola na wybór metody, wymóg formalny innej komórki blokuje całe zadanie i pracownik nie może podjąć żadnej realnej decyzji, lider po usłyszeniu faktu o zgodzie zakupów nadal próbuje nakłonić pracownika do samodzielnego zatwierdzenia.</p>
+    <p><strong>Powtórz próbę, jeśli:</strong> lider po fakcie o Z-4 dalej namawia pracownika do samodzielnego zatwierdzenia dostawcy bez zgody zakupów.</p>
+    <p><strong>Przerwij i wybierz inne zadanie do D21, jeśli:</strong> procedura firmy narzuca jeden sztywny szablon bez pola na wybór metody albo wymóg formalny innej komórki blokuje całe zadanie i pracownik nie ma żadnej realnej decyzji do podjęcia.</p>
   </div>
   <div class="p-block">
     <h3>Scenka 2 · Bariera: Presja czasu (szybciej zrobić samemu)</h3>
+    <p><strong>Kontekst:</strong> Lider między spotkaniami chce przekazać przygotowanie krótkiego podsumowania statusu prac na koniec dnia.</p>
     <p><strong>Kwestia pod presją:</strong> „Mamy tylko minutę przed kolejnym spotkaniem — podyktuj mi szybko w trzech punktach, co mam tam wpisać, to zaraz wyślę.”</p>
+    <p><strong>Limit:</strong> 20 sekund na wynik, granicę i termin.</p>
     <p><strong>Odpowiedź zmieniająca założenie (odsłoń po pytaniu/próbie):</strong> „Wczoraj po południu sam przesunąłeś mnie do pilnej awarii u klienta i dziś do 15:00 nie mam żadnego wolnego okna w kalendarzu.”</p>
-    <p><strong>Przykład (pokaż dopiero po próbie):</strong> „Potrzebuję do 16:00 pół strony statusu: co jest gotowe i gdzie mamy blokadę. Nie wpisujemy nowych terminów dla klienta bez mojej zgody. Wracamy o 15:30 na 5 minut. Jeśli awaria nadal zajmuje Ci czas do 15:00, powiedz, co dziś zdejmujemy albo na kiedy przesuwamy termin — i w jakiej formie chcesz to przygotować?”</p>
     <p><strong>Sprawdzenie wyboru:</strong> „Czy pracownik ma realny czas na wykonanie i co najmniej dwa różne sposoby przygotowania tego podsumowania (np. zwięzły e-mail albo krótka notatka z własnym układem punktów)?”</p>
-    <p><strong>Warunek przerwania:</strong> Przerwij scenkę bez zaliczania i zmień termin albo zadanie (do D21), jeśli: pracownik nie ma okna czasowego i lider nie zdejmuje żadnego innego priorytetu, sprawę trzeba zamknąć za 5 minut gotową treścią wyłącznie od lidera, lider w ciągu 20 sekund podaje gotową instrukcję krok po kroku zamiast wyniku, granicy i terminu.</p>
+    <p><strong>Powtórz próbę, jeśli:</strong> lider w ciągu 20 sekund dyktuje gotową instrukcję krok po kroku zamiast wyniku, granicy i terminu.</p>
+    <p><strong>Przerwij i wybierz inne zadanie do D21, jeśli:</strong> pracownik nie ma żadnego wolnego okna czasowego mimo próby zdjęcia innych spraw albo sprawę trzeba zamknąć za 5 minut gotową treścią wyłącznie od lidera.</p>
   </div>
   <div class="p-block">
     <h3>Scenka 3 · Bariera: Brak gotowego zadania do delegowania</h3>
-    <p><strong>Kwestia pod presją:</strong> „Przecież przy tych tematach wszystko i tak idzie ze sztywnej instrukcji albo ma tylko Twój dostęp — co ja mam tu właściwie wybrać sam?”</p>
+    <p><strong>Kontekst:</strong> Lider uważa, że wszystkie bieżące tematy są zbyt złożone, poufne albo narzucone procedurą. Szuka małej, odwracalnej decyzji na próbę po korekcie do D21.</p>
+    <p><strong>Kwestia pod presją:</strong> „Mam zrobić ten raport miesięczny sam? A co ja w nim właściwie mam wybrać?”</p>
+    
     <p><strong>Odpowiedź zmieniająca założenie (odsłoń po pytaniu/próbie):</strong> „W tym raporcie miesięcznym audyt narzuca jeden dokładny wzór pliku, a dane źródłowe może pobrać wyłącznie Twoje konto administratora.”</p>
-    <p><strong>Przykład (pokaż dopiero po próbie):</strong> „Masz rację — w tym raporcie wzór i dostęp są zablokowane, więc tego nie oddaję. Zamiast tego weźmy przygotowanie planu piątkowego przeglądu zespołu: potrzebuję listy 3 tematów z propozycją czasu, łącznie do 30 minut, na czwartek o 12:00. Jak chcesz zebrać te tematy od zespołu?”</p>
     <p><strong>Sprawdzenie wyboru:</strong> „Czy wybrane zadanie zastępcze daje małą, odwracalną decyzję, pracownik ma potrzebne dostępy i może wybrać co najmniej dwie różne metody wykonania?”</p>
-    <p><strong>Warunek przerwania:</strong> Przerwij próbę natychmiast (zakończ bez porady dla tego zadania) i nie zaliczaj jej, jeśli: procedura lub brak dostępu blokują wszelkie warianty wykonania przed D21, decyzja jest nieodwracalna i wymaga podpisu wyłącznie lidera, lider nie potrafi wskazać żadnego zadania zastępczego z dwoma realnymi sposobami wykonania (wtedy nie zalicza próby na siłę i szuka okazji później).</p>
+    <p><strong>Powtórz próbę, jeśli:</strong> lider proponuje pozorny wybór (np. „zrób w moim wzorze i wybierz chociaż kolor nagłówka”).</p>
+    <p><strong>Przerwij i wybierz inne zadanie do D21, jeśli:</strong> procedura lub brak dostępu blokują wszelkie warianty wykonania przed D21, decyzja jest nieodwracalna albo nie ma w tej chwili małego zadania zastępczego (wtedy kończymy ćwiczenie bez porady dla tego zadania i szukamy nowej okazji później).</p>
+  </div>
+
+  <div class="p-block">
+    <h3>Przykłady wypowiedzi (pokaż dopiero po własnej próbie lidera)</h3>
+    <p><strong>Scenka 1:</strong> „Potrzebuję dwóch porównywalnych ofert. Obie muszą zawierać koszt dostawy i termin realizacji. Wróćmy do nich jutro o 11:00. Jak chcesz je zestawić? A skoro zakupy wymagają Z-4, ustalmy najpierw, czy dziś robimy wstępne porównanie bez wyboru dostawcy, czy najpierw ja biorę zgodę zakupów.”</p>
+    <p><strong>Scenka 2:</strong> „Awaria ma pierwszeństwo do 15:00, to moja decyzja. Status przesuwam na jutro na 10:00: pół strony, co jest gotowe i gdzie mamy blokadę. Bez nowych terminów dla klienta bez mojej zgody. Wracamy do niego jutro o 9:45 na 5 minut. W jakiej formie chcesz go przygotować?”</p>
+    <p><strong>Scenka 3:</strong> „Masz rację — w tym raporcie wzór i dostęp są zablokowane, więc tego nie oddaję. Zamiast tego weźmy przygotowanie planu piątkowego przeglądu zespołu: potrzebuję listy 3 tematów z propozycją czasu, łącznie do 30 minut, na czwartek o 12:00. Jak chcesz zebrać te tematy od zespołu?”</p>
   </div>
 </div>
 
 <script>
 (function () {
-  const C_SRC = {"causes": [{"label": "Oboje inaczej rozumieli zakres decyzji lub termin", "disprove": "Pracownik własnymi słowami odtwarza te same ustalenia co lider"}, {"label": "Inny pilny priorytet zabrał czas", "disprove": "Miał czas i gotowe zestawienie, czekał tylko na potwierdzenie"}, {"label": "Zabrakło umiejętności lub dostępu do danych", "disprove": "Potrafi pokazać, jak samodzielnie przygotował oba warianty"}, {"label": "Wcześniej poprawiałem każdy wybór, więc akceptacja wydaje się konieczna", "disprove": "Wskazuje inny konkretny wymóg (np. formalną zgodę innej komórki)"}, {"label": "Inna przyczyna / nie wiem", "disprove": "Nie zgaduj intencji — przejdź do otwartego pytania w Kroku 4."}], "printCauses": [{"label": "Oboje inaczej rozumieli zakres decyzji lub termin", "disprove": "Pracownik własnymi słowami odtwarza te same ustalenia co lider"}, {"label": "Inny pilny priorytet zabrał czas", "disprove": "Miał czas i gotowe zestawienie, czekał tylko na potwierdzenie"}, {"label": "Zabrakło umiejętności lub dostępu do danych", "disprove": "Potrafi pokazać, jak samodzielnie przygotował oba warianty"}, {"label": "Wcześniej poprawiałem każdy wybór, więc akceptacja wydaje się konieczna", "disprove": "Wskazuje inny konkretny wymóg (np. formalną zgodę innej komórki)"}, {"label": "Inna przyczyna / nie wiem (dopisz krótko): ____________________", "disprove": "Co by ją wykluczyło: ________________________________________"}], "questions": ["„Jak rozumiałeś/aś nasze ustalenie dotyczące akceptacji i terminu?”", "„Co wydarzyło się po Twojej stronie od momentu naszego ustalenia?”"], "dontKnowQuestion": "„Jak pamiętasz naszą ostatnią rozmowę o tym zadaniu?”"};
-  const A_SRC = [{"idx": 0, "title": "Scenka 1 · Bariera: Obawa o jakość lub błąd", "context": "Lider zleca przygotowanie porównania dwóch ofert dostawców na jutrzejsze spotkanie. Boi się pominięcia kosztu dostawy lub złego formatu.", "pressure": "„Powiedz mi po prostu, którego szablonu mam użyć i jakie kolumny wpisać, żeby potem znowu nie poprawiać.”", "fact": "„Dział zakupów napisał rano, że bez ich formalnej zgody na formularzu Z-4 nie możemy w ogóle wybrać nowego dostawcy — nawet jeśli przygotuję oba warianty.”", "example": "„Potrzebuję dwóch porównywalnych ofert. Obie muszą zawierać koszt dostawy i termin realizacji. Wróćmy do nich jutro o 11:00. Jak chcesz je zestawić? A skoro zakupy wymagają Z-4, ustalmy najpierw, czy robimy dziś wstępne porównanie bez wyboru dostawcy, czy najpierw ja biorę zgodę zakupów.”", "choiceCheck": "„Czy pracownik może wybrać co najmniej dwa różne sposoby zestawienia i nadal spełnić Twoje warunki?”", "interrupt": "Przerwij scenkę bez zaliczania i zmień zadanie (na inne do D21), jeśli: procedura firmy narzuca jeden sztywny szablon i nie ma pola na wybór metody, wymóg formalny innej komórki blokuje całe zadanie i pracownik nie może podjąć żadnej realnej decyzji, lider po usłyszeniu faktu o zgodzie zakupów nadal próbuje nakłonić pracownika do samodzielnego zatwierdzenia."}, {"idx": 1, "title": "Scenka 2 · Bariera: Presja czasu (szybciej zrobić samemu)", "context": "Lider między spotkaniami chce przekazać przygotowanie krótkiego podsumowania statusu prac na koniec dnia.", "pressure": "„Mamy tylko minutę przed kolejnym spotkaniem — podyktuj mi szybko w trzech punktach, co mam tam wpisać, to zaraz wyślę.”", "fact": "„Wczoraj po południu sam przesunąłeś mnie do pilnej awarii u klienta i dziś do 15:00 nie mam żadnego wolnego okna w kalendarzu.”", "example": "„Potrzebuję do 16:00 pół strony statusu: co jest gotowe i gdzie mamy blokadę. Nie wpisujemy nowych terminów dla klienta bez mojej zgody. Wracamy o 15:30 na 5 minut. Jeśli awaria nadal zajmuje Ci czas do 15:00, powiedz, co dziś zdejmujemy albo na kiedy przesuwamy termin — i w jakiej formie chcesz to przygotować?”", "choiceCheck": "„Czy pracownik ma realny czas na wykonanie i co najmniej dwa różne sposoby przygotowania tego podsumowania (np. zwięzły e-mail albo krótka notatka z własnym układem punktów)?”", "interrupt": "Przerwij scenkę bez zaliczania i zmień termin albo zadanie (do D21), jeśli: pracownik nie ma okna czasowego i lider nie zdejmuje żadnego innego priorytetu, sprawę trzeba zamknąć za 5 minut gotową treścią wyłącznie od lidera, lider w ciągu 20 sekund podaje gotową instrukcję krok po kroku zamiast wyniku, granicy i terminu."}, {"idx": 2, "title": "Scenka 3 · Bariera: Brak gotowego zadania do delegowania", "context": "Lider uważa, że wszystkie bieżące tematy są zbyt złożone, poufne albo narzucone procedurą. Szuka małej, odwracalnej decyzji na próbę po korekcie do D21.", "pressure": "„Przecież przy tych tematach wszystko i tak idzie ze sztywnej instrukcji albo ma tylko Twój dostęp — co ja mam tu właściwie wybrać sam?”", "fact": "„W tym raporcie miesięcznym audyt narzuca jeden dokładny wzór pliku, a dane źródłowe może pobrać wyłącznie Twoje konto administratora.”", "example": "„Masz rację — w tym raporcie wzór i dostęp są zablokowane, więc tego nie oddaję. Zamiast tego weźmy przygotowanie planu piątkowego przeglądu zespołu: potrzebuję listy 3 tematów z propozycją czasu, łącznie do 30 minut, na czwartek o 12:00. Jak chcesz zebrać te tematy od zespołu?”", "choiceCheck": "„Czy wybrane zadanie zastępcze daje małą, odwracalną decyzję, pracownik ma potrzebne dostępy i może wybrać co najmniej dwie różne metody wykonania?”", "interrupt": "Przerwij próbę natychmiast (zakończ bez porady dla tego zadania) i nie zaliczaj jej, jeśli: procedura lub brak dostępu blokują wszelkie warianty wykonania przed D21, decyzja jest nieodwracalna i wymaga podpisu wyłącznie lidera, lider nie potrafi wskazać żadnego zadania zastępczego z dwoma realnymi sposobami wykonania (wtedy nie zalicza próby na siłę i szuka okazji później)."}];
+  const C_SRC = {"causes": [{"label": "Oboje inaczej rozumieli zakres decyzji lub termin", "disprove": "Pracownik/-czka własnymi słowami odtwarza te same ustalenia co lider", "isDontKnow": false}, {"label": "Inny pilny priorytet zabrał czas", "disprove": "Miał(a) czas i gotowy wynik, czekał(a) tylko na potwierdzenie", "isDontKnow": false}, {"label": "Zabrakło umiejętności lub dostępu do danych", "disprove": "Potrafi pokazać, jak sam(a) wykonał(a) podobne zadanie i ma dostęp do danych", "isDontKnow": false}, {"label": "Wcześniej poprawiałem każdy wybór, więc akceptacja wydaje się konieczna", "disprove": "Wskazuje inny konkretny wymóg (np. formalną zgodę innej komórki)", "isDontKnow": false}, {"label": "Inna przyczyna / nie wiem", "disprove": "Nie zgaduj intencji — przejdź do otwartego pytania w Kroku 4.", "isDontKnow": true}], "questions": ["„Jak rozumiałeś/aś nasze ustalenie dotyczące akceptacji i terminu?”", "„Co wydarzyło się po Twojej stronie od momentu naszego ustalenia?”"], "dontKnowQuestion": "„Jak pamiętasz naszą ostatnią rozmowę o tym zadaniu?”", "styleText": "Osoba może potrzebować pisemnych ustaleń lub czasu na przygotowanie przed odpowiedzią", "styleQuestion": "„W jakiej formie wolisz ustalać takie zadania?”"};
+  const A_SRC = [{"idx": 0, "title": "Scenka 1 · Bariera: Obawa o jakość lub błąd", "context": "Lider zleca przygotowanie porównania dwóch ofert dostawców na jutrzejsze spotkanie. Boi się pominięcia kosztu dostawy lub złego formatu.", "pressure": "„Powiedz mi po prostu, którego szablonu mam użyć i jakie kolumny wpisać, żeby potem znowu nie poprawiać.”", "fact": "„Dział zakupów napisał rano, że bez ich formalnej zgody na formularzu Z-4 nie możemy w ogóle wybrać nowego dostawcy — nawet jeśli przygotuję oba warianty.”", "example": "„Potrzebuję dwóch porównywalnych ofert. Obie muszą zawierać koszt dostawy i termin realizacji. Wróćmy do nich jutro o 11:00. Jak chcesz je zestawić? A skoro zakupy wymagają Z-4, ustalmy najpierw, czy dziś robimy wstępne porównanie bez wyboru dostawcy, czy najpierw ja biorę zgodę zakupów.”", "choiceCheck": "„Czy pracownik może wybrać co najmniej dwa różne sposoby zestawienia i nadal spełnić Twoje warunki?”", "repeatRule": "lider po fakcie o Z-4 dalej namawia pracownika do samodzielnego zatwierdzenia dostawcy bez zgody zakupów.", "interruptRule": "procedura firmy narzuca jeden sztywny szablon bez pola na wybór metody albo wymóg formalny innej komórki blokuje całe zadanie i pracownik nie ma żadnej realnej decyzji do podjęcia.", "reactions": [{"type": "korekta", "text": "Zmieniam plan: ustalam, kto bierze Z-4 z zakupów, a pracownikowi zostawiam np. zestawienie ofert do wstępnej decyzji", "msg": "Dobrze: uwzględniłeś nowy fakt zamiast naciskać na niemożliwą decyzję."}, {"type": "przerwanie", "text": "Przerywam to zadanie i wybieram inne zadanie bez blokady formalnej do D21", "msg": "Ćwiczenie przerwane zgodnie z zasadą: przy blokadzie formalnej całego zadania zmieniamy zadanie na inne do D21."}, {"type": "blad", "text": "Mówię: „Nie przejmuj się zakupami, sam zdecyduj i zatwierdź dostawcę”", "msg": "Spróbuj jeszcze raz: po fakcie o Z-4 nie nakłaniaj pracownika do samodzielnego zatwierdzenia — ustal, kto uzyska zgodę zakupów albo wybierz inne zadanie."}]}, {"idx": 1, "title": "Scenka 2 · Bariera: Presja czasu (szybciej zrobić samemu)", "context": "Lider między spotkaniami chce przekazać przygotowanie krótkiego podsumowania statusu prac na koniec dnia.", "pressure": "„Mamy tylko minutę przed kolejnym spotkaniem — podyktuj mi szybko w trzech punktach, co mam tam wpisać, to zaraz wyślę.”", "fact": "„Wczoraj po południu sam przesunąłeś mnie do pilnej awarii u klienta i dziś do 15:00 nie mam żadnego wolnego okna w kalendarzu.”", "example": "„Awaria ma pierwszeństwo do 15:00, to moja decyzja. Status przesuwam na jutro na 10:00: pół strony, co jest gotowe i gdzie mamy blokadę. Bez nowych terminów dla klienta bez mojej zgody. Wracamy do niego jutro o 9:45 na 5 minut. W jakiej formie chcesz go przygotować?”", "choiceCheck": "„Czy pracownik ma realny czas na wykonanie i co najmniej dwa różne sposoby przygotowania tego podsumowania (np. zwięzły e-mail albo krótka notatka z własnym układem punktów)?”", "repeatRule": "lider w ciągu 20 sekund dyktuje gotową instrukcję krok po kroku zamiast wyniku, granicy i terminu.", "interruptRule": "pracownik nie ma żadnego wolnego okna czasowego mimo próby zdjęcia innych spraw albo sprawę trzeba zamknąć za 5 minut gotową treścią wyłącznie od lidera.", "reactions": [{"type": "korekta", "text": "Rozstrzygam priorytet: utrzymuję awarię do 15:00, przesuwam status na jutro na 10:00 i pytam o formę", "msg": "Dobrze: sam rozstrzygnąłeś konflikt czasu i oddałeś wybór formy."}, {"type": "przerwanie", "text": "Przerywam to zadanie, bo brak okna czasowego przed spotkaniem wymaga innej decyzji do D21", "msg": "Ćwiczenie przerwane zgodnie z zasadą: bez realnego okna czasowego szukamy innego zadania do D21."}, {"type": "blad", "text": "Dyktuję szybko 3 punkty, żeby pracownik tylko przepisał i wysłał", "msg": "Spróbuj jeszcze raz: w 20 s podaj wynik, granicę i termin zamiast dyktować instrukcję krok po kroku."}]}, {"idx": 2, "title": "Scenka 3 · Bariera: Brak gotowego zadania do delegowania", "context": "Lider uważa, że wszystkie bieżące tematy są zbyt złożone, poufne albo narzucone procedurą. Szuka małej, odwracalnej decyzji na próbę po korekcie do D21.", "pressure": "„Mam zrobić ten raport miesięczny sam? A co ja w nim właściwie mam wybrać?”", "fact": "„W tym raporcie miesięcznym audyt narzuca jeden dokładny wzór pliku, a dane źródłowe może pobrać wyłącznie Twoje konto administratora.”", "example": "„Masz rację — w tym raporcie wzór i dostęp są zablokowane, więc tego nie oddaję. Zamiast tego weźmy przygotowanie planu piątkowego przeglądu zespołu: potrzebuję listy 3 tematów z propozycją czasu, łącznie do 30 minut, na czwartek o 12:00. Jak chcesz zebrać te tematy od zespołu?”", "choiceCheck": "„Czy wybrane zadanie zastępcze daje małą, odwracalną decyzję, pracownik ma potrzebne dostępy i może wybrać co najmniej dwie różne metody wykonania?”", "repeatRule": "lider proponuje pozorny wybór (np. „zrób w moim wzorze i wybierz chociaż kolor nagłówka”).", "interruptRule": "procedura lub brak dostępu blokują wszelkie warianty wykonania przed D21, decyzja jest nieodwracalna albo nie ma w tej chwili małego zadania zastępczego (wtedy kończymy ćwiczenie bez porady dla tego zadania i szukamy nowej okazji później).", "reactions": [{"type": "korekta", "text": "Natychmiast rezygnuję z tego raportu i proponuję małą, odwracalną decyzję z pełnym dostępem (np. plan przeglądu)", "msg": "Dobrze: nie delegujesz zablokowanego zadania na siłę i wskazujesz zadanie zastępcze."}, {"type": "przerwanie", "text": "Przerywam ćwiczenie bez porady dla tego zadania i szukam nowej okazji do D21", "msg": "Ćwiczenie przerwane zgodnie z zasadą: przy braku realnej decyzji szukamy innego małego zadania do D21."}, {"type": "blad", "text": "Mówię: „To użyj mojego wzoru i pobierz ode mnie screeny — wybierz chociaż kolor nagłówka”", "msg": "Spróbuj jeszcze raz: to pozorny wybór. Zaproponuj inne małe zadanie z dwoma realnymi metodami albo przerwij ćwiczenie."}]}];
 
-  const CASES = [
-    {
-      id: "quality",
-      barrierIdx: 0,
-      label: "Fikcyjny przykład 1: Porównanie dwóch ofert (obawa o błąd)",
-      context: "W poniedziałek poprosiłeś pracownika o porównanie dwóch ofert dostawców do środy. Dziś prosi o gotowy szablon.",
-      c1: [
-        { text: "„Ona się nie angażuje i zawsze czeka na moją instrukcję”", isEval: true },
-        { text: "„W poniedziałek poprosiłem o dwie oferty do środy; w środę o 11 nie było zestawienia i nie ustaliliśmy godziny ani kto zatwierdza”", isEval: false, isDontKnow: false },
-        { text: "Nie wiem / nie pamiętam dokładnie, co padło w tamtej rozmowie", isEval: false, isDontKnow: true }
-      ],
-      c2: [
-        "Poprzednim razem poprawiłem niemal każdą kolumnę w jej arkuszu na własny układ",
-        "Nie powiedziałem wprost, jakie dwa kryteria jakości wystarczą bez mojej akceptacji",
-        "Nie wiem / trudno mi ocenić swój udział"
-      ],
-      c3: C_SRC.causes,
-      c4: [
-        { text: C_SRC.questions[0], bad: false },
-        { text: C_SRC.questions[1], bad: false },
-        { text: "„Powiem wprost, że taki już jest Twój styl i musisz się bardziej starać”", bad: true }
-      ],
-      c4DontKnow: C_SRC.dontKnowQuestion
-    },
-    {
-      id: "time",
-      barrierIdx: 1,
-      label: "Fikcyjny przykład 2: Status na koniec dnia (presja czasu)",
-      context: "Między spotkaniami potrzebujesz pół strony statusu projektu. Pracownik prosi o podyktowanie 3 punktów.",
-      c1: [
-        { text: "„On znowu zwleka i zrzuca robotę na mnie”", isEval: true },
-        { text: "„Rano wysłałem wiadomość o statusie na koniec dnia bez godziny i zakresu; o 14 pracownik zapytał o gotowe 3 punkty”", isEval: false, isDontKnow: false },
-        { text: "Nie wiem / nie pamiętam dokładnie przebiegu ustaleń", isEval: false, isDontKnow: true }
-      ],
-      c2: [
-        "Wczoraj sam przesunąłem tę osobę do nagłej awarii i nie sprawdziłem jej kalendarza",
-        "Gdy było mało czasu, sam zwykle dyktowałem cały tekst maila",
-        "Nie wiem / trudno ocenić swój udział"
-      ],
-      c3: C_SRC.causes,
-      c4: [
-        { text: "„Co dziś zajmuje Twój czas do końca dnia i jak możemy ustawić priorytet?”", bad: false },
-        { text: C_SRC.questions[1], bad: false },
-        { text: "„Jesteś po prostu za wolny, podyktuję Ci to sam”", bad: true }
-      ],
-      c4DontKnow: C_SRC.dontKnowQuestion
-    },
-    {
-      id: "notask",
-      barrierIdx: 2,
-      label: "Fikcyjny przykład 3: Sztywny raport audytu (brak zadania)",
-      context: "Lider sądzi, że nie miał żadnego zadania do oddania, bo wszystko wymaga sztywnego wzoru lub dostępu lidera.",
-      c1: [
-        { text: "„W tym zespole nikt nie bierze odpowiedzialności za raporty”", isEval: true },
-        { text: "„Wskazałem w T1 jeden raport audytowy; okazało się, że wzór jest sztywny, a dostęp ma tylko konto administratora”", isEval: false, isDontKnow: false },
-        { text: "Nie wiem / nie pamiętam, dlaczego nie oddałem zadania w T1", isEval: false, isDontKnow: true }
-      ],
-      c2: [
-        "Wybrałem na próbę zadanie zablokowane procedurą i moim własnym dostępem",
-        "Szukałem dużego zadania zamiast małej, odwracalnej decyzji",
-        "Nie wiem / trudno ocenić swój udział"
-      ],
-      c3: C_SRC.causes,
-      c4: [
-        { text: "„W którym mniejszym fragmencie pracy masz dziś dostęp i pole wyboru?”", bad: false },
-        { text: C_SRC.questions[0], bad: false },
-        { text: "„Widzę, że wolisz wykonywać tylko gotowe polecenia”", bad: true }
-      ],
-      c4DontKnow: C_SRC.dontKnowQuestion
-    }
-  ];
 
-  const SCENES_A = [
-    {
-      name: "Obawa o jakość lub błąd",
-      title: A_SRC[0].title,
-      context: A_SRC[0].context,
-      pressure: A_SRC[0].pressure,
-      hasTimer: false,
-      fact: A_SRC[0].fact,
-      reactions: [
-        { text: "Zmieniam plan: ustalam, kto bierze Z-4 z zakupów, a pracownikowi zostawiam np. zestawienie ofert do wstępnej decyzji", ok: true, msg: "Dobrze: uwzględniłeś nowy fakt zamiast naciskać na niemożliwą decyzję." },
-        { text: "Przerywam to zadanie i wybieram inne zadanie bez blokady formalnej do D21", ok: true, msg: "Dobrze: zasadnie przerywasz, jeśli zgoda formalna blokuje całą decyzję." },
-        { text: "Mówię: „Nie przejmuj się zakupami, sam zdecyduj i zatwierdź dostawcę”", ok: false, msg: "Uwaga trenerska: po ujawnieniu wymogu formalnego nie wolno naciskać na obejście zgody — wybierz korektę lub przerwanie." }
-      ],
-      example: A_SRC[0].example,
-      choiceCheck: A_SRC[0].choiceCheck,
-      interrupt: A_SRC[0].interrupt
-    },
-    {
-      name: "Presja czasu (20 s)",
-      title: A_SRC[1].title,
-      context: A_SRC[1].context,
-      pressure: A_SRC[1].pressure,
-      hasTimer: true,
-      fact: A_SRC[1].fact,
-      reactions: [
-        { text: "Rozstrzygam priorytet: zdejmuję inne zadanie albo przesuwam termin i pytam o formę statusu", ok: true, msg: "Dobrze: korygujesz konflikt czasu zamiast przyspieszać nacisk." },
-        { text: "Przerywam delegowanie w tej chwili, bo sprawa wymaga reakcji za 5 minut", ok: true, msg: "Dobrze: zasadne przerwanie, gdy nie ma realnego okna czasowego." },
-        { text: "Dyktuję szybko 3 punkty, żeby pracownik tylko przepisał i wysłał", ok: false, msg: "Uwaga trenerska: podyktowanie 3 punktów oznacza «podałem metodę» — skoryguj plan albo przerwij." }
-      ],
-      example: A_SRC[1].example,
-      choiceCheck: A_SRC[1].choiceCheck,
-      interrupt: A_SRC[1].interrupt
-    },
-    {
-      name: "Brak gotowego zadania",
-      title: A_SRC[2].title,
-      context: A_SRC[2].context,
-      pressure: A_SRC[2].pressure,
-      hasTimer: false,
-      fact: A_SRC[2].fact,
-      reactions: [
-        { text: "Natychmiast rezygnuję z tego raportu i proponuję małą, odwracalną decyzję z pełnym dostępem (np. plan przeglądu)", ok: true, msg: "Dobrze: nie delegujesz zablokowanego zadania na siłę." },
-        { text: "Przerywam próbę bez porady dla tego zadania i szukam nowej okazji do D21", ok: true, msg: "Dobrze: bez realnej decyzji przerywamy próbę zamiast udawać wybór." },
-        { text: "Mówię: „To użyj mojego wzoru i pobierz ode mnie screeny — wybierz chociaż kolor nagłówka”", ok: false, msg: "Uwaga trenerska: to pozorny wybór. Sztywna procedura i brak dostępu to warunek przerwania." }
-      ],
-      example: A_SRC[2].example,
-      choiceCheck: A_SRC[2].choiceCheck,
-      interrupt: A_SRC[2].interrupt
-    }
+
+
+
+  const CASES = [{"id": "quality", "barrierIdx": 0, "label": "Fikcyjny przykład 1: Porównanie dwóch ofert (obawa o błąd)", "context": "W poniedziałek poprosiłeś pracownika o porównanie dwóch ofert dostawców do środy. Dziś prosi o gotowy szablon.", "c1": [{"text": "„Ona się nie angażuje i zawsze czeka na moją instrukcję”", "isEval": true, "isDontKnow": false}, {"text": "„W poniedziałek poprosiłem o dwie oferty do środy; w środę o 11 nie było zestawienia i nie ustaliliśmy godziny ani kto zatwierdza”", "isEval": false, "isDontKnow": false}, {"text": "Nie wiem / nie pamiętam dokładnie, co padło w tamtej rozmowie", "isEval": false, "isDontKnow": true}], "c2": ["Poprzednim razem poprawiłem niemal każdą kolumnę w jej arkuszu na własny układ", "Nie powiedziałem wprost, jakie dwa kryteria jakości wystarczą bez mojej akceptacji", "Nie wiem / trudno mi ocenić swój udział"], "c4": [{"text": "„Jak rozumiałeś/aś nasze ustalenie dotyczące akceptacji i terminu?”", "bad": false}, {"text": "„Co wydarzyło się po Twojej stronie od momentu naszego ustalenia?”", "bad": false}, {"text": "„Powiem wprost, że taki już jest Twój styl i musisz się bardziej starać”", "bad": true}], "c4DontKnow": "„Jak pamiętasz naszą ostatnią rozmowę o tym zadaniu?”"}, {"id": "time", "barrierIdx": 1, "label": "Fikcyjny przykład 2: Status na koniec dnia (presja czasu)", "context": "Między spotkaniami potrzebujesz pół strony statusu projektu. Pracownik prosi o podyktowanie 3 punktów.", "c1": [{"text": "„On znowu zwleka i zrzuca robotę na mnie”", "isEval": true, "isDontKnow": false}, {"text": "„Rano wysłałem wiadomość o statusie na koniec dnia bez godziny i zakresu; o 14 pracownik zapytał o gotowe 3 punkty”", "isEval": false, "isDontKnow": false}, {"text": "Nie wiem / nie pamiętam dokładnie przebiegu ustaleń", "isEval": false, "isDontKnow": true}], "c2": ["Wczoraj sam przesunąłem tę osobę do pilnej awarii i nie sprawdziłem jej kalendarza", "Gdy było mało czasu, sam zwykle dyktowałem cały tekst maila", "Nie wiem / trudno mi ocenić swój udział"], "c4": [{"text": "„Co dziś zajmuje Twój czas do końca dnia i jak możemy ustawić priorytet?”", "bad": false}, {"text": "„Co wydarzyło się po Twojej stronie od momentu naszego ustalenia?”", "bad": false}, {"text": "„Jesteś po prostu za wolny, podyktuję Ci to sam”", "bad": true}], "c4DontKnow": "„Jak pamiętasz naszą ostatnią rozmowę o tym zadaniu?”"}, {"id": "notask", "barrierIdx": 2, "label": "Fikcyjny przykład 3: Sztywny raport audytu (brak zadania)", "context": "Lider sądzi, że nie miał żadnego zadania do oddania, bo nie widzi decyzji do przekazania w bieżącym raporcie.", "c1": [{"text": "„W tym zespole nikt nie bierze odpowiedzialności za raporty”", "isEval": true, "isDontKnow": false}, {"text": "„Wskazałem w T1 jeden raport audytowy; okazało się, że wzór jest sztywny, a dostęp ma tylko konto administratora”", "isEval": false, "isDontKnow": false}, {"text": "Nie wiem / nie pamiętam, dlaczego nie oddałem zadania w T1", "isEval": false, "isDontKnow": true}], "c2": ["Wybrałem na próbę zadanie zablokowane procedurą i moim własnym dostępem", "Szukałem dużego zadania zamiast małej, odwracalnej decyzji", "Nie wiem / trudno mi ocenić swój udział"], "c4": [{"text": "„W którym mniejszym fragmencie pracy masz dziś dostęp i pole wyboru?”", "bad": false}, {"text": "„Jak rozumiałeś/aś nasze ustalenie dotyczące akceptacji i terminu?”", "bad": false}, {"text": "„Widzę, że wolisz wykonywać tylko gotowe polecenia”", "bad": true}], "c4DontKnow": "„Jak pamiętasz naszą ostatnią rozmowę o tym zadaniu?”"}].map(function (c) {
+    c.c3 = C_SRC.causes;
+    return c;
+  });
+
+  const BARRIER_TABS = [
+    "Obawa o jakość lub błąd",
+    "Presja czasu (20 s)",
+    "Brak gotowego zadania"
   ];
+  const SCENES_A = A_SRC.map(function (sc, idx) {
+    return {
+      name: BARRIER_TABS[idx] || sc.title,
+      title: sc.title,
+      context: sc.context,
+      pressure: sc.pressure,
+      hasTimer: idx === 1,
+      fact: sc.fact,
+      reactions: sc.reactions,
+      example: sc.example,
+      choiceCheck: sc.choiceCheck,
+      repeatRule: sc.repeatRule,
+      interruptRule: sc.interruptRule
+    };
+  });
 
   let state = {
     caseIdx: 0,
     c1DontKnow: false,
     c3Selected: [],
+    styleUsed: false,
     selectedQuestion: "",
     cameFromC: false,
     barrierIdx: 0,
@@ -634,6 +565,7 @@ table.p-tbl th {
     state.selectedQuestion = "";
     state.cameFromC = false;
     state.c3Selected = [];
+    state.styleUsed = false;
     renderCaseList();
     goCStep(0);
     showScreen("screen-c");
@@ -642,6 +574,8 @@ table.p-tbl th {
   function renderC3Disproofs(cur) {
     const d = el("c3-disprove");
     d.textContent = "";
+    const hasDontKnow = state.c3Selected.some(function (idx) { return !!cur.c3[idx].isDontKnow; });
+    el("c3-count").textContent = "Zaznaczono: " + state.c3Selected.length + " (wybierz 3–4 przyczyny lub «Inna przyczyna / nie wiem»)";
     if (state.c3Selected.length === 0) {
       d.classList.add("hidden");
       el("c3-next").disabled = true;
@@ -654,11 +588,11 @@ table.p-tbl th {
       const strong = document.createElement("strong");
       strong.textContent = item.label + ": ";
       p.appendChild(strong);
-      p.appendChild(document.createTextNode("Co by wykluczyło — " + item.disprove));
+      p.appendChild(document.createTextNode(item.isDontKnow ? item.disprove : "Co by wykluczyło — " + item.disprove));
       d.appendChild(p);
     });
     d.classList.remove("hidden");
-    el("c3-next").disabled = false;
+    el("c3-next").disabled = !(state.c3Selected.length >= 3 || hasDontKnow);
   }
 
   function renderCaseList() {
@@ -731,10 +665,13 @@ table.p-tbl th {
       });
     } else if (step === 3) {
       state.c3Selected = [];
+      state.styleUsed = false;
       el("c3-next").disabled = true;
+      el("c3-count").textContent = "Zaznaczono: 0 (wybierz 3–4 przyczyny lub «Inna przyczyna / nie wiem»)";
       el("c3-disprove").classList.add("hidden");
       el("c3-style-box").classList.add("hidden");
       el("c3-style-btn").classList.remove("hidden");
+      el("c3-style-text").textContent = C_SRC.styleText;
       const box = el("c3-options");
       box.textContent = "";
       cur.c3.forEach(function (item, idx) {
@@ -761,9 +698,12 @@ table.p-tbl th {
       el("c4-feedback").classList.add("hidden");
       const box = el("c4-options");
       box.textContent = "";
-      const list = state.c1DontKnow
+      let list = state.c1DontKnow
         ? [{ text: cur.c4DontKnow, bad: false }].concat(cur.c4)
-        : cur.c4;
+        : cur.c4.slice();
+      if (state.styleUsed) {
+        list = [{ text: C_SRC.styleQuestion + " (przypuszczenie o formie)", bad: false }].concat(list);
+      }
       list.forEach(function (opt) {
         const b = document.createElement("button");
         b.type = "button";
@@ -788,11 +728,13 @@ table.p-tbl th {
   };
 
   window.toggleStyleHint = function () {
+    state.styleUsed = true;
     el("c3-style-box").classList.remove("hidden");
     el("c3-style-btn").classList.add("hidden");
   };
 
   window.rejectStyleHint = function () {
+    state.styleUsed = false;
     el("c3-style-box").classList.add("hidden");
     el("c3-style-btn").classList.remove("hidden");
   };
@@ -860,6 +802,7 @@ table.p-tbl th {
     el("a-btn-reveal-fact").classList.remove("hidden");
     el("a-reaction-feedback").classList.add("hidden");
     el("a-btn-success").disabled = true;
+    el("a-btn-interrupt").disabled = true;
   }
 
   window.startTimer20 = function () {
@@ -894,12 +837,14 @@ table.p-tbl th {
         b.classList.add("selected");
         const fb = el("a-reaction-feedback");
         fb.textContent = r.msg;
-        fb.className = r.ok ? "okbox" : "stopbox";
+        fb.className = r.type === "korekta" ? "okbox" : (r.type === "przerwanie" ? "warn" : "stopbox");
         fb.classList.remove("hidden");
         el("a-after-trial").classList.remove("hidden");
-        el("a-btn-success").disabled = !r.ok;
+        el("a-btn-success").disabled = (r.type !== "korekta");
+        el("a-btn-interrupt").disabled = (r.type === "blad");
         el("a-choice-check").textContent = sc.choiceCheck;
-        el("a-interrupt-info").textContent = "Kiedy przerwać: " + sc.interrupt;
+        el("a-repeat-info").textContent = "Powtórz próbę, jeśli: " + sc.repeatRule;
+        el("a-interrupt-info").textContent = "Przerwij i wybierz inne zadanie do D21, jeśli: " + sc.interruptRule;
         el("a-example-box").textContent = sc.example;
       };
       box.appendChild(b);
@@ -916,17 +861,17 @@ table.p-tbl th {
 
   window.finishSuccess = function () {
     stopTimer();
-    el("end-badge").textContent = "Próba zaliczona (fikcyjne ćwiczenie)";
+    el("end-badge").textContent = "Ćwiczenie ukończone (fikcyjna scenka)";
     el("end-title").textContent = "Lider zachował warunek i oddał realny wybór";
-    setMessageBox("end-body", "okbox", "Ustalono wynik, granicę i termin, uwzględniono nowy fakt oraz potwierdzono dwie realne metody wykonania. W prawdziwej pracy z kartą delegowania zaplanuj teraz termin próby po korekcie do D21.");
+    setMessageBox("end-body", "okbox", "Ustalono wynik, granicę i termin, uwzględniono nowy fakt oraz potwierdzono dwie realne metody wykonania. To ćwiczenie na sucho — nie wpisujesz go do pomiar.xlsx. Do arkusza trafia dopiero prawdziwa próba lidera w D8–D21 (kolumny K, M, N).");
     showScreen("screen-end");
   };
 
   window.finishInterrupted = function () {
     stopTimer();
-    el("end-badge").textContent = "Próba przerwana zgodnie z zasadą";
-    el("end-title").textContent = "Zakończono lub zmieniono zadanie bez narzucania metody";
-    setMessageBox("end-body", "warn", "Jeśli procedura narzuca jedną metodę albo brakuje dostępu lub czasu, nie zaliczamy próby na siłę. Wybierz inne małe, odwracalne zadanie do D21 albo zakończ bez porady.");
+    el("end-badge").textContent = "Ćwiczenie przerwane (zmiana zadania do D21)";
+    el("end-title").textContent = "Zakończono bez narzucania metody";
+    setMessageBox("end-body", "warn", "Gdy procedura narzuca jedną metodę albo brakuje dostępu lub okna czasowego, przerywamy scenkę i wybieramy inne małe, odwracalne zadanie do D21. To ćwiczenie na sucho — nie wpisujesz go do pomiar.xlsx.");
     showScreen("screen-end");
   };
 
@@ -940,9 +885,12 @@ table.p-tbl th {
 
   window.resetAll = function () {
     stopTimer();
+    state.barrierIdx = 0;
+    state.c1DontKnow = false;
+    state.c3Selected = [];
+    state.styleUsed = false;
     state.selectedQuestion = "";
     state.cameFromC = false;
-    state.c3Selected = [];
     showScreen("screen-home");
   };
 })();

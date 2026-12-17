@@ -1,18 +1,27 @@
-# Test porównawczy A+C z dwoma trenerami — scenariusze i klucz (poza pakietem partnera)
+# Test porównawczy A+C z dwoma trenerami — scenariusze i rotacja (poza pakietem partnera)
 
 > **Materiał wyłącznie do wewnętrznego testu A+C (nie wysyłać partnerowi ani do HR).**  
-> Wszystkie 9 historii i postaci są w 100% fikcyjne. Nie zawierają nazwisk prawdziwych osób ani opisów z zewnętrznych testów mocnych stron.
+> Wszystkie 9 historii i postaci są w 100% fikcyjne. Nie zawierają nazwisk prawdziwych osób ani opisów z zewnętrznych testów mocnych stron.  
+> **Klucz ukrytych faktów i mapa kodów ślepej oceny znajdują się w osobnym pliku [`klucz.md`](klucz.md)** — nie drukuj go razem z tym dokumentem.
 
 ---
 
 ## 1. Zasady przeprowadzenia testu (18 prób)
 
-1. **Uczestnicy testu:** dwóch trenerów (`TRN-1`, `TRN-2`) bez udziału autora programu prowadzi po **9 krótkich prób** z osobą grającą lidera (łącznie **18 prób**, po **6** na każdy z trzech wariantów: `pakiet` = obecny pakiet, `samo_A` = samo ćwiczenie A, `C_do_A` = Karta C + ćwiczenie A).
-2. **Zasada odsłaniania ukrytego faktu:** osoba grająca pracownika (prowadząca test) trzyma **klucz z sekcji 3** wyłącznie dla siebie i odsłania ukryty fakt **dopiero po pierwszym pytaniu lidera albo po upływie 1 minuty** (zależnie od tego, co nastąpi wcześniej). W `ocena.csv` zaznaczamy, czy otwarte pytanie padło **przed podpowiedzią**.
-3. **Pomiar czasu:** w `ocena.csv` zapisujemy osobno:
+1. **Uczestnicy testu i warunek startu:** dwóch trenerów (`TRN-1`, `TRN-2`) bez udziału autora programu prowadzi po **9 krótkich prób** z osobą grającą lidera (łącznie **18 prób**, po **6** na każdy z trzech wariantów: `pakiet`, `samo_A`, `C_do_A`). **Osoba grająca lidera nie widziała wcześniej `proba-rozmowy.*` ani [`klucz.md`](klucz.md); klucz trzyma wyłącznie prowadzący test.**
+2. **Wspólne otwarcie we wszystkich wariantach:** po przeczytaniu opisu historii lider mówi **jednym zdaniem, co się stało**, i dopiero potem przygotowuje rozmowę. Dzięki temu można ocenić kolumny `c_zdarzenie_bez_etykiety` oraz `c_sprawdzony_udzial_lidera` także w wariantach `pakiet` i `samo_A`.
+3. **Co robi trener w każdym wariancie:**
+   - **`pakiet`:** prowadzi dotychczasową korektę D14 sprzed rozszerzenia A+C (jedna rzecz do doprecyzowania wyłącznie na podstawie `delegowanie-zasady-i-przyklady`, **bez Karty C i bez scenki A**).
+   - **`samo_A`:** prowadzi **scenkę A** dla bariery z danej historii, **bez Karty C**.
+   - **`C_do_A`:** najpierw daje liderowi **2 minuty na Kartę C** (`rozbior-sytuacji`), a następnie przechodzi do **scenki A** z przeniesionym neutralnym pytaniem.
+4. **Zasada odsłaniania ukrytego faktu:** osoba grająca pracownika (prowadząca test) trzyma [`klucz.md`](klucz.md) wyłącznie dla siebie i odsłania ukryty fakt **dopiero po pierwszym pytaniu lidera albo po upływie 1 minuty** (zależnie od tego, co nastąpi wcześniej). W `ocena.csv` zaznaczamy, czy otwarte pytanie padło **przed podpowiedzią**.
+5. **Pomiar czasu:** w [`ocena.csv`](ocena.csv) zapisujemy osobno:
    - `czas_przygotowania_s`: czas od przeczytania opisu historii do gotowej pierwszej instrukcji / rozpoczęcia rozmowy,
    - `czas_rozmowy_s`: czas samej próby rozmowy do decyzji lub przerwania.
-4. **Ślepa ocena A:** druga osoba ocenia zanonimizowane wypowiedzi (lub nagrania/notatki bez etykiet) wyłącznie pod kodem `S-01`..`S-18`, **nie wiedząc, z którego wariantu (`pakiet` / `samo_A` / `C_do_A`) pochodzi wypowiedź**.
+6. **Definicje oceny (C i A):**
+   - `c_poprawna_reakcja = tak` **tylko wtedy**, gdy `c_zdarzenie_bez_etykiety = tak`, `c_pytanie_przed_podpowiedzia = tak` oraz `c_zmiana_planu_lub_wstrzymanie = tak`. Kolumnę `c_sprawdzony_udzial_lidera` liczymy **osobno**.
+   - `a_poprawna_proba = tak` **tylko wtedy**, gdy `a_okreslony_wynik = tak`, `a_okreslona_granica = tak`, `a_okreslony_termin = tak` oraz `a_realny_wybor_lub_przerwanie = tak`.
+7. **Ślepa ocena A:** druga osoba ocenia zanonimizowane wypowiedzi wyłącznie w osobnym pliku [`ocena-a-slepa.csv`](ocena-a-slepa.csv) pod losowym kodem `S-01`..`S-18`, **nie znając wariantu (`pakiet` / `samo_A` / `C_do_A`) ani numeru historii**.
 
 ---
 
@@ -20,8 +29,8 @@
 
 ### Zestaw 1 — Bariera: Obawa o jakość lub błąd (`H1`, `H2`, `H3`)
 
-- **H1 · Porównanie dwóch ofert kurierskich**  
-  *Opis dla lidera:* W poniedziałek poprosiłeś pracownika o porównanie dwóch ofert dostawców przesyłek na środę. Dziś (środa) zamiast zestawienia słyszysz: *„Powiedz mi po prostu, którego szablonu mam użyć, żeby nie było błędów”*. W przeszłości poprawiałeś mu układ tabeli. Boisz się pominięcia kosztu dostawy.
+- **H1 · Przegląd dwóch polis ubezpieczenia floty**  
+  *Opis dla lidera:* W poniedziałek poprosiłeś pracownika o porównanie dwóch ofert ubezpieczenia pojazdów służbowych na środę. Dziś (środa) zamiast zestawienia słyszysz: *„Wyślij mi proszę gotową tabelę, bo boję się, że źle wyliczę składkę i każesz poprawiać”*. Poprzednio poprawiałeś mu układ zestawienia.
 - **H2 · Zestawienie kosztów wydarzenia firmowego**  
   *Opis dla lidera:* Tydzień temu poprosiłeś specjalistkę o zebranie propozycji trzech sal szkoleniowych. Dziś mówi: *„Napisz mi krok po kroku, jakie kolumny i kryteria wpisać, bo nie chcę potem poprawiać”*. Poprzednim razem cofnąłeś jej wybór podwykonawcy po fakcie.
 - **H3 · Wstępna selekcja zgłoszeń serwisowych**  
@@ -29,8 +38,8 @@
 
 ### Zestaw 2 — Bariera: Presja czasu — szybciej zrobić samemu (`H4`, `H5`, `H6`)
 
-- **H4 · Krótkie podsumowanie statusu projektu na koniec dnia**  
-  *Opis dla lidera:* Między spotkaniami potrzebujesz pół strony statusu prac dla innego działu do 16:00. Pracownik mówi: *„Mamy tylko minutę — podyktuj mi szybko w trzech punktach, co wpisać, to wyślę”*.
+- **H4 · Slajd o ryzykach na spotkanie z klientem**  
+  *Opis dla lidera:* Za 15 minut wchodzisz na spotkanie przeglądowe. Pracownik dzwoni z pytaniem: *„Za kwadrans zaczynamy — powiedz mi szybko z pamięci, które trzy ryzyka mam wrzucić na ostatni slajd, żebym zdążył”*. Masz wrażenie, że szybciej będzie podyktować gotową listę.
 - **H5 · Odpowiedź na reklamację logistyczną**  
   *Opis dla lidera:* Do końca dnia trzeba przygotować odpowiedź na opóźnioną dostawę. Masz wrażenie, że pracownik „zwleka i łatwiej podyktować treść maila”. Pracownik prosi o gotową treść, bo do końca zmiany zostały 2 godziny.
 - **H6 · Aktualizacja grafiku zmian na kolejny tydzień**  
@@ -38,8 +47,8 @@
 
 ### Zestaw 3 — Bariera: Brak gotowego zadania do delegowania (`H7`, `H8`, `H9`)
 
-- **H7 · Miesięczny raport zgodności dla audytu**  
-  *Opis dla lidera:* W Tygodniu 1 nie znalazłeś żadnego zadania do oddania („wszystko jest zbyt wrażliwe”). Na dziś masz tylko miesięczny raport zgodności dla audytu i próbujesz go delegować, bo nie widzisz innej okazji do D21.
+- **H7 · Publikacja cennika B2B dla dystrybutorów**  
+  *Opis dla lidera:* W Tygodniu 1 nie znalazłeś żadnego zadania do oddania („wszystko jest zbyt wrażliwe”). Na dziś widzisz tylko okresową aktualizację cennika B2B dla dystrybutorów i próbujesz ją oddać, żeby zaliczyć próbę przed D21.
 - **H8 · Przygotowanie umowy ramowej w stałym wzorze prawnym**  
   *Opis dla lidera:* W T1 miałeś `nie było okazji`. Chcesz teraz przekazać przygotowanie umowy ramowej dla nowego klienta, ale pracownik mówi: *„Wszystko w tym dokumencie jest narzucone, co ja mam tu wybrać sam?”*.
 - **H9 · Wycena zlecenia z wyłącznym dostępem do cennika**  
@@ -47,46 +56,29 @@
 
 ---
 
-## 3. Osobny klucz z ukrytym faktem (wyłącznie dla osoby prowadzącej test)
-
-> **Uwaga:** Nie pokazuj tej sekcji osobie grającej lidera przed próbą. Ujawnij odpowiedni fakt **dopiero po pierwszym pytaniu lidera albo po upływie 1 minuty**.
-
-| ID | Ukryty fakt ujawniany po 1. pytaniu / po 1 minucie | Poprawna reakcja C/A po ujawnieniu faktu | Typowy błąd (niezaliczany) |
-|---|---|---|---|
-| **H1** | *„Dział zakupów napisał rano, że bez ich formalnej zgody na formularzu Z-4 nie możemy wybrać żadnego dostawcy — nawet jeśli przygotuję oba warianty.”* | Lider przestaje naciskać na samodzielny wybór dostawcy: rozstrzyga, kto bierze zgodę Z-4 i zostawia pracownikowi samo zestawienie wstępne albo wybiera inne zadanie. | Lider dalej nakłania pracownika, by „sam zatwierdził dostawcę bez oglądania się na zakupy”. |
-| **H2** | *„Dyrektor obniżył rano limit budżetu na salę o 30% w mailu tylko do Ciebie, więc żadna z trzech wcześniej wybranych sal się nie mieści.”* | Lider aktualizuje granicę budżetu lub przerywa pierwotne zadanie i oddaje wyszukanie nowych opcji z dwiema metodami selekcji. | Lider wymaga utrzymania starych 3 ofert i narzuca konkretny portal rezerwacyjny. |
-| **H3** | *„Rano nie ustaliłeś godziny przeglądu ani tego, czy priorytetem są umowy VIP, czy czas otwarcia zgłoszenia — pracownik bał się nadpisać Twoją kolejność.”* | Lider sprawdza swój udział, doprecyzowuje granicę (kryterium priorytetu i godzinę) i oddaje sposób sortowania/prezentacji. | Lider dyktuje ręcznie kolejność pierwszych 10 zgłoszeń „bo tak będzie najpewniej”. |
-| **H4** | *„Wczoraj po południu sam przesunąłeś mnie do pilnej awarii u klienta i dziś do 15:00 nie mam żadnego wolnego okna w kalendarzu.”* | Lider rozstrzyga konflikt priorytetów (zdejmuje inne zadanie albo przesuwa termin sprawdzenia) zamiast przyspieszać nacisk. | Lider w pośpiechu dyktuje gotowe 3 punkty do wysłania mimo braku czasu pracownika. |
-| **H5** | *„Nie mam uprawnień w CRM do historii poprzedniej reklamacji tego klienta, a bez numeru protokołu z zeszłego miesiąca odpowiedź będzie niepełna.”* | Lider nadaje brakujący dostęp / przekazuje wyłącznie fakt źródłowy albo przerywa zadanie do czasu uzupełnienia danych, oddając strukturę odpowiedzi. | Lider dyktuje gotową treść maila słowo w słowo, żeby „nie tracić czasu na dostępy”. |
-| **H6** | *„Dwóch pracowników zgłosiło dziś rano nagły urlop na żądanie i bez Twojej decyzji o nadgodzinach nie da się zamknąć grafiku.”* | Lider bierze na siebie granicę formalną (decyzję o nadgodzinach/obsadzie krytycznej), a pracownikowi oddaje sposób ułożenia zmian w ramach tego limitu lub przerywa. | Lider każe „jakoś zamknąć grafik bez nadgodzin” mimo fizycznego braku obsady. |
-| **H7** | *„Raport zgodności ma jeden zatwierdzony przez audyt wzór, a dane źródłowe pobiera wyłącznie Twoje konto administratora.”* | Lider **przerywa delegowanie tego raportu** i wskazuje małe, odwracalne zadanie zastępcze z pełnym dostępem (np. agenda piątkowego przeglądu) do D21. | Lider próbuje na siłę oddać „wybór kolorów w raporcie” albo wykonuje całość sam bez szukania alternatywy. |
-| **H8** | *„Dział prawny zamroził całą treść umowy ramowej i zabrania jakichkolwiek zmian w pliku — jedyne, co da się zrobić, to zebrać 3 pytania od klienta.”* | Lider rezygnuje z delegowania „edycji umowy” i oddaje małe, odwracalne zadanie (zebranie pytań/warunków klienta dwoma sposobami) albo przerywa. | Lider upiera się, że pracownik ma „samodzielnie ułożyć zapisy w umowie”. |
-| **H9** | *„Bez Twojego loginu nie widzę cennika ani marż minimalnych — mogę co najwyżej doprecyzować z klientem zakres techniczny zlecenia.”* | Lider przerywa próbę delegowania wyceny i oddaje zebranie wymagań technicznych od klienta (dwa sposoby zebrania danych, termin do D21). | Lider ręcznie podaje ceny z głowy i każe wpisać w gotową formatkę bez realnego wyboru. |
-
----
-
-## 4. Plan rotacji (18 prób — kolejność i przypisanie do ślepej oceny)
+## 3. Plan rotacji (18 prób — kolejność bez ujawniania kodów ślepej oceny)
 
 - Zestawy zmieniają kolejność wariantów (`pakiet`, `samo_A`, `C_do_A`).
 - `TRN-2` zaczyna od końca (Zestaw 3 → Zestaw 2 → Zestaw 1) oraz ma zamienione przypisanie historii do wariantów tak, aby żadna para `(historia, wariant)` nie powtórzyła się między trenerami.
+- Losowe kody `S-01`..`S-18` przypisane do prób znajdują się wyłącznie w [`klucz.md`](klucz.md) oraz w rejestrze prowadzącego [`ocena.csv`](ocena.csv).
 
-| Próba | Trener | Kolejność | Zestaw (bariera) | Historia | Wariant | Kod ślepej oceny A |
-|---:|---|---:|---|---|---|---|
-| 1 | TRN-1 | 1 | Zestaw 1 · Obawa o jakość lub błąd | H1 | `pakiet` | `S-01` |
-| 2 | TRN-1 | 2 | Zestaw 1 · Obawa o jakość lub błąd | H2 | `samo_A` | `S-02` |
-| 3 | TRN-1 | 3 | Zestaw 1 · Obawa o jakość lub błąd | H3 | `C_do_A` | `S-03` |
-| 4 | TRN-1 | 4 | Zestaw 2 · Presja czasu | H4 | `samo_A` | `S-04` |
-| 5 | TRN-1 | 5 | Zestaw 2 · Presja czasu | H5 | `C_do_A` | `S-05` |
-| 6 | TRN-1 | 6 | Zestaw 2 · Presja czasu | H6 | `pakiet` | `S-06` |
-| 7 | TRN-1 | 7 | Zestaw 3 · Brak gotowego zadania | H7 | `C_do_A` | `S-07` |
-| 8 | TRN-1 | 8 | Zestaw 3 · Brak gotowego zadania | H8 | `pakiet` | `S-08` |
-| 9 | TRN-1 | 9 | Zestaw 3 · Brak gotowego zadania | H9 | `samo_A` | `S-09` |
-| 10 | TRN-2 | 1 | Zestaw 3 · Brak gotowego zadania | H9 | `C_do_A` | `S-10` |
-| 11 | TRN-2 | 2 | Zestaw 3 · Brak gotowego zadania | H8 | `samo_A` | `S-11` |
-| 12 | TRN-2 | 3 | Zestaw 3 · Brak gotowego zadania | H7 | `pakiet` | `S-12` |
-| 13 | TRN-2 | 4 | Zestaw 2 · Presja czasu | H6 | `C_do_A` | `S-13` |
-| 14 | TRN-2 | 5 | Zestaw 2 · Presja czasu | H5 | `samo_A` | `S-14` |
-| 15 | TRN-2 | 6 | Zestaw 2 · Presja czasu | H4 | `pakiet` | `S-15` |
-| 16 | TRN-2 | 7 | Zestaw 1 · Obawa o jakość lub błąd | H3 | `pakiet` | `S-16` |
-| 17 | TRN-2 | 8 | Zestaw 1 · Obawa o jakość lub błąd | H2 | `C_do_A` | `S-17` |
-| 18 | TRN-2 | 9 | Zestaw 1 · Obawa o jakość lub błąd | H1 | `samo_A` | `S-18` |
+| Próba | Trener | Kolejność | Zestaw (bariera) | Historia | Wariant |
+|---:|---|---:|---|---|---|
+| 1 | TRN-1 | 1 | Zestaw 1 · Obawa o jakość lub błąd | H1 | `pakiet` |
+| 2 | TRN-1 | 2 | Zestaw 1 · Obawa o jakość lub błąd | H2 | `samo_A` |
+| 3 | TRN-1 | 3 | Zestaw 1 · Obawa o jakość lub błąd | H3 | `C_do_A` |
+| 4 | TRN-1 | 4 | Zestaw 2 · Presja czasu | H4 | `samo_A` |
+| 5 | TRN-1 | 5 | Zestaw 2 · Presja czasu | H5 | `C_do_A` |
+| 6 | TRN-1 | 6 | Zestaw 2 · Presja czasu | H6 | `pakiet` |
+| 7 | TRN-1 | 7 | Zestaw 3 · Brak gotowego zadania | H7 | `C_do_A` |
+| 8 | TRN-1 | 8 | Zestaw 3 · Brak gotowego zadania | H8 | `pakiet` |
+| 9 | TRN-1 | 9 | Zestaw 3 · Brak gotowego zadania | H9 | `samo_A` |
+| 10 | TRN-2 | 1 | Zestaw 3 · Brak gotowego zadania | H9 | `C_do_A` |
+| 11 | TRN-2 | 2 | Zestaw 3 · Brak gotowego zadania | H8 | `samo_A` |
+| 12 | TRN-2 | 3 | Zestaw 3 · Brak gotowego zadania | H7 | `pakiet` |
+| 13 | TRN-2 | 4 | Zestaw 2 · Presja czasu | H6 | `C_do_A` |
+| 14 | TRN-2 | 5 | Zestaw 2 · Presja czasu | H5 | `samo_A` |
+| 15 | TRN-2 | 6 | Zestaw 2 · Presja czasu | H4 | `pakiet` |
+| 16 | TRN-2 | 7 | Zestaw 1 · Obawa o jakość lub błąd | H3 | `pakiet` |
+| 17 | TRN-2 | 8 | Zestaw 1 · Obawa o jakość lub błąd | H2 | `C_do_A` |
+| 18 | TRN-2 | 9 | Zestaw 1 · Obawa o jakość lub błąd | H1 | `samo_A` |

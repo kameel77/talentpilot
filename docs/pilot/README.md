@@ -3,12 +3,12 @@
 Źródłem prawdy dla treści merytorycznych są pliki Markdown i wzorce w katalogu `docs/pilot/`:
 - `docs/pilot/delegowanie.md` — treść kart dwóch prób delegowania (wersje na telefon i do druku), zasady programu, przykład wzorcowy oraz fikcyjne rozmowy treningowe;
 - `docs/pilot/rozbior-sytuacji.md` — treść jednostronicowej Karty C (rozbiór sytuacji przed rozmową na D14 — karta zostaje u lidera);
-- `docs/pilot/proba-rozmowy.md` — treść scenek A dla trenera na D14 (trzy bariery, zmiana założenia, przykład po próbie, realny wybór i warunek przerwania);
+- `docs/pilot/proba-rozmowy.md` — treść scenek A dla trenera na D14 oraz źródło fikcyjnych historii i reakcji do demo offline (`proba-rozmowy.html`);
 - `docs/pilot/raport-hr.md` — treść jednostronicowego raportu decyzji HR na danych fikcyjnych;
 - `docs/pilot/instrukcja-trenera.md` — instrukcja prowadzenia 4-tygodniowego programu, harmonogram i checklista testu na sucho;
 - `docs/pilot/pomiar.xlsx` — wzorcowy arkusz pomiaru klienta zapisany z przeliczonymi wartościami formuł.
 
-Poza pakietem dla partnera znajdują się materiały do wewnętrznego testu z dwoma trenerami w `docs/pilot/test-ac/` (`scenariusze.md`, `ocena.csv`, `wyniki.md`).
+Poza pakietem dla partnera znajdują się materiały do wewnętrznego testu z dwoma trenerami w `docs/pilot/test-ac/` (`scenariusze.md`, `klucz.md`, `ocena.csv`, `ocena-a-slepa.csv`, `wyniki.md`).
 
 Gotowy pakiet dla trenera z firmy partnerskiej znajduje się w katalogu **`docs/pilot/pakiet-trenera/`** (bez plików `.md` ani dokumentacji wewnętrznej TalentPilot).
 
