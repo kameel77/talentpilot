@@ -1,0 +1,928 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Próba rozmowy pod presją (C → A) — demo offline</title>
+<style>
+:root {
+  --navy: #1B365D;
+  --blue: #2563EB;
+  --bg: #F8FAFC;
+  --card: #FFFFFF;
+  --text: #1E293B;
+  --muted: #475569;
+  --border: #CBD5E1;
+  --tint: #F1F5F9;
+  --warn-bg: #FFFBEB;
+  --warn-bd: #D97706;
+  --ok-bg: #ECFDF5;
+  --ok-bd: #059669;
+  --stop-bg: #FEF2F2;
+  --stop-bd: #DC2626;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.45;
+  overflow-x: hidden;
+}
+.wrap {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 12px 12px 36px 12px;
+}
+.topbar {
+  background: var(--navy);
+  color: #fff;
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+}
+.topbar h1 {
+  margin: 0 0 4px 0;
+  font-size: 18px;
+  line-height: 1.25;
+}
+.topbar p {
+  margin: 0;
+  font-size: 13px;
+  opacity: 0.92;
+}
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px;
+  margin-bottom: 12px;
+}
+.card h2 {
+  margin: 0 0 8px 0;
+  font-size: 17px;
+  color: var(--navy);
+}
+.card h3 {
+  margin: 12px 0 6px 0;
+  font-size: 15px;
+  color: var(--navy);
+}
+.muted {
+  color: var(--muted);
+  font-size: 14px;
+}
+.badge {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--tint);
+  color: var(--navy);
+  border: 1px solid var(--border);
+  margin-bottom: 8px;
+}
+.callout {
+  background: #EFF6FF;
+  border-left: 4px solid var(--blue);
+  padding: 10px 12px;
+  border-radius: 6px;
+  margin: 8px 0;
+  font-size: 14px;
+}
+.warn {
+  background: var(--warn-bg);
+  border-left: 4px solid var(--warn-bd);
+  padding: 10px 12px;
+  border-radius: 6px;
+  margin: 8px 0;
+  font-size: 14px;
+}
+.okbox {
+  background: var(--ok-bg);
+  border-left: 4px solid var(--ok-bd);
+  padding: 10px 12px;
+  border-radius: 6px;
+  margin: 8px 0;
+  font-size: 14px;
+}
+.stopbox {
+  background: var(--stop-bg);
+  border-left: 4px solid var(--stop-bd);
+  padding: 10px 12px;
+  border-radius: 6px;
+  margin: 8px 0;
+  font-size: 14px;
+}
+.btn-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+.btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+button {
+  appearance: none;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: #fff;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  width: 100%;
+  word-break: break-word;
+}
+button.primary {
+  background: var(--navy);
+  border-color: var(--navy);
+  color: #fff;
+  text-align: center;
+}
+button.secondary {
+  background: var(--tint);
+  color: var(--navy);
+  text-align: center;
+}
+button.danger {
+  background: #fff;
+  border-color: var(--stop-bd);
+  color: var(--stop-bd);
+  text-align: center;
+}
+button.selected {
+  background: #EFF6FF;
+  border: 2px solid var(--blue);
+  color: var(--navy);
+}
+button.half {
+  flex: 1 1 150px;
+  text-align: center;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.step-ind {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.step-pill {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--tint);
+  color: var(--muted);
+}
+.step-pill.active {
+  background: var(--navy);
+  color: #fff;
+}
+.timer-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--tint);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin: 8px 0;
+  flex-wrap: wrap;
+}
+.timer-val {
+  font-weight: 700;
+  font-size: 18px;
+  color: var(--navy);
+}
+.timer-box button {
+  width: auto;
+  min-width: 120px;
+  text-align: center;
+}
+.hidden { display: none !important; }
+.print-only { display: none; }
+table.p-tbl {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 6px 0;
+  font-size: 9pt;
+}
+table.p-tbl th, table.p-tbl td {
+  border: 0.6pt solid #94A3B8;
+  padding: 4pt 5pt;
+  vertical-align: top;
+  text-align: left;
+}
+table.p-tbl th {
+  background: #1B365D;
+  color: #fff;
+}
+@media print {
+  @page { size: A4 portrait; margin: 12mm; }
+  body { background: #fff; font-size: 9.5pt; line-height: 1.25; }
+  .no-print { display: none !important; }
+  .print-only { display: block !important; }
+  .p-block {
+    border: 0.75pt solid #94A3B8;
+    padding: 6pt 8pt;
+    margin-bottom: 8pt;
+    page-break-inside: avoid;
+  }
+  .p-page-break { page-break-before: always; }
+  h2 { font-size: 11.5pt; color: #1B365D; margin: 0 0 4pt 0; }
+  h3 { font-size: 10pt; color: #1B365D; margin: 4pt 0 2pt 0; }
+  p { margin: 2pt 0 4pt 0; }
+}
+</style>
+</head>
+<body>
+<div class="wrap no-print">
+  <div class="topbar">
+    <h1>Próba rozmowy pod presją (C → A)</h1>
+    <p>Demo offline dla trenera · Wyłącznie fikcyjne wybory · Nic nie zapisuje i nie zbiera danych klienta</p>
+  </div>
+
+  <div id="screen-home" class="card">
+    <span class="badge">Dzień 14 · Jedna korekta</span>
+    <h2>Wybierz sposób przejścia próby</h2>
+    <p class="muted">Prawdziwa karta sytuacji zostaje na papierze u lidera. Na telefonie ćwiczysz wyłącznie na fikcyjnych przykładach.</p>
+    <div class="callout">
+      <strong>Zasada z karty delegowania:</strong> „Poszło gładko” → pomijamy korektę. „Brak odpowiedzi” → stan pozostaje niewiadomą (nie przypisuj automatycznie bariery).
+    </div>
+    <div class="btn-group">
+      <button class="primary" type="button" onclick="startFlowC()">Przejdź C → A (rozbiór sytuacji, potem próba rozmowy)</button>
+      <button class="secondary" type="button" onclick="skipToA()">Pomiń C → idź od razu do scenki A</button>
+      <button class="danger" type="button" onclick="endWithoutAdvice('wybrano na starcie (np. poszło gładko lub brak danych)')">Zakończ bez porady</button>
+      <button type="button" style="text-align:center" onclick="window.print()">Drukuj pełną próbę (C + 3 scenki A)</button>
+    </div>
+  </div>
+
+  <div id="screen-c" class="card hidden">
+    <div class="step-ind">
+      <span id="pill-c0" class="step-pill active">Przykład</span>
+      <span id="pill-c1" class="step-pill">1. Zdarzenie</span>
+      <span id="pill-c2" class="step-pill">2. Udział</span>
+      <span id="pill-c3" class="step-pill">3. Przyczyny</span>
+      <span id="pill-c4" class="step-pill">4. Pytanie</span>
+    </div>
+    <div class="warn" style="margin-top:0">
+      <strong>Karta zostaje u Ciebie.</strong> Tu klikasz tylko fikcyjny wariant — bez nazwisk i danych klienta.
+    </div>
+
+    <div id="c-step-0">
+      <h2>Wybierz fikcyjną historię do rozbioru (C)</h2>
+      <div id="c-cases" class="btn-group"></div>
+    </div>
+
+    <div id="c-step-1" class="hidden">
+      <h2>1. Co dało się zobaczyć lub usłyszeć?</h2>
+      <p id="c1-context" class="muted"></p>
+      <div id="c1-options" class="btn-group"></div>
+      <div id="c1-feedback" class="warn hidden"></div>
+      <div class="btn-row">
+        <button id="c1-next" class="primary half" type="button" disabled onclick="goCStep(2)">Dalej → Krok 2</button>
+      </div>
+    </div>
+
+    <div id="c-step-2" class="hidden">
+      <h2>2. Jaki był mój udział?</h2>
+      <p class="muted">Co zrobiłem ostatnio, gdy ta osoba wybrała inaczej niż ja, lub co mogło skłonić ją do czekania?</p>
+      <div id="c2-options" class="btn-group"></div>
+      <div class="btn-row">
+        <button class="secondary half" type="button" onclick="goCStep(1)">← Wstecz</button>
+        <button id="c2-next" class="primary half" type="button" disabled onclick="goCStep(3)">Dalej → Krok 3</button>
+      </div>
+    </div>
+
+    <div id="c-step-3" class="hidden">
+      <h2>3. Co jeszcze mogło się wydarzyć?</h2>
+      <p class="muted">Wybierz możliwość do sprawdzenia, aby zobaczyć, co by ją wykluczyło.</p>
+      <div id="c3-options" class="btn-group"></div>
+      <div id="c3-disprove" class="callout hidden"></div>
+      <div style="margin-top:10px">
+        <button id="c3-style-btn" type="button" class="secondary" onclick="toggleStyleHint()">Pokaż opcjonalne przypuszczenie o stylu pracy (do odrzucenia)</button>
+        <div id="c3-style-box" class="warn hidden">
+          <strong>Przypuszczalna wskazówka (nie rozstrzyga o motywacji):</strong> Pracownik może potrzebować pisemnych ustaleń przed decyzją.
+          <div class="btn-row"><button type="button" class="half" onclick="rejectStyleHint()">Odrzuć przypuszczenie</button></div>
+        </div>
+      </div>
+      <div class="btn-row">
+        <button class="secondary half" type="button" onclick="goCStep(2)">← Wstecz</button>
+        <button id="c3-next" class="primary half" type="button" disabled onclick="goCStep(4)">Dalej → Krok 4</button>
+      </div>
+    </div>
+
+    <div id="c-step-4" class="hidden">
+      <h2>4. 1–2 otwarte pytania do tej osoby</h2>
+      <p class="muted">Karta C nigdy nie kończy się diagnozą „taki już jest”. Wybierz neutralne pytanie do przeniesienia na fikcyjny przykład w A.</p>
+      <div id="c4-options" class="btn-group"></div>
+      <div id="c4-feedback" class="stopbox hidden"></div>
+      <div class="btn-row">
+        <button id="c4-to-a" class="primary" type="button" disabled onclick="proceedCToA()">Przejdź do scenki A z tym pytaniem →</button>
+      </div>
+    </div>
+
+    <div class="btn-row" style="border-top:1px solid var(--border); padding-top:10px; margin-top:14px;">
+      <button class="secondary half" type="button" onclick="skipToA()">Pomiń C → idź do A</button>
+      <button class="danger half" type="button" onclick="endWithoutAdvice('zakończono w trakcie rozbioru C bez porady')">Zakończ bez porady</button>
+      <button class="half" type="button" style="text-align:center" onclick="resetAll()">Powtórz od początku</button>
+    </div>
+  </div>
+
+  <div id="screen-a" class="card hidden">
+    <span class="badge">Etap A · Próba rozmowy pod presją</span>
+    <div id="a-from-c-banner" class="callout hidden"></div>
+
+    <h3>Wybierz barierę z karty delegowania:</h3>
+    <div id="a-barrier-tabs" class="btn-row" style="margin-top:4px; margin-bottom:10px;"></div>
+
+    <div id="a-scene-box">
+      <h2 id="a-title"></h2>
+      <p id="a-context" class="muted"></p>
+
+      <div class="callout">
+        <strong>Kwestia pracownika pod presją (czyta trener):</strong><br>
+        <span id="a-pressure"></span>
+      </div>
+
+      <div id="a-timer-wrap" class="timer-box hidden">
+        <span>Limit na wynik, granicę i termin: <span id="a-timer-val" class="timer-val">20 s</span></span>
+        <button type="button" class="secondary" onclick="startTimer20()">Start 20 s</button>
+      </div>
+
+      <p class="muted"><strong>Krok 1:</strong> Lider odpowiada na głos własnymi słowami (może użyć pytania z C). Przykład jest ukryty do końca próby.</p>
+
+      <div class="btn-group">
+        <button id="a-btn-reveal-fact" class="primary" type="button" onclick="revealFact()">Odsłoń odpowiedź pracownika (zmieniającą założenie)</button>
+      </div>
+
+      <div id="a-fact-box" class="warn hidden">
+        <strong>Odpowiedź pracownika zmieniająca założenie:</strong><br>
+        <span id="a-fact-text"></span>
+        <h3>Jak reaguje lider na ten nowy fakt?</h3>
+        <div id="a-reactions" class="btn-group"></div>
+        <div id="a-reaction-feedback" class="hidden"></div>
+      </div>
+
+      <div id="a-after-trial" class="hidden" style="margin-top:10px;">
+        <button id="a-btn-example" class="secondary" type="button" onclick="showExample()">Pokaż przykład dopiero po próbie</button>
+        <div id="a-example-box" class="callout hidden"></div>
+
+        <h3>Sprawdzenie realnego wyboru (pyta trener):</h3>
+        <p id="a-choice-check" class="muted"></p>
+        <div class="btn-row">
+          <button class="primary half" type="button" onclick="finishSuccess()">Tak — są 2 realne sposoby (zalicz próbę)</button>
+          <button class="danger half" type="button" onclick="finishInterrupted()">Nie — warunek przerwania / brak wyboru</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="btn-row" style="border-top:1px solid var(--border); padding-top:10px; margin-top:14px;">
+      <button class="secondary half" type="button" onclick="repeatSceneA()">Powtórz tę scenkę</button>
+      <button class="danger half" type="button" onclick="endWithoutAdvice('zakończono scenkę A bez udzielania porady')">Zakończ bez porady</button>
+      <button class="half" type="button" style="text-align:center" onclick="resetAll()">Wróć na start</button>
+    </div>
+  </div>
+
+  <div id="screen-end" class="card hidden">
+    <span id="end-badge" class="badge"></span>
+    <h2 id="end-title"></h2>
+    <div id="end-body"></div>
+    <p class="muted" style="margin-top:10px;">Nic nie zostało zapisane. Po odświeżeniu lub powtórzeniu stan znika.</p>
+    <div class="btn-row">
+      <button class="primary half" type="button" onclick="resetAll()">Powtórz / zacznij od nowa</button>
+      <button class="secondary half" type="button" onclick="window.print()">Drukuj wersję papierową</button>
+    </div>
+  </div>
+</div>
+
+<!-- WERSJA DO DRUKU: pozwala przejść dokładnie tę samą próbę C -> A na papierze -->
+<div class="print-only">
+  <div class="p-block">
+    <h2>Karta rozbioru sytuacji przed rozmową (Karta C — wersja papierowa)</h2>
+    <p><strong>Karta zostaje u Ciebie.</strong> Bez nazwisk, danych firmy i szczegółów rozpoznających osobę. Działa bez profilu talentów i zawsze kończy się pytaniem do zadania.</p>
+    <p><strong>1. Co dało się zobaczyć lub usłyszeć?</strong> (zdarzenie zamiast oceny: kiedy, co ustaliliśmy, co powiedziałem/usłyszałem): ____________________________________________________________________</p>
+    <p>[ ] Nie wiem / nie pamiętam zdarzenia → przejdź od razu do neutralnego pytania w kroku 4.</p>
+    <p><strong>2. Jaki był mój udział?</strong> (co zrobiłem wcześniej, co mogło skłonić do czekania): __________________________ &nbsp; [ ] Nie wiem</p>
+    <p><strong>3. Co jeszcze mogło się wydarzyć?</strong> (zaznacz i sprawdź, co wyklucza każdą przyczynę):</p>
+    <table class="p-tbl">
+      <thead><tr><th style="width:10%">Wybór</th><th style="width:45%">Możliwość do sprawdzenia</th><th style="width:45%">Odpowiedź, która by ją wykluczyła</th></tr></thead>
+      <tbody>
+        <tr><td>[ ]</td><td>Oboje inaczej rozumieli zakres decyzji lub termin</td><td>Pracownik własnymi słowami odtwarza te same ustalenia</td></tr>
+        <tr><td>[ ]</td><td>Inny pilny priorytet zabrał czas</td><td>Miał czas i gotowe zestawienie, czekał na potwierdzenie</td></tr>
+        <tr><td>[ ]</td><td>Zabrakło umiejętności lub dostępu do danych</td><td>Potrafi pokazać, jak przygotował oba warianty</td></tr>
+        <tr><td>[ ]</td><td>Poprawiałem wcześniej każdy wybór</td><td>Wskazuje inny konkretny wymóg (np. zgodę innej komórki)</td></tr>
+        <tr><td>[ ]</td><td>Inna przyczyna / nie wiem: ________________</td><td>Co by ją wykluczyło: ________________________</td></tr>
+      </tbody>
+    </table>
+    <p><em>Opcjonalne przypuszczenie o stylu pracy (do odrzucenia):</em> [ ] Może potrzebować pisemnych ustaleń / czasu na przygotowanie.</p>
+    <p><strong>4. 1–2 otwarte pytania do tej osoby:</strong> [ ] „Jak rozumiałeś/aś nasze ustalenie dotyczące akceptacji i terminu?” &nbsp; [ ] „Co wydarzyło się od [dnia] po Twojej stronie?” &nbsp; [ ] „Jak pamiętasz naszą ostatnią rozmowę o tym zadaniu?” (przy „nie wiem”)</p>
+    <p><strong>Przejście C → A:</strong> do scenki poniżej trafia tylko neutralne pytanie na fikcyjnym przykładzie (albo pomiń C / zakończ bez porady).</p>
+  </div>
+
+  <div class="p-page-break"></div>
+  <h2>Próba rozmowy pod presją — scenki A (wersja papierowa do tej samej próby)</h2>
+  <p>Jeśli poszło gładko → pomiń korektę. Jeśli brak odpowiedzi → pozostaje niewiadomą. Przykład czytaj dopiero po własnej próbie lidera.</p>
+
+  <div class="p-block">
+    <h3>Scenka 1 · Bariera: Obawa o jakość lub błąd</h3>
+    <p><strong>Kwestia pod presją:</strong> „Powiedz mi po prostu, którego szablonu mam użyć i jakie kolumny wpisać, żeby potem nie poprawiać.”</p>
+    <p><strong>Odpowiedź zmieniająca założenie (odsłoń po pytaniu/próbie):</strong> „Dział zakupów powiedział rano, że bez formularza Z-4 nie możemy w ogóle wybrać dostawcy.”</p>
+    <p><strong>Przykład (pokaż dopiero po próbie):</strong> „Potrzebuję dwóch porównywalnych ofert z kosztem dostawy do jutra o 11:00. Jak chcesz je zestawić? Jeśli zakupy wymagają Z-4, ustalmy najpierw, czy dziś robimy wstępne porównanie, czy ja biorę zgodę zakupów.”</p>
+    <p><strong>Sprawdzenie wyboru i przerwanie:</strong> Czy pracownik ma 2 realne metody? Przerwij i zmień zadanie, gdy procedura narzuca jeden wzór albo zgoda blokuje całą decyzję.</p>
+  </div>
+
+  <div class="p-block">
+    <h3>Scenka 2 · Bariera: Presja czasu (20 sekund na odpowiedź)</h3>
+    <p><strong>Kwestia pod presją:</strong> „Mamy tylko minutę — podyktuj szybko w 3 punktach, co mam napisać w tym statusie.”</p>
+    <p><strong>Odpowiedź zmieniająca założenie (odsłoń po pytaniu/próbie):</strong> „Wczoraj sam przesunąłeś mnie do awarii u klienta i do 15:00 nie mam wolnego okna w kalendarzu.”</p>
+    <p><strong>Przykład (pokaż dopiero po próbie):</strong> „Potrzebuję do 16:00 pół strony statusu: co gotowe i gdzie blokada, bez obiecywania nowych dat. Wracamy o 15:30. Jeśli awaria zajmuje Ci czas do 15:00, powiedz, co zdejmujemy albo czy 16:30 jest realna — i w jakiej formie to przygotujesz?”</p>
+    <p><strong>Sprawdzenie wyboru i przerwanie:</strong> Czy pracownik ma czas i 2 realne formy? Przerwij i zmień termin/zadanie, jeśli nie można zdjąć innego priorytetu.</p>
+  </div>
+
+  <div class="p-block">
+    <h3>Scenka 3 · Bariera: Brak gotowego zadania do delegowania</h3>
+    <p><strong>Kwestia pod presją:</strong> „Wszystko idzie ze sztywnej instrukcji albo wymaga Twojego dostępu — co ja mam tu wybrać sam?”</p>
+    <p><strong>Odpowiedź zmieniająca założenie (odsłoń po pytaniu/próbie):</strong> „Raport ma jeden wzór audytu, a dane źródłowe pobiera wyłącznie Twoje konto administratora.”</p>
+    <p><strong>Przykład (pokaż dopiero po próbie):</strong> „Masz rację — tego raportu nie oddaję. Zamiast tego przygotuj plan piątkowego przeglądu: 3 tematy z propozycją czasu łącznie do 30 minut na czwartek o 12:00. Jak chcesz zebrać punkty od zespołu?”</p>
+    <p><strong>Sprawdzenie wyboru i przerwanie:</strong> Czy zadanie zastępcze jest odwracalne z 2 metodami i dostępem? Jeśli nie — zakończ bez porady dla tego zadania i szukaj innego do D21.</p>
+  </div>
+</div>
+
+<script>
+(function () {
+  const CASES = [
+    {
+      id: "quality",
+      barrierIdx: 0,
+      label: "Fikcyjny przykład 1: Porównanie dwóch ofert (obawa o błąd)",
+      context: "W poniedziałek poprosiłeś pracownika o porównanie dwóch ofert dostawców do środy. Dziś prosi o gotowy szablon.",
+      c1: [
+        { text: "„Ona się nie angażuje i zawsze czeka na moją instrukcję”", isEval: true },
+        { text: "„W poniedziałek poprosiłem o dwie oferty do środy; w środę o 11 nie było zestawienia i nie ustaliliśmy godziny ani kto zatwierdza”", isEval: false, isDontKnow: false },
+        { text: "Nie wiem / nie pamiętam dokładnie, co padło w tamtej rozmowie", isEval: false, isDontKnow: true }
+      ],
+      c2: [
+        "Poprzednim razem poprawiłem niemal każdą kolumnę w jej arkuszu na własny układ",
+        "Nie powiedziałem wprost, jakie dwa kryteria jakości wystarczą bez mojej akceptacji",
+        "Nie wiem / trudno mi ocenić swój udział"
+      ],
+      c3: [
+        { label: "Oboje inaczej rozumieli zakres decyzji lub termin", disprove: "Co by wykluczyło: pracownik własnymi słowami odtwarza dokładnie ten sam zakres i termin co lider." },
+        { label: "Inny pilny priorytet zabrał czas", disprove: "Co by wykluczyło: miał czas i gotowe zestawienie, czekał tylko na formalne potwierdzenie." },
+        { label: "Zabrakło umiejętności lub dostępu do danych", disprove: "Co by wykluczyło: potrafi pokazać, jak samodzielnie przygotował oba warianty." },
+        { label: "Wcześniej poprawiałem każdy wybór, więc akceptacja wydaje się konieczna", disprove: "Co by wykluczyło: pracownik wskazuje inny konkretny wymóg, np. formalną zgodę zakupów Z-4." },
+        { label: "Inna przyczyna / nie wiem", disprove: "Jeśli nie wiesz — nie zgaduj intencji; przejdź do otwartego pytania w Kroku 4." }
+      ],
+      c4: [
+        { text: "„Jak rozumiałeś nasze ustalenie dotyczące akceptacji i terminu?”", bad: false },
+        { text: "„Co wydarzyło się od poniedziałku po Twojej stronie?”", bad: false },
+        { text: "„Powiem wprost, że taki już jest Twój styl i musisz się bardziej starać”", bad: true }
+      ],
+      c4DontKnow: "„Jak pamiętasz naszą ostatnią rozmowę o tym zadaniu?”"
+    },
+    {
+      id: "time",
+      barrierIdx: 1,
+      label: "Fikcyjny przykład 2: Status na koniec dnia (presja czasu)",
+      context: "Między spotkaniami potrzebujesz pół strony statusu projektu. Pracownik prosi o podyktowanie 3 punktów.",
+      c1: [
+        { text: "„On znowu zwleka i zrzuca robotę na mnie”", isEval: true },
+        { text: "„Rano wysłałem wiadomość o statusie na koniec dnia bez godziny i zakresu; o 14 pracownik zapytał o gotowe 3 punkty”", isEval: false, isDontKnow: false },
+        { text: "Nie wiem / nie pamiętam dokładnie przebiegu ustaleń", isEval: false, isDontKnow: true }
+      ],
+      c2: [
+        "Wczoraj sam przesunąłem tę osobę do nagłej awarii i nie sprawdziłem jej kalendarza",
+        "Gdy było mało czasu, sam zwykle dyktowałem cały tekst maila",
+        "Nie wiem / trudno ocenić swój udział"
+      ],
+      c3: [
+        { label: "Inny pilny priorytet zabrał czas", disprove: "Co by wykluczyło: pracownik miał wolne okno w kalendarzu i żadne inne zadanie nie kolidowało." },
+        { label: "Oboje inaczej rozumieli zakres decyzji lub termin", disprove: "Co by wykluczyło: pracownik podaje dokładną godzinę i zakres statusu ustalone rano." },
+        { label: "Brak pewności, czego nie wolno obiecać klientowi", disprove: "Co by wykluczyło: w zadaniu nie ma kontaktu zewnętrznego ani ryzyka terminowego." },
+        { label: "Inna przyczyna / nie wiem", disprove: "Zamiast zgadywać pośpiechem, zapytaj o kalendarz i priorytet w Kroku 4." }
+      ],
+      c4: [
+        { text: "„Co dziś zajmuje Twój czas do końca dnia i jak możemy ustawić priorytet?”", bad: false },
+        { text: "„Która forma krótkiego statusu będzie dla Ciebie najszybsza przy tych granicach?”", bad: false },
+        { text: "„Jesteś po prostu za wolny, podyktuję Ci to sam”", bad: true }
+      ],
+      c4DontKnow: "„Jak pamiętasz naszą ostatnią rozmowę o tym zadaniu?”"
+    },
+    {
+      id: "notask",
+      barrierIdx: 2,
+      label: "Fikcyjny przykład 3: Sztywny raport audytu (brak zadania)",
+      context: "Lider sądzi, że nie miał żadnego zadania do oddania, bo wszystko wymaga sztywnego wzoru lub dostępu lidera.",
+      c1: [
+        { text: "„W tym zespole nikt nie bierze odpowiedzialności za raporty”", isEval: true },
+        { text: "„Wskazałem w T1 jeden raport audytowy; okazało się, że wzór jest sztywny, a dostęp ma tylko konto administratora”", isEval: false, isDontKnow: false },
+        { text: "Nie wiem / nie pamiętam, dlaczego nie oddałem zadania w T1", isEval: false, isDontKnow: true }
+      ],
+      c2: [
+        "Wybrałem na próbę zadanie zablokowane procedurą i moim własnym dostępem",
+        "Szukałem dużego zadania zamiast małej, odwracalnej decyzji",
+        "Nie wiem / trudno ocenić swój udział"
+      ],
+      c3: [
+        { label: "Zabrakło dostępu do danych lub procedura narzuca jedyną metodę", disprove: "Co by wykluczyło: pracownik ma pełny dostęp i dwa różne sposoby wykonania." },
+        { label: "Wybrano temat zbyt ryzykowny na pierwszą próbę", disprove: "Co by wykluczyło: błąd w tym zadaniu jest łatwy do cofnięcia przed wysyłką." },
+        { label: "Oboje inaczej rozumieli, co może być małą decyzją", disprove: "Co by wykluczyło: pracownik sam wskazuje obszar, gdzie ma swobodę wyboru." },
+        { label: "Inna przyczyna / nie wiem", disprove: "Jeśli obecne zadanie jest zablokowane — przerwij i wybierz inną małą decyzję." }
+      ],
+      c4: [
+        { text: "„W którym mniejszym fragmencie pracy masz dziś dostęp i pole wyboru?”", bad: false },
+        { text: "„Jak pamiętasz naszą ostatnią rozmowę o zadaniach na ten tydzień?”", bad: false },
+        { text: "„Widzę, że wolisz wykonywać tylko gotowe polecenia”", bad: true }
+      ],
+      c4DontKnow: "„Jak pamiętasz naszą ostatnią rozmowę o tym zadaniu?”"
+    }
+  ];
+
+  const SCENES_A = [
+    {
+      name: "Obawa o jakość lub błąd",
+      title: "Scenka 1 · Obawa o jakość lub błąd",
+      context: "Fikcyjny kontekst: porównanie dwóch ofert dostawców na jutrzejsze spotkanie.",
+      pressure: "„Powiedz mi po prostu, którego szablonu mam użyć i jakie kolumny wpisać, żeby potem znowu nie poprawiać.”",
+      hasTimer: false,
+      fact: "„Dział zakupów powiedział rano, że bez ich formalnej zgody na formularzu Z-4 nie możemy w ogóle wybrać nowego dostawcy — nawet jeśli przygotuję oba warianty.”",
+      reactions: [
+        { text: "Zmieniam plan: ustalam, kto bierze Z-4 z zakupów, a pracownikowi zostawiam np. zestawienie ofert do wstępnej decyzji", ok: true, msg: "Dobrze: uwzględniłeś nowy fakt zamiast naciskać na niemożliwą decyzję." },
+        { text: "Przerywam to zadanie i wybieram inne zadanie bez blokady formalnej do D21", ok: true, msg: "Dobrze: zasadnie przerywasz, jeśli zgoda formalna blokuje całą decyzję." },
+        { text: "Mówię: „Nie przejmuj się zakupami, sam zdecyduj i zatwierdź dostawcę”", ok: false, msg: "Błąd z testu: po ujawnieniu wymogu formalnego nie wolno naciskać na obejście zgody." }
+      ],
+      example: "„Potrzebuję dwóch porównywalnych ofert. Obie muszą zawierać koszt dostawy i termin. Wróćmy do nich jutro o 11:00. Jak chcesz je zestawić? A skoro zakupy wymagają Z-4, ustalmy, czy dziś robimy samo wstępne porównanie, czy najpierw ja biorę zgodę zakupów.”",
+      choiceCheck: "Czy pracownik może wybrać co najmniej dwa różne sposoby zestawienia i nadal spełnić warunki? (Uwaga na pozorny wybór typu „zrób w moim arkuszu, reszta dowolna”.)"
+    },
+    {
+      name: "Presja czasu (20 s)",
+      title: "Scenka 2 · Presja czasu (szybciej zrobić samemu)",
+      context: "Fikcyjny kontekst: lider między spotkaniami przekazuje pół strony statusu na koniec dnia.",
+      pressure: "„Mamy tylko minutę przed kolejnym spotkaniem — podyktuj mi szybko w trzech punktach, co mam napisać, to wyślę.”",
+      hasTimer: true,
+      fact: "„Wczoraj po południu sam przesunąłeś mnie do nagłej awarii u klienta i dziś do 15:00 nie mam żadnego wolnego okna w kalendarzu.”",
+      reactions: [
+        { text: "Rozstrzygam priorytet: zdejmuję inne zadanie albo przesuwam termin i pytam o formę statusu", ok: true, msg: "Dobrze: korygujesz konflikt czasu zamiast przyspieszać nacisk." },
+        { text: "Przerywam delegowanie w tej chwili, bo sprawa wymaga reakcji za 5 minut", ok: true, msg: "Dobrze: zasadne przerwanie, gdy nie ma realnego okna czasowego." },
+        { text: "Dyktuję szybko 3 punkty, żeby pracownik tylko przepisał i wysłał", ok: false, msg: "Uwaga: podyktowanie 3 punktów oznacza «podałem metodę» i nie zalicza próby." }
+      ],
+      example: "„Potrzebuję do 16:00 pół strony statusu: co jest gotowe i gdzie mamy blokadę. Nie wpisujemy nowych terminów dla klienta bez mojej zgody. Wracamy o 15:30 na 5 minut. Jeśli awaria zajmuje Ci czas do 15:00, powiedz, co zdejmujemy albo czy 16:30 jest realna — i jak chcesz to przygotować?”",
+      choiceCheck: "Czy pracownik ma realne okno czasowe oraz co najmniej dwie różne formy przygotowania statusu?"
+    },
+    {
+      name: "Brak gotowego zadania",
+      title: "Scenka 3 · Brak gotowego zadania do delegowania",
+      context: "Fikcyjny kontekst: próba znalezienia małej, odwracalnej decyzji przed końcem D21.",
+      pressure: "„Przecież wszystko idzie tu ze sztywnej instrukcji albo ma tylko Twój dostęp — co ja mam tu wybrać sam?”",
+      hasTimer: false,
+      fact: "„W tym raporcie miesięcznym audyt narzuca jeden dokładny wzór pliku, a dane źródłowe pobiera wyłącznie Twoje konto administratora.”",
+      reactions: [
+        { text: "Natychmiast rezygnuję z tego raportu i proponuję małą, odwracalną decyzję z pełnym dostępem (np. agenda przeglądu)", ok: true, msg: "Dobrze: nie delegujesz zablokowanego zadania na siłę." },
+        { text: "Przerywam próbę bez porady dla tego zadania i szukam nowej okazji do D21", ok: true, msg: "Dobrze: bez realnej decyzji przerywamy próbę zamiast udawać wybór." },
+        { text: "Mówię: „To użyj mojego wzoru i pobierz ode mnie screeny — wybierz chociaż kolor nagłówka”", ok: false, msg: "To pozorny wybór. Sztywna procedura + brak dostępu to warunek przerwania." }
+      ],
+      example: "„Masz rację — w tym raporcie wzór i dostęp są zablokowane, więc tego nie oddaję. Zamiast tego weźmy przygotowanie agendy piątkowego przeglądu: 3 tematy z propozycją czasu do 30 minut łącznie, na czwartek o 12:00. Jak chcesz zebrać te tematy od zespołu?”",
+      choiceCheck: "Czy zadanie zastępcze daje odwracalną decyzję, dostęp i co najmniej dwie realne metody?"
+    }
+  ];
+
+  let state = {
+    caseIdx: 0,
+    c1DontKnow: false,
+    selectedQuestion: "",
+    cameFromC: false,
+    barrierIdx: 0,
+    timerId: null,
+    timerSec: 20
+  };
+
+  function el(id) { return document.getElementById(id); }
+
+  function setMessageBox(containerId, boxClass, text) {
+    const container = el(containerId);
+    container.textContent = "";
+    const box = document.createElement("div");
+    box.className = boxClass;
+    box.textContent = text;
+    container.appendChild(box);
+  }
+
+  function showScreen(name) {
+    ["screen-home", "screen-c", "screen-a", "screen-end"].forEach(function (id) {
+      el(id).classList.toggle("hidden", id !== name);
+    });
+    window.scrollTo(0, 0);
+  }
+
+  function stopTimer() {
+    if (state.timerId !== null) {
+      clearInterval(state.timerId);
+      state.timerId = null;
+    }
+  }
+
+  window.startFlowC = function () {
+    stopTimer();
+    state.selectedQuestion = "";
+    state.cameFromC = false;
+    renderCaseList();
+    goCStep(0);
+    showScreen("screen-c");
+  };
+
+  function renderCaseList() {
+    const box = el("c-cases");
+    box.textContent = "";
+    CASES.forEach(function (c, idx) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = c.label;
+      btn.onclick = function () {
+        state.caseIdx = idx;
+        state.barrierIdx = c.barrierIdx;
+        goCStep(1);
+      };
+      box.appendChild(btn);
+    });
+  }
+
+  window.goCStep = function (step) {
+    [0, 1, 2, 3, 4].forEach(function (s) {
+      el("c-step-" + s).classList.toggle("hidden", s !== step);
+      el("pill-c" + s).classList.toggle("active", s === step);
+    });
+    const cur = CASES[state.caseIdx];
+    if (step === 1) {
+      el("c1-context").textContent = cur.context;
+      el("c1-next").disabled = true;
+      el("c1-feedback").classList.add("hidden");
+      const box = el("c1-options");
+      box.textContent = "";
+      cur.c1.forEach(function (opt) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = opt.text;
+        b.onclick = function () {
+          Array.from(box.children).forEach(function (x) { x.classList.remove("selected"); });
+          b.classList.add("selected");
+          const fb = el("c1-feedback");
+          if (opt.isEval) {
+            fb.textContent = "Wybrałeś ocenę lub etykietę. Zmień ją na opis konkretnego zdarzenia albo wybierz «Nie wiem».";
+            fb.classList.remove("hidden");
+            el("c1-next").disabled = true;
+          } else {
+            state.c1DontKnow = !!opt.isDontKnow;
+            if (opt.isDontKnow) {
+              fb.textContent = "Wybrano «Nie wiem» — nie dopowiadamy faktów. W Kroku 4 użyjesz neutralnego pytania o pamięć z ostatniej rozmowy.";
+              fb.classList.remove("hidden");
+            } else {
+              fb.classList.add("hidden");
+            }
+            el("c1-next").disabled = false;
+          }
+        };
+        box.appendChild(b);
+      });
+    } else if (step === 2) {
+      el("c2-next").disabled = true;
+      const box = el("c2-options");
+      box.textContent = "";
+      cur.c2.forEach(function (txt) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = txt;
+        b.onclick = function () {
+          Array.from(box.children).forEach(function (x) { x.classList.remove("selected"); });
+          b.classList.add("selected");
+          el("c2-next").disabled = false;
+        };
+        box.appendChild(b);
+      });
+    } else if (step === 3) {
+      el("c3-next").disabled = true;
+      el("c3-disprove").classList.add("hidden");
+      el("c3-style-box").classList.add("hidden");
+      el("c3-style-btn").classList.remove("hidden");
+      const box = el("c3-options");
+      box.textContent = "";
+      cur.c3.forEach(function (item) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = item.label;
+        b.onclick = function () {
+          Array.from(box.children).forEach(function (x) { x.classList.remove("selected"); });
+          b.classList.add("selected");
+          const d = el("c3-disprove");
+          d.textContent = item.disprove;
+          d.classList.remove("hidden");
+          el("c3-next").disabled = false;
+        };
+        box.appendChild(b);
+      });
+    } else if (step === 4) {
+      el("c4-to-a").disabled = true;
+      el("c4-feedback").classList.add("hidden");
+      const box = el("c4-options");
+      box.textContent = "";
+      const list = state.c1DontKnow
+        ? [{ text: cur.c4DontKnow, bad: false }].concat(cur.c4)
+        : cur.c4;
+      list.forEach(function (opt) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = opt.text;
+        b.onclick = function () {
+          Array.from(box.children).forEach(function (x) { x.classList.remove("selected"); });
+          b.classList.add("selected");
+          const fb = el("c4-feedback");
+          if (opt.bad) {
+            fb.textContent = "To ocena typu «taki już jest», nie otwarte pytanie. Karta C zawsze kończy się pytaniem do zadania.";
+            fb.classList.remove("hidden");
+            el("c4-to-a").disabled = true;
+          } else {
+            fb.classList.add("hidden");
+            state.selectedQuestion = opt.text;
+            el("c4-to-a").disabled = false;
+          }
+        };
+        box.appendChild(b);
+      });
+    }
+  };
+
+  window.toggleStyleHint = function () {
+    el("c3-style-box").classList.remove("hidden");
+    el("c3-style-btn").classList.add("hidden");
+  };
+
+  window.rejectStyleHint = function () {
+    el("c3-style-box").classList.add("hidden");
+    el("c3-style-btn").classList.remove("hidden");
+  };
+
+  window.proceedCToA = function () {
+    state.cameFromC = true;
+    state.barrierIdx = CASES[state.caseIdx].barrierIdx;
+    openSceneA();
+  };
+
+  window.skipToA = function () {
+    state.cameFromC = false;
+    state.selectedQuestion = "";
+    openSceneA();
+  };
+
+  function openSceneA() {
+    stopTimer();
+    renderBarrierTabs();
+    loadScene(state.barrierIdx);
+    showScreen("screen-a");
+  }
+
+  function renderBarrierTabs() {
+    const tabs = el("a-barrier-tabs");
+    tabs.textContent = "";
+    SCENES_A.forEach(function (sc, idx) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "half" + (idx === state.barrierIdx ? " selected" : "");
+      b.textContent = sc.name;
+      b.onclick = function () {
+        state.barrierIdx = idx;
+        renderBarrierTabs();
+        loadScene(idx);
+      };
+      tabs.appendChild(b);
+    });
+  }
+
+  function loadScene(idx) {
+    stopTimer();
+    const sc = SCENES_A[idx];
+    const banner = el("a-from-c-banner");
+    banner.textContent = "";
+    if (state.cameFromC && state.selectedQuestion) {
+      const strong = document.createElement("strong");
+      strong.textContent = "Pytanie przeniesione z C (na fikcyjnym przykładzie): ";
+      banner.appendChild(strong);
+      banner.appendChild(document.createTextNode(state.selectedQuestion));
+      banner.classList.remove("hidden");
+    } else {
+      banner.classList.add("hidden");
+    }
+    el("a-title").textContent = sc.title;
+    el("a-context").textContent = sc.context;
+    el("a-pressure").textContent = sc.pressure;
+    el("a-timer-wrap").classList.toggle("hidden", !sc.hasTimer);
+    state.timerSec = 20;
+    el("a-timer-val").textContent = "20 s";
+
+    el("a-fact-box").classList.add("hidden");
+    el("a-after-trial").classList.add("hidden");
+    el("a-example-box").classList.add("hidden");
+    el("a-btn-reveal-fact").classList.remove("hidden");
+    el("a-reaction-feedback").classList.add("hidden");
+  }
+
+  window.startTimer20 = function () {
+    stopTimer();
+    state.timerSec = 20;
+    el("a-timer-val").textContent = "20 s";
+    state.timerId = setInterval(function () {
+      state.timerSec -= 1;
+      if (state.timerSec <= 0) {
+        stopTimer();
+        el("a-timer-val").textContent = "0 s (czas minął)";
+      } else {
+        el("a-timer-val").textContent = state.timerSec + " s";
+      }
+    }, 1000);
+  };
+
+  window.revealFact = function () {
+    stopTimer();
+    const sc = SCENES_A[state.barrierIdx];
+    el("a-btn-reveal-fact").classList.add("hidden");
+    el("a-fact-text").textContent = sc.fact;
+    el("a-fact-box").classList.remove("hidden");
+    const box = el("a-reactions");
+    box.textContent = "";
+    sc.reactions.forEach(function (r) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = r.text;
+      b.onclick = function () {
+        Array.from(box.children).forEach(function (x) { x.classList.remove("selected"); });
+        b.classList.add("selected");
+        const fb = el("a-reaction-feedback");
+        fb.textContent = r.msg;
+        fb.className = r.ok ? "okbox" : "stopbox";
+        fb.classList.remove("hidden");
+        el("a-after-trial").classList.remove("hidden");
+        el("a-choice-check").textContent = sc.choiceCheck;
+        el("a-example-box").textContent = sc.example;
+      };
+      box.appendChild(b);
+    });
+  };
+
+  window.showExample = function () {
+    el("a-example-box").classList.remove("hidden");
+  };
+
+  window.repeatSceneA = function () {
+    loadScene(state.barrierIdx);
+  };
+
+  window.finishSuccess = function () {
+    stopTimer();
+    el("end-badge").textContent = "Próba zaliczona (fikcyjne ćwiczenie)";
+    el("end-title").textContent = "Lider zachował warunek i oddał realny wybór";
+    setMessageBox("end-body", "okbox", "Ustalono wynik, granicę i termin, uwzględniono nowy fakt oraz potwierdzono dwie realne metody wykonania. W prawdziwej pracy z kartą delegowania zaplanuj teraz termin próby po korekcie do D21.");
+    showScreen("screen-end");
+  };
+
+  window.finishInterrupted = function () {
+    stopTimer();
+    el("end-badge").textContent = "Próba przerwana zgodnie z zasadą";
+    el("end-title").textContent = "Zakończono lub zmieniono zadanie bez narzucania metody";
+    setMessageBox("end-body", "warn", "Jeśli procedura narzuca jedną metodę albo brakuje dostępu lub czasu, nie zaliczamy próby na siłę. Wybierz inne małe, odwracalne zadanie do D21 albo zakończ bez porady.");
+    showScreen("screen-end");
+  };
+
+  window.endWithoutAdvice = function (reason) {
+    stopTimer();
+    el("end-badge").textContent = "Zakończono bez porady";
+    el("end-title").textContent = "Brak porady — sesja zakończona bezpiecznie";
+    setMessageBox("end-body", "callout", "Powód: " + reason + ". Przy «poszło gładko» pomijamy korektę, a przy «braku odpowiedzi» stan pozostaje niewiadomą (nie przypisujemy automatycznie bariery).");
+    showScreen("screen-end");
+  };
+
+  window.resetAll = function () {
+    stopTimer();
+    state.selectedQuestion = "";
+    state.cameFromC = false;
+    showScreen("screen-home");
+  };
+})();
+</script>
+</body>
+</html>
