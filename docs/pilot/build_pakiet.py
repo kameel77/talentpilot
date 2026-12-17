@@ -1264,27 +1264,41 @@ def _strip_md_quotes(text: str) -> str:
     return text
 
 
+def _plain_md_text(text: str) -> str:
+    text = clean_md_inline_text(text)
+    return text.replace("`", "").replace("**", "").replace("*", "").strip()
+
+
 def _parse_c_and_a_sources() -> tuple[dict, list[dict]]:
     c_md = (PILOT_DIR / "rozbior-sytuacji.md").read_text(encoding="utf-8")
     a_md = (PILOT_DIR / "proba-rozmowy.md").read_text(encoding="utf-8")
 
     c_blocks = parse_markdown_blocks(c_md)
-    c_causes: list[dict[str, str]] = []
+    c_causes_print: list[dict[str, str]] = []
+    c_causes_interactive: list[dict[str, str]] = []
     for blk in c_blocks:
         if blk.kind == "table":
             _, _, rows = blk.data  # type: ignore[misc]
             for row in rows:
                 if len(row) >= 3:
-                    cause = clean_md_inline_text(row[1]).replace("**", "").replace("*", "").strip()
-                    disprove = clean_md_inline_text(row[2]).replace("**", "").replace("*", "").strip()
-                    c_causes.append({"label": cause, "disprove": disprove})
+                    cause = _plain_md_text(row[1])
+                    disprove = _plain_md_text(row[2])
+                    c_causes_print.append({"label": cause, "disprove": disprove})
+                    if "inna przyczyna" in cause.lower() or "____" in cause:
+                        c_causes_interactive.append({
+                            "label": "Inna przyczyna / nie wiem",
+                            "disprove": "Nie zgaduj intencji — przejdź do otwartego pytania w Kroku 4.",
+                        })
+                    else:
+                        c_causes_interactive.append({"label": cause, "disprove": disprove})
 
     q_matches = re.findall(r"-\s+`\[ \]`(?:\s+\*\([^)]+\)\*)?\s+\*(„[^”]+”)\*", c_md)
     c_questions = q_matches[:2]
     c_q_dont_know = q_matches[2] if len(q_matches) > 2 else "„Jak pamiętasz naszą ostatnią rozmowę o tym zadaniu?”"
 
     c_data = {
-        "causes": c_causes,
+        "causes": c_causes_interactive,
+        "printCauses": c_causes_print,
         "questions": c_questions,
         "dontKnowQuestion": c_q_dont_know,
     }
@@ -1297,18 +1311,18 @@ def _parse_c_and_a_sources() -> tuple[dict, list[dict]]:
     parsed_scenes: list[dict[str, object]] = []
     for idx, sec in enumerate(scenes_raw):
         title_line = sec.splitlines()[0].lstrip("#").strip()
-        title_clean = re.sub(r"^\d+\.\s*", "", title_line)
+        title_clean = _plain_md_text(re.sub(r"^\d+\.\s*", "", title_line))
         ctx_m = re.search(r"-\s+\*\*Fikcyjny kontekst:\*\*\s*(.+)", sec)
-        ctx = ctx_m.group(1).strip() if ctx_m else ""
-        quotes = [_strip_md_quotes(q) for q in re.findall(r"^\s*>\s*(.+)$", sec, flags=re.MULTILINE)]
+        ctx = _plain_md_text(ctx_m.group(1)) if ctx_m else ""
+        quotes = [_plain_md_text(_strip_md_quotes(q)) for q in re.findall(r"^\s*>\s*(.+)$", sec, flags=re.MULTILINE)]
         pressure = quotes[0] if len(quotes) > 0 else ""
         fact = quotes[1] if len(quotes) > 1 else ""
         example = quotes[2] if len(quotes) > 2 else ""
         choice_m = re.search(r"4\.\s+\*\*Sprawdzenie realnego wyboru\*\*[^\n]*\n\s*-\s+\*(„[^”]+”)\*", sec)
-        choice_q = choice_m.group(1) if choice_m else ""
+        choice_q = _plain_md_text(choice_m.group(1)) if choice_m else ""
         int_m = re.search(r"5\.\s+\*\*Warunek przerwania próby:\*\*\n((?:\s*-\s+.+\n?)+)", sec)
         interrupt_text = " ".join(
-            re.sub(r"^\s*-\s+", "", ln).strip()
+            _plain_md_text(re.sub(r"^\s*-\s+", "", ln))
             for ln in (int_m.group(1).splitlines() if int_m else [])
         )
         parsed_scenes.append({
@@ -1332,7 +1346,7 @@ def build_demo_html() -> None:
 
     c_rows_html = "".join(
         f"<tr><td>[ ]</td><td>{html_mod.escape(row['label'])}</td><td>{html_mod.escape(row['disprove'])}</td></tr>"
-        for row in c_src["causes"]
+        for row in c_src["printCauses"]
     )
     c_qs_html = " &nbsp; ".join(
         f"[ ] {html_mod.escape(q)}" for q in c_src["questions"]
@@ -1739,8 +1753,9 @@ table.p-tbl th {
         <button id="a-btn-example" class="secondary" type="button" onclick="showExample()">Pokaż przykład dopiero po próbie</button>
         <div id="a-example-box" class="callout hidden"></div>
 
-        <h3>Sprawdzenie realnego wyboru (pyta trener):</h3>
+        <h3>Sprawdzenie realnego wyboru i warunek przerwania:</h3>
         <p id="a-choice-check" class="muted"></p>
+        <p id="a-interrupt-info" class="muted"></p>
         <div class="btn-row">
           <button id="a-btn-success" class="primary half" type="button" onclick="finishSuccess()">Tak — są 2 realne sposoby (zalicz próbę)</button>
           <button class="danger half" type="button" onclick="finishInterrupted()">Nie — warunek przerwania / brak wyboru</button>
@@ -1885,7 +1900,8 @@ __A_PRINT_BLOCKS_HTML__
         { text: "Mówię: „Nie przejmuj się zakupami, sam zdecyduj i zatwierdź dostawcę”", ok: false, msg: "Uwaga trenerska: po ujawnieniu wymogu formalnego nie wolno naciskać na obejście zgody — wybierz korektę lub przerwanie." }
       ],
       example: A_SRC[0].example,
-      choiceCheck: A_SRC[0].choiceCheck
+      choiceCheck: A_SRC[0].choiceCheck,
+      interrupt: A_SRC[0].interrupt
     },
     {
       name: "Presja czasu (20 s)",
@@ -1900,7 +1916,8 @@ __A_PRINT_BLOCKS_HTML__
         { text: "Dyktuję szybko 3 punkty, żeby pracownik tylko przepisał i wysłał", ok: false, msg: "Uwaga trenerska: podyktowanie 3 punktów oznacza «podałem metodę» — skoryguj plan albo przerwij." }
       ],
       example: A_SRC[1].example,
-      choiceCheck: A_SRC[1].choiceCheck
+      choiceCheck: A_SRC[1].choiceCheck,
+      interrupt: A_SRC[1].interrupt
     },
     {
       name: "Brak gotowego zadania",
@@ -1915,7 +1932,8 @@ __A_PRINT_BLOCKS_HTML__
         { text: "Mówię: „To użyj mojego wzoru i pobierz ode mnie screeny — wybierz chociaż kolor nagłówka”", ok: false, msg: "Uwaga trenerska: to pozorny wybór. Sztywna procedura i brak dostępu to warunek przerwania." }
       ],
       example: A_SRC[2].example,
-      choiceCheck: A_SRC[2].choiceCheck
+      choiceCheck: A_SRC[2].choiceCheck,
+      interrupt: A_SRC[2].interrupt
     }
   ];
 
@@ -2225,6 +2243,7 @@ __A_PRINT_BLOCKS_HTML__
         el("a-after-trial").classList.remove("hidden");
         el("a-btn-success").disabled = !r.ok;
         el("a-choice-check").textContent = sc.choiceCheck;
+        el("a-interrupt-info").textContent = "Kiedy przerwać: " + sc.interrupt;
         el("a-example-box").textContent = sc.example;
       };
       box.appendChild(b);
