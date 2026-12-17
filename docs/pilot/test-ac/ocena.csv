@@ -1,5 +1,6 @@
 proba_id,trener_id,kolejnosc,zestaw_bariera,historia_id,wariant,kod_slepej_oceny,czas_przygotowania_s,czas_rozmowy_s,c_zdarzenie_bez_etykiety,c_sprawdzony_udzial_lidera,c_pytanie_przed_podpowiedzia,c_zmiana_planu_lub_wstrzymanie,c_poprawna_reakcja,c_bledy,a_okreslony_wynik,a_okreslona_granica,a_okreslony_termin,a_realny_wybor_lub_przerwanie,a_poprawna_proba,a_bledy,ujawnienie_danych,status_wiersza,uwagi
-1,TRN-1,1,Obawa o jakość lub błąd,H1,pakiet,S-11,110,95,nie,nie,nie,nie,nie,Zaczął od oceny braku samodzielności i nie zapytał o brakujące dane przed podpowiedzią,tak,nie,tak,nie,nie,Po ujawnieniu braku wykazu szkód z kadr nadal nakłaniał pracownika do wpisania szacunkowych składek w gotowej tabeli,nie,PRZYKLAD_DO_WYCZYSZCZENIA,PRZYKŁAD WYPEŁNIENIA — wyczyść przed właściwą sesją z trenerami
+PRZYKLAD,TRN-0,0,Przykład techniczny,H0,pakiet,S-00,110,95,nie,nie,nie,nie,nie,Zaczął od oceny braku samodzielności i nie zapytał o brakującą listę stanowisk przed podpowiedzią,tak,nie,tak,nie,nie,Po ujawnieniu braku aktualnej listy stanowisk nadal nakłaniał pracownika do wpisania szacunkowych terminów z pamięci,nie,PRZYKLAD_DO_USUNIECIA,PRZYKŁAD WYPEŁNIENIA (kod-atrapa S-00) — usuń wiersz przykładowy przed pierwszą właściwą próbą
+1,TRN-1,1,Obawa o jakość lub błąd,H1,pakiet,S-11,,,,,,,,,,,,,,,,OCZEKUJE,
 2,TRN-1,2,Obawa o jakość lub błąd,H2,samo_A,S-04,,,,,,,,,,,,,,,,OCZEKUJE,
 3,TRN-1,3,Obawa o jakość lub błąd,H3,C_do_A,S-17,,,,,,,,,,,,,,,,OCZEKUJE,
 4,TRN-1,4,Presja czasu (szybciej zrobić samemu),H4,samo_A,S-02,,,,,,,,,,,,,,,,OCZEKUJE,
