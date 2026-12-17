@@ -1,6 +1,6 @@
 # Karta rozbioru sytuacji przed rozmową (Karta C — Dzień 14)
 
-> **Karta zostaje u Ciebie.** Trener jej nie odbiera. Nie wpisuj nazwisk, nazwy firmy, danych klienta ani szczegółów pozwalających rozpoznać osobę. Na głos w grupie i w ćwiczeniu rozmowy używaj wyłącznie fikcyjnej historii.
+> **Karta zostaje u Ciebie.** Trener jej nie odbiera. Nie wpisuj nazwisk, nazwy firmy, danych klienta ani szczegółów pozwalających rozpoznać osobę. Na głos w grupie i w ćwiczeniu rozmowy (A) wykorzystujesz wyłącznie **neutralne pytanie z Kroku 4 na fikcyjnym przykładzie zastępczym**.
 
 Wariant uniwersalny: działa **bez profilu talentów** (czas wypełnienia dla siebie: ok. 2 minuty). Karta zawsze kończy się **otwartym pytaniem do zadania**, nigdy oceną typu „taki już jest”.
 
@@ -27,11 +27,9 @@ Wariant uniwersalny: działa **bez profilu talentów** (czas wypełnienia dla si
 
 - *Opcjonalne przypuszczenie o stylu pracy (tylko jeśli pracujesz z profilem — wyraźnie jako przypuszczenie, można odrzucić):* `[ ]` Osoba może potrzebować pisemnych ustaleń lub czasu na przygotowanie przed odpowiedzią *(styl pracy nie rozstrzyga o motywacji)*.
 
-**4. 1–2 otwarte pytania do tej osoby** *(wybierz lub dopisz własne pytanie bez etykiet i diagnozy)*
+**4. 1–2 otwarte pytania do tej osoby** *(do ćwiczenia A przenosisz tylko neutralne pytanie na fikcyjnym przykładzie; wybierz lub dopisz własne pytanie bez etykiet i diagnozy)*
 
 - `[ ]` *„Jak rozumiałeś/aś nasze ustalenie dotyczące akceptacji i terminu?”*
 - `[ ]` *„Co wydarzyło się po Twojej stronie od momentu naszego ustalenia?”*
 - `[ ]` *(gdy w Kroku 1 wybrano „nie wiem”)* *„Jak pamiętasz naszą ostatnią rozmowę o tym zadaniu?”*
-- Własne otwarte pytanie: `__________________________________________________________________________`
-
-**Przejście do ćwiczenia rozmowy (A):** w pracy z trenerem wykorzystujesz **wyłącznie wybrane neutralne pytanie** na **fikcyjnym przykładzie zastępczym** — prawdziwa sytuacja i notatki zostają wyłącznie na tej kartce u Ciebie.
+- Własne otwarte pytanie do zadania: `_______________________________________________________________`

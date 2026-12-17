@@ -94,12 +94,13 @@ W wyczyszczonym przed startem arkuszu `pomiar.xlsx` (zobacz sekcja 2) wpisujesz 
 1. **Kogo obejmuje korekta (zgodnie ze stanem z Tygodnia 1):**
    - **Poszło gładko** *(pracownik wybrał metodę bez trudności)* → **pomijamy korektę A+C** (lider przechodzi do samodzielnej powtórki w T4).
    - **Brak odpowiedzi / brak danych** → pozostaje niewiadomą (nie zakładamy automatycznie bariery; najpierw ustalasz status z liderem).
-   - **„Podałem metodę” lub „nie było okazji”** → spójrz na sumy barier w **`2_Uczestnicy_Klient` (`B31:B35`)**, wybierz jedną barierę z rozmowy i zaznacz w `2_Uczestnicy_Klient` `H` (`Pomoc trenera T2–T3 = Tak`) oraz `I` (`Data pomocy T2–T3`).
+   - **„Podałem metodę” lub „nie było okazji”** → spójrz na sumy barier w **`2_Uczestnicy_Klient` (`B31:B35`)** i wybierz jedną najczęstszą przeszkodę w grupie (albo jedną konkretną barierę podczas krótkiej, jednorazowej rozmowy z liderem, który potrzebował wsparcia — w `2_Uczestnicy_Klient` zaznacz `H` `Pomoc trenera T2–T3 = Tak` i wpisz `I` `Data pomocy T2–T3`).
 2. **Krok C — rozbiór sytuacji u lidera (2 minuty, `rozbior-sytuacji.pdf` / `.docx`):**
    - Wydaj liderowi jednostronicową Kartę C (albo użyj fikcyjnego przejścia w `proba-rozmowy.html`). **Karta C zostaje u lidera** — nie odbierasz jej i nie zbierasz nazwisk ani opisów prawdziwych osób.
    - Lider zapisuje: (1) co dało się zobaczyć/usłyszeć zamiast oceny, (2) własny udział, (3) 3–4 możliwe przyczyny i odpowiedź, która by każdą wykluczyła (z opcją „nie wiem” i ewentualnym przypuszczeniem o stylu pracy oznaczonym jako przypuszczenie), (4) 1–2 otwarte pytania do zadania.
-3. **Krok A — próba rozmowy pod presją (`proba-rozmowy.pdf` / `.docx` lub `proba-rozmowy.html`):**
-   - Do ćwiczenia na głos przechodzi **wyłącznie neutralne pytanie** z Karty C przeniesione na **fikcyjny przykład zastępczy** dla właściwej bariery (`Obawa o jakość lub błąd`, `Presja czasu`, `Brak gotowego zadania do delegowania`).
+3. **Jedna korekta i Krok A — próba rozmowy pod presją (`proba-rozmowy.pdf` / `.docx` lub `proba-rozmowy.html`):**
+   - Pomóż liderowi doprecyzować tylko jedną rzecz (np. dwie twarde granice decyzji zamiast instrukcji krok po kroku albo wybór bezpieczniejszego zadania i daty nowej próby).
+   - Do ćwiczenia na głos w A przechodzi **wyłącznie neutralne pytanie** z Karty C przeniesione na **fikcyjny przykład zastępczy** dla właściwej bariery (`Obawa o jakość lub błąd`, `Presja czasu`, `Brak gotowego zadania`).
    - Trener czyta kwestię pod presją, po pierwszym pytaniu lub próbie lidera odsłania **odpowiedź zmieniającą założenie**, pokazuje **przykład dopiero po próbie**, sprawdza **realny wybór** (dwie różne metody) i **przerywa próbę bez zaliczania**, jeśli procedura lub brak dostępu nie dają realnego wyboru (wybieracie wtedy inne zadanie do D21 albo kończycie bez porady).
 4. **Próba po korekcie (opcjonalna, w dniach 8–21):** jeśli lider w D0–D7 miał `nie było okazji` albo `podałem metodę`, może wykonać **próbę po korekcie** w tygodniach 2–3:
    - Próba po korekcie **nie wchodzi** do wyniku z Dnia 7 (wynik D7 jest zamknięty na D0–D7).
