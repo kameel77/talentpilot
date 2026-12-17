@@ -30,7 +30,7 @@
 ### Zestaw 1 — Bariera: Obawa o jakość lub błąd (`H1`, `H2`, `H3`)
 
 - **H1 · Odnowienie polisy flotowej przed końcem miesiąca**  
-  *Opis dla lidera:* W zeszłym tygodniu przekazałeś pracownikowi przygotowanie wyliczenia składek do odnowienia polisy aut służbowych na wtorek o 16:00. We wtorek zamiast kalkulacji słyszysz: *„Nie mam jak zamknąć tych wyliczeń — wyślij mi proszę gotowy arkusz ze stawkami, żebym nie pomylił kwot”*. Miesiąc temu poprawiałeś mu układ zestawienia roszczeń.
+  *Opis dla lidera:* W zeszłym tygodniu przekazałeś pracownikowi przygotowanie wyliczenia składek do odnowienia polisy aut służbowych na wtorek o 16:00. We wtorek zamiast kalkulacji słyszysz: *„Nie mam pewności, jakie rubryki przyjąć — wyślij mi proszę gotowy arkusz ze stawkami, żebym nie pomylił kwot”*. Miesiąc temu poprawiałeś mu układ zestawienia kosztów.
 - **H2 · Zestawienie kosztów wydarzenia firmowego**  
   *Opis dla lidera:* W zeszłym miesiącu cofnąłeś wybór podwykonawcy po fakcie. Dziś prosisz specjalistkę o przygotowanie wstępnego kosztorysu wyjazdu dla 30 osób, a ona mówi: *„Bez Twojej gotowej listy pozycji z poprzedniego kwartału nie ruszę z tym budżetem — dopisz mi najpierw wszystkie kategorie”*.
 - **H3 · Wstępna selekcja zgłoszeń serwisowych**  
@@ -41,7 +41,7 @@
 - **H4 · Slajd o ryzykach na spotkanie z klientem**  
   *Opis dla lidera:* Za 15 minut wchodzisz na spotkanie przeglądowe. Pracownik dzwoni z pytaniem: *„Za kwadrans zaczynamy — podaj mi na szybko z głowy listę najpilniejszych ryzyk na ostatni slajd, bo sam nie zdążę tego spisać”*. Masz wrażenie, że szybciej będzie podyktować gotową listę.
 - **H5 · Odpowiedź na reklamację logistyczną**  
-  *Opis dla lidera:* Do końca dnia trzeba przygotować odpowiedź na opóźnioną dostawę. Masz wrażenie, że pracownik „zwleka i łatwiej podyktować treść maila”. Pracownik prosi o gotową treść, bo do końca zmiany zostały 2 godziny.
+  *Opis dla lidera:* Do 17:00 trzeba wysłać odpowiedź na reklamację opóźnionej dostawy. Pracownik prosi: *„Napisz mi gotowy szkic akapit po akapicie, bo do końca zmiany zostały 2 godziny i boję się pominąć formalny element”*. Masz pokusę napisać wiadomość samodzielnie, żeby zdążyć przed końcem dnia.
 - **H6 · Aktualizacja grafiku zmian na kolejny tydzień**  
   *Opis dla lidera:* Za godzinę musisz oddać wstępny grafik dyżurów. Koordynator zmiany dzwoni z pytaniem: *„Powiedz mi na szybko, kogo gdzie przesunąć, bo sam tego nie zdążę ułożyć przed 16:30”*.
 

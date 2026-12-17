@@ -1,6 +1,6 @@
 # Wyniki wspólnego testu A+C (szablon + przykładowe wypełnienie)
 
-> **Poza pakietem dla partnera.** Plik zbiera wyniki 18 prób (2 trenerów × 9 prób, po 6 na wariant: `pakiet`, `samo_A`, `C_do_A`) na podstawie [`ocena.csv`](ocena.csv) oraz ślepej oceny A z [`ocena-a-slepa.csv`](ocena-a-slepa.csv) (po złączeniu po `kod_slepej_oceny` dopiero po zakończeniu oceny). **Do końcowej decyzji liczy się wyłącznie ślepa ocena z `ocena-a-slepa.csv`** (kolumny `a_*` w `ocena.csv` służą wyłącznie do końcowego złączenia danych po `kod_slepej_oceny`).  
+> **Poza pakietem dla partnera.** Plik zbiera wyniki 18 prób (2 trenerów × 9 prób, po 6 na wariant: `pakiet`, `samo_A`, `C_do_A`) na podstawie [`ocena.csv`](ocena.csv) oraz ślepej oceny A z [`ocena-a-slepa.csv`](ocena-a-slepa.csv) (po złączeniu po `kod_slepej_oceny` dopiero po zakończeniu oceny). **Dla kryteriów A do końcowej decyzji liczy się wyłącznie ślepa ocena z `ocena-a-slepa.csv`** (kolumny `a_*` w `ocena.csv` służą tylko do końcowego złączenia po `kod_slepej_oceny`); kryteria C, czasy i ujawnienie danych pochodzą z `ocena.csv`.  
 > **Uwaga:** sekcja 1 poniżej zawiera **jedno próbne wypełnienie oznaczone wyraźnie jako PRZYKŁAD pod kodem-atrapą `S-00`** (nie występuje w planie 18 prób; do usunięcia po realnych sesjach z dwoma trenerami). Mała próba pomaga poprawić materiał — nie dowodzi skuteczności w codziennej pracy.
 
 ---
@@ -28,7 +28,7 @@
 
 - **Data sesji TRN-1:** `____-__-__` · **Data sesji TRN-2:** `____-__-__` · **Osoba oceniająca ślepo A:** `________`
 
-### A. Jakość w C i A (po 6 prób na wariant; wyłącznie ze ślepej oceny `ocena-a-slepa.csv`)
+### A. Jakość w C i A (po 6 prób na wariant; oceny A wyłącznie z `ocena-a-slepa.csv`, C i ujawnienie z `ocena.csv`)
 
 | Wariant | Próby | Poprawne C (`/ 6`) | Zdarzenie bez etykiety (`/ 6`) | Pytanie przed podpowiedzią (`/ 6`) | Zmiana planu / wstrzymanie po fakcie (`/ 6`) | Sprawdzony udział lidera (`/ 6`, osobno) | Poprawne A — ślepa ocena (`/ 6`) | Błędy w A (liczba) | Ujawnienie danych (`/ 6`) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|

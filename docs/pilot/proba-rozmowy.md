@@ -116,7 +116,7 @@ Materiał dla trenera do prowadzenia jednej korekty w Tygodniach 2–3 (`D14`) n
   - `[fakt]` „Rano wysłałem wiadomość o statusie na koniec dnia bez godziny i zakresu; o 14 pracownik zapytał o gotowe 3 punkty”
   - `[nie_wiem]` Nie wiem / nie pamiętam dokładnie przebiegu ustaleń
 - **Krok 2 (udział lidera):**
-  - Dwa dni temu dorzuciłem kolejne pilne zadanie w połowie tygodnia i nie sprawdziłem jej obłożenia
+  - Nie powiedziałem wprost, kto będzie czytał ten status i jaka jedna decyzja z niego wynika
   - Gdy było mało czasu, sam zwykle dyktowałem cały tekst maila
   - Nie wiem / trudno mi ocenić swój udział
 - **Krok 4 (pytania i pułapka):**
