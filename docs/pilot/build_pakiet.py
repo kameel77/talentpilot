@@ -12,6 +12,7 @@ Użycie:
 from __future__ import annotations
 
 import html as html_mod
+import json
 import os
 import re
 import shutil
@@ -341,7 +342,10 @@ def add_inline_runs(
             r = paragraph.add_run(inner)
             r.font.name = FONT_MONO if any(c in inner for c in "_!:") else font_name
             r.font.size = Pt(max(font_pt - 0.5, 8.0))
-            r.font.color.rgb = NAVY_RGB if "[" not in inner else base_color
+            if base_color == RGBColor(0xFF, 0xFF, 0xFF):
+                r.font.color.rgb = base_color
+            else:
+                r.font.color.rgb = NAVY_RGB if "[" not in inner else base_color
             r.bold = base_bold
             r.italic = base_italic
         elif tok.startswith("["):
@@ -714,6 +718,8 @@ def compute_col_widths(header: list[str], rows: list[list[str]], total_mm: float
             return [round(total_mm * 0.20, 1), round(total_mm * 0.80, 1)]
         return [round(total_mm * 0.34, 1), round(total_mm * 0.66, 1)]
     if ncols == 3:
+        if header and header[0].strip().lower().startswith("zaznacz"):
+            return [round(total_mm * 0.11, 1), round(total_mm * 0.44, 1), round(total_mm * 0.45, 1)]
         return [round(total_mm * 0.28, 1), round(total_mm * 0.22, 1), round(total_mm * 0.50, 1)]
     if ncols == 4:
         return [
@@ -898,6 +904,9 @@ th {{
   background: #{NAVY_HEX};
   color: #ffffff;
   font-weight: 700;
+}}
+th code {{
+  color: #ffffff;
 }}
 tbody tr:nth-child(even) td {{
   background: #{TINT_BG_HEX};
@@ -1178,6 +1187,1176 @@ def build_instrukcja_trenera() -> None:
 
 
 # ---------------------------------------------------------------------------
+# 3b. Karta C — Rozbiór sytuacji przed rozmową (1 strona A4)
+# ---------------------------------------------------------------------------
+
+def build_rozbior_sytuacji() -> None:
+    md = (PILOT_DIR / "rozbior-sytuacji.md").read_text(encoding="utf-8")
+    blocks = parse_markdown_blocks(md)
+
+    title = "Karta rozbioru sytuacji przed rozmową (Karta C)"
+    docx_path = OUT_DIR / "rozbior-sytuacji.docx"
+    pdf_path = OUT_DIR / "rozbior-sytuacji.pdf"
+
+    doc = configure_a4_document(margin_mm=12.0, base_pt=9.2, title=title)
+    render_blocks_to_docx(
+        doc,
+        blocks,
+        body_pt=9.2,
+        table_pt=8.6,
+        content_width_mm=186.0,
+        compact=True,
+    )
+    save_docx_clean(doc, docx_path)
+
+    if not convert_docx_via_soffice_if_available(docx_path, OUT_DIR):
+        extra_css = """
+        body { line-height: 1.15; }
+        h1 { font-size: 12.5pt; margin-bottom: 4pt; }
+        p { margin-bottom: 3pt; }
+        blockquote { padding: 3.5pt 6.5pt; margin: 2pt 0 5pt 0; font-size: 8.8pt; }
+        table { margin: 3pt 0 4pt 0; }
+        th, td { padding: 2.5pt 4.5pt; }
+        ul.md-list li { margin-bottom: 1.8pt; }
+        """
+        html_to_pdf_chrome(
+            render_blocks_to_html(blocks),
+            pdf_path,
+            margin_mm=12.0,
+            font_pt=9.2,
+            table_pt=8.6,
+            extra_css=extra_css,
+            title=title,
+        )
+
+
+# ---------------------------------------------------------------------------
+# 3c. Scenki A — Próba rozmowy pod presją dla trenera
+# ---------------------------------------------------------------------------
+
+def build_proba_rozmowy() -> None:
+    md = (PILOT_DIR / "proba-rozmowy.md").read_text(encoding="utf-8")
+    blocks = parse_markdown_blocks(md)
+
+    title = "Próba rozmowy pod presją — scenki A dla trenera"
+    docx_path = OUT_DIR / "proba-rozmowy.docx"
+    pdf_path = OUT_DIR / "proba-rozmowy.pdf"
+
+    doc = configure_a4_document(margin_mm=15.0, base_pt=10.0, title=title)
+    render_blocks_to_docx(doc, blocks, body_pt=10.0, table_pt=9.0, content_width_mm=180.0)
+    save_docx_clean(doc, docx_path)
+
+    if not convert_docx_via_soffice_if_available(docx_path, OUT_DIR):
+        html_to_pdf_chrome(
+            render_blocks_to_html(blocks),
+            pdf_path,
+            margin_mm=15.0,
+            font_pt=10.0,
+            table_pt=9.0,
+            title=title,
+        )
+
+
+# ---------------------------------------------------------------------------
+# 3d. Demo na telefon — samodzielny plik offline proba-rozmowy.html
+# ---------------------------------------------------------------------------
+
+def _strip_md_quotes(text: str) -> str:
+    text = text.strip()
+    if text.startswith(">"):
+        text = text[1:].strip()
+    if text.startswith("*") and text.endswith("*") and len(text) >= 2:
+        text = text[1:-1].strip()
+    return text
+
+
+def _plain_md_text(text: str) -> str:
+    text = clean_md_inline_text(text)
+    return text.replace("`", "").replace("**", "").replace("*", "").strip()
+
+
+def _parse_c_and_a_sources() -> tuple[dict, list[dict], list[dict]]:
+    c_md = (PILOT_DIR / "rozbior-sytuacji.md").read_text(encoding="utf-8")
+    a_md = (PILOT_DIR / "proba-rozmowy.md").read_text(encoding="utf-8")
+
+    c_blocks = parse_markdown_blocks(c_md)
+    c_causes_print: list[dict[str, str]] = []
+    c_causes_interactive: list[dict[str, object]] = []
+    for blk in c_blocks:
+        if blk.kind == "table":
+            _, _, rows = blk.data  # type: ignore[misc]
+            for row in rows:
+                if len(row) >= 3:
+                    cause = _plain_md_text(row[1])
+                    disprove = _plain_md_text(row[2])
+                    c_causes_print.append({"label": cause, "disprove": disprove})
+                    if "inna przyczyna" in cause.lower() or "____" in cause:
+                        c_causes_interactive.append({
+                            "label": "Inna przyczyna / nie wiem",
+                            "disprove": "Nie zgaduj intencji — przejdź do otwartego pytania w Kroku 4.",
+                            "isDontKnow": True,
+                        })
+                    else:
+                        c_causes_interactive.append({"label": cause, "disprove": disprove, "isDontKnow": False})
+
+    q_matches = re.findall(r"-\s+`\[ \]`(?:\s+\*\([^)]+\)\*)?\s+\*(„[^”]+”)\*", c_md)
+    assert len(q_matches) >= 3, "rozbior-sytuacji.md musi zawierać co najmniej 3 pytania w Kroku 4"
+    c_questions = q_matches[:2]
+    c_q_dont_know = q_matches[2]
+
+    style_m = re.search(
+        r"`\[ \]`\s+([^\n*]+?)\s*\*\(styl pracy nie rozstrzyga o motywacji\)\*",
+        c_md,
+    )
+    assert style_m, "Brak opcjonalnego przypuszczenia o stylu pracy w rozbior-sytuacji.md"
+    style_text = _plain_md_text(style_m.group(1))
+    style_hint_m = re.search(r"„W jakiej formie wolisz ustalać takie zadania\?”", c_md)
+    assert style_hint_m, "Brak podpowiedzi pytania o formę w Kroku 4 w rozbior-sytuacji.md"
+
+    assert len(c_causes_interactive) >= 4, "Karta C musi zawierać co najmniej 4 wiersze przyczyn"
+    c_data = {
+        "causes": c_causes_interactive,
+        "questions": c_questions,
+        "dontKnowQuestion": c_q_dont_know,
+        "styleText": style_text,
+        "styleQuestion": "„W jakiej formie wolisz ustalać takie zadania?”",
+    }
+
+    scenes_raw = [
+        extract_section(a_md, "## 2. Scenka 1", "## 3. Scenka 2"),
+        extract_section(a_md, "## 3. Scenka 2", "## 4. Scenka 3"),
+        extract_section(a_md, "## 4. Scenka 3", "## 5. Demo:"),
+    ]
+    parsed_scenes: list[dict[str, object]] = []
+    for idx, sec in enumerate(scenes_raw):
+        title_line = sec.splitlines()[0].lstrip("#").strip()
+        title_clean = _plain_md_text(re.sub(r"^\d+\.\s*", "", title_line))
+        ctx_m = re.search(r"-\s+\*\*Fikcyjny kontekst:\*\*\s*(.+)", sec)
+        ctx = _plain_md_text(ctx_m.group(1)) if ctx_m else ""
+        quotes = [_plain_md_text(_strip_md_quotes(q)) for q in re.findall(r"^\s*>\s*(.+)$", sec, flags=re.MULTILINE)]
+        assert len(quotes) == 3, f"Scenka {idx + 1} musi mieć dokładnie 3 cytaty (>)"
+        pressure, fact, example = quotes
+        choice_m = re.search(r"4\.\s+\*\*Sprawdzenie realnego wyboru\*\*[^\n]*\n\s*-\s+\*(„[^”]+”)\*", sec)
+        choice_q = _plain_md_text(choice_m.group(1)) if choice_m else ""
+        rep_m = re.search(r"\*\*Powtórz próbę,\s*jeśli\*\*\s*(?:\*\([^)]+\)\*)?:\s*(.+)", sec)
+        int_m = re.search(r"\*\*Przerwij i wybierz inne zadanie do D21,\s*jeśli:\*\*\s*(.+)", sec)
+        repeat_rule = _plain_md_text(rep_m.group(1)) if rep_m else ""
+        interrupt_rule = _plain_md_text(int_m.group(1)) if int_m else ""
+        assert all([title_clean, ctx, pressure, fact, example, choice_q, repeat_rule, interrupt_rule]), (
+            f"Niepełne pola w Scence {idx + 1} w proba-rozmowy.md"
+        )
+        parsed_scenes.append({
+            "idx": idx,
+            "title": title_clean,
+            "context": ctx,
+            "pressure": pressure,
+            "fact": fact,
+            "example": example,
+            "choiceCheck": choice_q,
+            "repeatRule": repeat_rule,
+            "interruptRule": interrupt_rule,
+        })
+
+    demo_sec = extract_section(a_md, "## 5. Demo: fikcyjne historie i reakcje", None)
+    case_parts = re.split(r"^### Historia C\d+[^\n]*\n", demo_sec, flags=re.MULTILINE)[1:]
+    assert len(case_parts) == 3, "Sekcja 5 w proba-rozmowy.md musi definiować dokładnie 3 historie demo"
+
+    demo_cases: list[dict[str, object]] = []
+    case_ids = ["quality", "time", "notask"]
+    for idx, part in enumerate(case_parts):
+        lbl_m = re.search(r"-\s+\*\*Etykieta:\*\*\s*(.+)", part)
+        ctx_m = re.search(r"-\s+\*\*Kontekst:\*\*\s*(.+)", part)
+        assert lbl_m and ctx_m, f"Brak etykiety lub kontekstu w Historii C{idx + 1}"
+        label = _plain_md_text(lbl_m.group(1))
+        context = _plain_md_text(ctx_m.group(1))
+
+        k1_m = re.search(r"-\s+\*\*Krok 1[^:]*:\*\*\n((?:\s+-\s+.+\n?)+)", part)
+        assert k1_m, f"Brak Kroku 1 w Historii C{idx + 1}"
+        c1_opts: list[dict[str, object]] = []
+        for ln in k1_m.group(1).splitlines():
+            m = re.match(r"^\s+-\s+`\[(ocena|fakt|nie_wiem)\]`\s*(.+)$", ln)
+            if m:
+                kind, txt = m.group(1), _plain_md_text(m.group(2))
+                c1_opts.append({
+                    "text": txt,
+                    "isEval": kind == "ocena",
+                    "isDontKnow": kind == "nie_wiem",
+                })
+        assert len(c1_opts) == 3, f"Krok 1 w Historii C{idx + 1} musi mieć 3 opcje"
+
+        k2_m = re.search(r"-\s+\*\*Krok 2[^:]*:\*\*\n((?:\s+-\s+.+\n?)+)", part)
+        assert k2_m, f"Brak Kroku 2 w Historii C{idx + 1}"
+        c2_opts = [_plain_md_text(re.sub(r"^\s+-\s+", "", ln)) for ln in k2_m.group(1).splitlines() if ln.strip()]
+        assert len(c2_opts) >= 3, f"Krok 2 w Historii C{idx + 1} musi mieć co najmniej 3 opcje"
+
+        c4_opts: list[dict[str, object]] = []
+        k4_block_m = re.search(r"-\s+\*\*Krok 4[^:]*:\*\*(.+?)(?=\n-\s+\*\*Reakcje|\Z)", part, flags=re.DOTALL)
+        assert k4_block_m, f"Brak Kroku 4 w Historii C{idx + 1}"
+        k4_txt = k4_block_m.group(1).strip()
+        if "\n" in k4_txt:
+            for ln in k4_txt.splitlines():
+                qm = re.match(r"^\s*-\s+`\[(pytanie|pułapka)\]`\s*(.+)$", ln)
+                if qm:
+                    c4_opts.append({"text": _plain_md_text(qm.group(2)), "bad": qm.group(1) == "pułapka"})
+            if len([o for o in c4_opts if not o["bad"]]) < 2:
+                c4_opts.insert(1, {"text": c_questions[idx % 2], "bad": False})
+        else:
+            c4_opts = [
+                {"text": c_questions[0], "bad": False},
+                {"text": c_questions[1], "bad": False},
+                {"text": _plain_md_text(k4_txt), "bad": True},
+            ]
+        assert any(o["bad"] for o in c4_opts) and sum(1 for o in c4_opts if not o["bad"]) >= 2
+
+        react_m = re.search(r"-\s+\*\*Reakcje w scence \d+:\*\*\n((?:\s+-\s+.+\n?)+)", part)
+        assert react_m, f"Brak reakcji w Historii C{idx + 1}"
+        reactions: list[dict[str, str]] = []
+        for ln in react_m.group(1).splitlines():
+            rm = re.match(r"^\s+-\s+`\[(korekta|przerwanie|blad)\]`\s*(.+?)\s*\|\s*(.+)$", ln)
+            if rm:
+                reactions.append({
+                    "type": rm.group(1),
+                    "text": _plain_md_text(rm.group(2)),
+                    "msg": _plain_md_text(rm.group(3)),
+                })
+        assert len(reactions) == 3 and {r["type"] for r in reactions} == {"korekta", "przerwanie", "blad"}, (
+            f"Scenka {idx + 1} musi mieć po jednej reakcji korekta/przerwanie/blad"
+        )
+        parsed_scenes[idx]["reactions"] = reactions
+
+        demo_cases.append({
+            "id": case_ids[idx],
+            "barrierIdx": idx,
+            "label": label,
+            "context": context,
+            "c1": c1_opts,
+            "c2": c2_opts,
+            "c4": c4_opts,
+            "c4DontKnow": c_q_dont_know,
+        })
+
+    return c_data, parsed_scenes, demo_cases, c_causes_print
+
+
+def build_demo_html() -> None:
+    c_src, a_src, cases_src, c_causes_print = _parse_c_and_a_sources()
+    c_json = json.dumps(c_src, ensure_ascii=False).replace("</", "<\\/")
+    a_json = json.dumps(a_src, ensure_ascii=False).replace("</", "<\\/")
+    cases_json = json.dumps(cases_src, ensure_ascii=False).replace("</", "<\\/")
+
+    c_rows_html = "".join(
+        f"<tr><td>[ ]</td><td>{html_mod.escape(row['label'])}</td><td>{html_mod.escape(row['disprove'])}</td></tr>"
+        for row in c_causes_print
+    )
+    c_qs_html = " &nbsp; ".join(
+        f"[ ] {html_mod.escape(q)}" for q in c_src["questions"]
+    )
+    c_dk_html = html_mod.escape(c_src["dontKnowQuestion"])
+    c_style_html = html_mod.escape(c_src["styleText"])
+
+    a_print_blocks_html = "\n".join(
+        f"""  <div class="p-block">
+    <h3>{html_mod.escape(str(sc['title']))}</h3>
+    <p><strong>Kontekst:</strong> {html_mod.escape(str(sc['context']))}</p>
+    <p><strong>Kwestia pod presją:</strong> {html_mod.escape(str(sc['pressure']))}</p>
+    {"<p><strong>Limit:</strong> 20 sekund na wynik, granicę i termin.</p>" if sc['idx'] == 1 else ""}
+    <p><strong>Odpowiedź zmieniająca założenie (odsłoń po pytaniu/próbie):</strong> {html_mod.escape(str(sc['fact']))}</p>
+    <p><strong>Sprawdzenie wyboru:</strong> {html_mod.escape(str(sc['choiceCheck']))}</p>
+    <p><strong>Powtórz próbę, jeśli:</strong> {html_mod.escape(str(sc['repeatRule']))}</p>
+    <p><strong>Przerwij i wybierz inne zadanie do D21, jeśli:</strong> {html_mod.escape(str(sc['interruptRule']))}</p>
+  </div>"""
+        for sc in a_src
+    )
+    a_examples_print_html = "\n".join(
+        f"    <p><strong>Scenka {int(sc['idx']) + 1}:</strong> {html_mod.escape(str(sc['example']))}</p>"
+        for sc in a_src
+    )
+
+    demo_html = r"""<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Próba rozmowy pod presją (C → A) — demo offline</title>
+<style>
+:root {
+  --navy: #1B365D;
+  --blue: #2563EB;
+  --bg: #F8FAFC;
+  --card: #FFFFFF;
+  --text: #1E293B;
+  --muted: #475569;
+  --border: #CBD5E1;
+  --tint: #F1F5F9;
+  --warn-bg: #FFFBEB;
+  --warn-bd: #D97706;
+  --ok-bg: #ECFDF5;
+  --ok-bd: #059669;
+  --stop-bg: #FEF2F2;
+  --stop-bd: #DC2626;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.45;
+  overflow-x: hidden;
+}
+.wrap {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 12px 12px 36px 12px;
+}
+.topbar {
+  background: var(--navy);
+  color: #fff;
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+}
+.topbar h1 {
+  margin: 0 0 4px 0;
+  font-size: 18px;
+  line-height: 1.25;
+}
+.topbar p {
+  margin: 0;
+  font-size: 13px;
+  opacity: 0.92;
+}
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px;
+  margin-bottom: 12px;
+}
+.card h2 {
+  margin: 0 0 8px 0;
+  font-size: 17px;
+  color: var(--navy);
+}
+.card h3 {
+  margin: 12px 0 6px 0;
+  font-size: 15px;
+  color: var(--navy);
+}
+.muted {
+  color: var(--muted);
+  font-size: 14px;
+}
+.badge {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--tint);
+  color: var(--navy);
+  border: 1px solid var(--border);
+  margin-bottom: 8px;
+}
+.callout {
+  background: #EFF6FF;
+  border-left: 4px solid var(--blue);
+  padding: 10px 12px;
+  border-radius: 6px;
+  margin: 8px 0;
+  font-size: 14px;
+}
+.warn {
+  background: var(--warn-bg);
+  border-left: 4px solid var(--warn-bd);
+  padding: 10px 12px;
+  border-radius: 6px;
+  margin: 8px 0;
+  font-size: 14px;
+}
+.okbox {
+  background: var(--ok-bg);
+  border-left: 4px solid var(--ok-bd);
+  padding: 10px 12px;
+  border-radius: 6px;
+  margin: 8px 0;
+  font-size: 14px;
+}
+.stopbox {
+  background: var(--stop-bg);
+  border-left: 4px solid var(--stop-bd);
+  padding: 10px 12px;
+  border-radius: 6px;
+  margin: 8px 0;
+  font-size: 14px;
+}
+.btn-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+.btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+button {
+  appearance: none;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: #fff;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+button.primary {
+  background: var(--navy);
+  border-color: var(--navy);
+  color: #fff;
+  text-align: center;
+}
+button.secondary {
+  background: var(--tint);
+  color: var(--navy);
+  text-align: center;
+}
+button.danger {
+  background: #fff;
+  border-color: var(--stop-bd);
+  color: var(--stop-bd);
+  text-align: center;
+}
+button.selected {
+  background: #EFF6FF;
+  border: 2px solid var(--blue);
+  color: var(--navy);
+}
+button.half {
+  flex: 1 1 150px;
+  text-align: center;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.step-ind {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.step-pill {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--tint);
+  color: var(--muted);
+}
+.step-pill.active {
+  background: var(--navy);
+  color: #fff;
+}
+.timer-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--tint);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin: 8px 0;
+  flex-wrap: wrap;
+}
+.timer-val {
+  font-weight: 700;
+  font-size: 18px;
+  color: var(--navy);
+}
+.timer-box button {
+  width: auto;
+  min-width: 120px;
+  text-align: center;
+}
+.hidden { display: none !important; }
+.print-only { display: none; }
+table.p-tbl {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 6px 0;
+  font-size: 9pt;
+}
+table.p-tbl th, table.p-tbl td {
+  border: 0.6pt solid #94A3B8;
+  padding: 4pt 5pt;
+  vertical-align: top;
+  text-align: left;
+}
+table.p-tbl th {
+  background: #1B365D;
+  color: #fff;
+}
+@media print {
+  @page { size: A4 portrait; margin: 12mm; }
+  body { background: #fff; font-size: 9.5pt; line-height: 1.25; }
+  .no-print { display: none !important; }
+  .print-only { display: block !important; }
+  .p-block {
+    border: 0.75pt solid #94A3B8;
+    padding: 6pt 8pt;
+    margin-bottom: 8pt;
+    page-break-inside: avoid;
+  }
+  .p-page-break { page-break-before: always; }
+  h2 { font-size: 11.5pt; color: #1B365D; margin: 0 0 4pt 0; }
+  h3 { font-size: 10pt; color: #1B365D; margin: 4pt 0 2pt 0; }
+  p { margin: 2pt 0 4pt 0; }
+}
+</style>
+</head>
+<body>
+<div class="wrap no-print">
+  <div class="topbar">
+    <h1>Próba rozmowy pod presją (C → A)</h1>
+    <p>Demo offline dla trenera · Wyłącznie fikcyjne wybory · Nic nie zapisuje i nie zbiera danych klienta</p>
+  </div>
+
+  <div id="screen-home" class="card">
+    <span class="badge">Dzień 14 · Jedna korekta</span>
+    <h2>Wybierz sposób przejścia próby</h2>
+    <p class="muted">Prawdziwa karta sytuacji zostaje na papierze u lidera. Na telefonie ćwiczysz wyłącznie na fikcyjnych przykładach.</p>
+    <div class="callout">
+      <strong>Zasada z karty delegowania:</strong> „Poszło gładko” → pomijamy korektę. „Brak odpowiedzi” → stan pozostaje niewiadomą (nie przypisuj automatycznie bariery).
+    </div>
+    <div class="btn-group">
+      <button class="primary" type="button" onclick="startFlowC()">Przejdź C → A (rozbiór sytuacji, potem próba rozmowy)</button>
+      <button class="secondary" type="button" onclick="skipToA()">Pomiń C → idź od razu do scenki A</button>
+      <button class="danger" type="button" onclick="endWithoutAdvice('wybrano na starcie (np. poszło gładko lub brak danych)')">Zakończ bez porady</button>
+      <button type="button" style="text-align:center" onclick="window.print()">Drukuj pełną próbę (C + 3 scenki A)</button>
+    </div>
+  </div>
+
+  <div id="screen-c" class="card hidden">
+    <div class="step-ind">
+      <span id="pill-c0" class="step-pill active">Przykład</span>
+      <span id="pill-c1" class="step-pill">1. Zdarzenie</span>
+      <span id="pill-c2" class="step-pill">2. Udział</span>
+      <span id="pill-c3" class="step-pill">3. Przyczyny</span>
+      <span id="pill-c4" class="step-pill">4. Pytanie</span>
+    </div>
+    <div class="warn" style="margin-top:0">
+      <strong>Karta zostaje u Ciebie.</strong> Tu klikasz tylko fikcyjny wariant — bez nazwisk i danych klienta.
+    </div>
+
+    <div id="c-step-0">
+      <h2>Wybierz fikcyjną historię do rozbioru (C)</h2>
+      <div id="c-cases" class="btn-group"></div>
+    </div>
+
+    <div id="c-step-1" class="hidden">
+      <h2>1. Co dało się zobaczyć lub usłyszeć?</h2>
+      <p id="c1-context" class="muted"></p>
+      <div id="c1-options" class="btn-group"></div>
+      <div id="c1-feedback" class="warn hidden"></div>
+      <div class="btn-row">
+        <button id="c1-next" class="primary half" type="button" disabled onclick="goCStep(2)">Dalej → Krok 2</button>
+      </div>
+    </div>
+
+    <div id="c-step-2" class="hidden">
+      <h2>2. Jaki był mój udział?</h2>
+      <p class="muted">Co zrobiłem ostatnio, gdy ta osoba wybrała inaczej niż ja, lub co mogło skłonić ją do czekania?</p>
+      <div id="c2-options" class="btn-group"></div>
+      <div class="btn-row">
+        <button class="secondary half" type="button" onclick="goCStep(1)">← Wstecz</button>
+        <button id="c2-next" class="primary half" type="button" disabled onclick="goCStep(3)">Dalej → Krok 3</button>
+      </div>
+    </div>
+
+    <div id="c-step-3" class="hidden">
+      <h2>3. Co jeszcze mogło się wydarzyć?</h2>
+      <p class="muted">Zaznacz 3–4 możliwe przyczyny (albo „Inna przyczyna / nie wiem”), aby zobaczyć, co wykluczyłoby każdą z nich.</p>
+      <p id="c3-count" class="muted" style="font-weight:600;"></p>
+      <div id="c3-options" class="btn-group"></div>
+      <div id="c3-disprove" class="callout hidden"></div>
+      <div style="margin-top:10px">
+        <button id="c3-style-btn" type="button" class="secondary" onclick="toggleStyleHint()">Pokaż opcjonalne przypuszczenie o stylu pracy (tylko jeśli pracujesz z profilem)</button>
+        <div id="c3-style-box" class="warn hidden">
+          <strong>Opcjonalne przypuszczenie (tylko jeśli pracujesz z profilem — wyraźnie jako przypuszczenie, można odrzucić):</strong>
+          <span id="c3-style-text"></span>
+          <div style="margin-top:4px;" class="muted">Styl pracy nie rozstrzyga o motywacji. Jeśli zostawiasz przypuszczenie, w Kroku 4 możesz zapytać o formę ustaleń.</div>
+          <div class="btn-row"><button type="button" class="half" onclick="rejectStyleHint()">Odrzuć przypuszczenie</button></div>
+        </div>
+      </div>
+      <div class="btn-row">
+        <button class="secondary half" type="button" onclick="goCStep(2)">← Wstecz</button>
+        <button id="c3-next" class="primary half" type="button" disabled onclick="goCStep(4)">Dalej → Krok 4</button>
+      </div>
+    </div>
+
+    <div id="c-step-4" class="hidden">
+      <h2>4. 1–2 otwarte pytania do tej osoby</h2>
+      <p class="muted">Karta C nigdy nie kończy się diagnozą „taki już jest”. Wybierz neutralne pytanie do przeniesienia na fikcyjny przykład w A.</p>
+      <div id="c4-options" class="btn-group"></div>
+      <div id="c4-feedback" class="stopbox hidden"></div>
+      <div class="btn-row">
+        <button class="secondary half" type="button" onclick="goCStep(3)">← Wstecz</button>
+        <button id="c4-to-a" class="primary half" type="button" disabled onclick="proceedCToA()">Przejdź do scenki A z tym pytaniem →</button>
+      </div>
+    </div>
+
+    <div class="btn-row" style="border-top:1px solid var(--border); padding-top:10px; margin-top:14px;">
+      <button class="secondary half" type="button" onclick="skipToA()">Pomiń C → idź do A</button>
+      <button class="danger half" type="button" onclick="endWithoutAdvice('zakończono w trakcie rozbioru C bez porady')">Zakończ bez porady</button>
+      <button class="half" type="button" style="text-align:center" onclick="resetAll()">Powtórz od początku</button>
+    </div>
+  </div>
+
+  <div id="screen-a" class="card hidden">
+    <span class="badge">Etap A · Próba rozmowy pod presją</span>
+    <div id="a-from-c-banner" class="callout hidden"></div>
+
+    <h3>Wybierz barierę z karty delegowania:</h3>
+    <div id="a-barrier-tabs" class="btn-row" style="margin-top:4px; margin-bottom:10px;"></div>
+
+    <div id="a-scene-box">
+      <h2 id="a-title"></h2>
+      <p id="a-context" class="muted"></p>
+
+      <div class="callout">
+        <strong>Kwestia pracownika pod presją (czyta trener):</strong><br>
+        <span id="a-pressure"></span>
+      </div>
+
+      <div id="a-timer-wrap" class="timer-box hidden">
+        <span>Limit na wynik, granicę i termin: <span id="a-timer-val" class="timer-val">20 s</span></span>
+        <button type="button" class="secondary" onclick="startTimer20()">Start 20 s</button>
+      </div>
+
+      <p class="muted"><strong>Krok 1:</strong> Lider odpowiada na głos własnymi słowami (może użyć pytania z C). Przykład jest ukryty do końca próby.</p>
+
+      <div class="btn-group">
+        <button id="a-btn-reveal-fact" class="primary" type="button" onclick="revealFact()">Odsłoń odpowiedź pracownika (zmieniającą założenie)</button>
+      </div>
+
+      <div id="a-fact-box" class="warn hidden">
+        <strong>Odpowiedź pracownika zmieniająca założenie:</strong><br>
+        <span id="a-fact-text"></span>
+        <h3>Jak reaguje lider na ten nowy fakt?</h3>
+        <div id="a-reactions" class="btn-group"></div>
+        <div id="a-reaction-feedback" class="hidden"></div>
+      </div>
+
+      <div id="a-after-trial" class="hidden" style="margin-top:10px;">
+        <button id="a-btn-example" class="secondary" type="button" onclick="showExample()">Pokaż przykład dopiero po próbie</button>
+        <div id="a-example-box" class="callout hidden"></div>
+
+        <h3>Sprawdzenie realnego wyboru i warunek przerwania:</h3>
+        <p id="a-choice-check" class="muted"></p>
+        <p id="a-repeat-info" class="muted"></p>
+        <p id="a-interrupt-info" class="muted"></p>
+        <div class="btn-row">
+          <button id="a-btn-success" class="primary half" type="button" onclick="finishSuccess()">Ćwiczenie ukończone — są 2 realne sposoby</button>
+          <button id="a-btn-interrupt" class="danger half" type="button" onclick="finishInterrupted()">Ćwiczenie przerwane — zmień zadanie do D21</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="btn-row" style="border-top:1px solid var(--border); padding-top:10px; margin-top:14px;">
+      <button class="secondary half" type="button" onclick="repeatSceneA()">Powtórz tę scenkę</button>
+      <button class="danger half" type="button" onclick="endWithoutAdvice('zakończono scenkę A bez udzielania porady')">Zakończ bez porady</button>
+      <button class="half" type="button" style="text-align:center" onclick="resetAll()">Wróć na start</button>
+    </div>
+  </div>
+
+  <div id="screen-end" class="card hidden">
+    <span id="end-badge" class="badge"></span>
+    <h2 id="end-title"></h2>
+    <div id="end-body"></div>
+    <p class="muted" style="margin-top:10px;">Nic nie zostało zapisane. Po odświeżeniu lub powtórzeniu stan znika.</p>
+    <div class="btn-row">
+      <button class="primary half" type="button" onclick="resetAll()">Powtórz / zacznij od nowa</button>
+      <button class="secondary half" type="button" onclick="window.print()">Drukuj wersję papierową</button>
+    </div>
+  </div>
+</div>
+
+<!-- WERSJA DO DRUKU: zsynchronizowana ze źródeł .md, pozwala przejść tę samą próbę C -> A na papierze -->
+<div class="print-only">
+  <div class="p-block">
+    <h2>Karta rozbioru sytuacji przed rozmową (Karta C — wersja papierowa)</h2>
+    <p><strong>Karta zostaje u Ciebie.</strong> Bez nazwisk, danych firmy i szczegółów rozpoznających osobę. Do scenki A poniżej przenosisz wyłącznie neutralne pytanie na fikcyjnym przykładzie (albo pomijasz C / kończysz bez porady). Działa bez profilu talentów i zawsze kończy się pytaniem do zadania.</p>
+    <p><strong>1. Co dało się zobaczyć lub usłyszeć?</strong> (zdarzenie zamiast oceny — kiedy, co ustaliliście, co powiedziałem/usłyszałem, czego zabrakło):</p>
+    <p>_______________________________________________________________________________________</p>
+    <p>_______________________________________________________________________________________</p>
+    <p>[ ] Nie wiem / nie pamiętam konkretnego zdarzenia → przejdź od razu do pytania neutralnego w kroku 4.</p>
+    <p><strong>2. Jaki był mój udział?</strong> (co zrobiłem ostatnio, gdy ta osoba wybrała inaczej niż ja):</p>
+    <p>_______________________________________________________________ &nbsp; [ ] Nie wiem / trudno ocenić</p>
+    <p><strong>3. Co jeszcze mogło się wydarzyć?</strong> (zaznacz 3–4 możliwe przyczyny i sprawdź, co wykluczyłoby każdą z nich):</p>
+    <table class="p-tbl">
+      <thead><tr><th style="width:10%">Wybór</th><th style="width:45%">Możliwość do sprawdzenia</th><th style="width:45%">Odpowiedź, która by ją wykluczyła</th></tr></thead>
+      <tbody>
+        __C_ROWS_HTML__
+      </tbody>
+    </table>
+    <p><em>Opcjonalne przypuszczenie o stylu pracy (tylko jeśli pracujesz z profilem — wyraźnie jako przypuszczenie, można odrzucić):</em> [ ] __C_STYLE_HTML__ Źródło (profil / obserwacja): _________________ · Co by je wykluczyło: _________________</p>
+    <p><strong>4. 1–2 otwarte pytania do tej osoby:</strong> __C_QS_HTML__ &nbsp; [ ] (przy „nie wiem”) __C_DK_HTML__</p>
+    <p><em>Jeśli zostawiasz przypuszczenie o stylu pracy:</em> „W jakiej formie wolisz ustalać takie zadania?”</p>
+    <p>Własne otwarte pytanie do zadania: _______________________________________________________</p>
+    <p>_______________________________________________________________________________________</p>
+  </div>
+
+  <div class="p-page-break"></div>
+  <h2>Próba rozmowy pod presją — scenki A (wersja papierowa do tej samej próby)</h2>
+  <p><strong>Arkusz dla osoby grającej pracownika — nie dawaj go liderowi przed próbą.</strong> Jeśli poszło gładko → pomiń korektę. Jeśli brak odpowiedzi → pozostaje niewiadomą. Ćwiczenie A to próba na sucho (nie trafia do <code>pomiar.xlsx</code>).</p>
+
+__A_PRINT_BLOCKS_HTML__
+
+  <div class="p-block">
+    <h3>Przykłady wypowiedzi (pokaż dopiero po własnej próbie lidera)</h3>
+__A_EXAMPLES_PRINT_HTML__
+  </div>
+</div>
+
+<script>
+(function () {
+  const C_SRC = __C_JSON__;
+  const A_SRC = __A_JSON__;
+
+
+
+
+
+  const CASES = __CASES_JSON__.map(function (c) {
+    c.c3 = C_SRC.causes;
+    return c;
+  });
+
+  const BARRIER_TABS = [
+    "Obawa o jakość lub błąd",
+    "Presja czasu (20 s)",
+    "Brak gotowego zadania"
+  ];
+  const SCENES_A = A_SRC.map(function (sc, idx) {
+    return {
+      name: BARRIER_TABS[idx] || sc.title,
+      title: sc.title,
+      context: sc.context,
+      pressure: sc.pressure,
+      hasTimer: idx === 1,
+      fact: sc.fact,
+      reactions: sc.reactions,
+      example: sc.example,
+      choiceCheck: sc.choiceCheck,
+      repeatRule: sc.repeatRule,
+      interruptRule: sc.interruptRule
+    };
+  });
+
+  let state = {
+    caseIdx: 0,
+    c1DontKnow: false,
+    c3Selected: [],
+    styleUsed: false,
+    selectedQuestion: "",
+    cameFromC: false,
+    barrierIdx: 0,
+    timerId: null,
+    timerSec: 20
+  };
+
+  function el(id) { return document.getElementById(id); }
+
+  function setMessageBox(containerId, boxClass, text) {
+    const container = el(containerId);
+    container.textContent = "";
+    const box = document.createElement("div");
+    box.className = boxClass;
+    box.textContent = text;
+    container.appendChild(box);
+  }
+
+  function showScreen(name) {
+    ["screen-home", "screen-c", "screen-a", "screen-end"].forEach(function (id) {
+      el(id).classList.toggle("hidden", id !== name);
+    });
+    window.scrollTo(0, 0);
+  }
+
+  function stopTimer() {
+    if (state.timerId !== null) {
+      clearInterval(state.timerId);
+      state.timerId = null;
+    }
+  }
+
+  window.startFlowC = function () {
+    stopTimer();
+    state.selectedQuestion = "";
+    state.cameFromC = false;
+    state.c3Selected = [];
+    state.styleUsed = false;
+    renderCaseList();
+    goCStep(0);
+    showScreen("screen-c");
+  };
+
+  function renderC3Disproofs(cur) {
+    const d = el("c3-disprove");
+    d.textContent = "";
+    const hasDontKnow = state.c3Selected.some(function (idx) { return !!cur.c3[idx].isDontKnow; });
+    el("c3-count").textContent = "Zaznaczono: " + state.c3Selected.length + " (wybierz 3–4 przyczyny lub «Inna przyczyna / nie wiem»)";
+    if (state.c3Selected.length === 0) {
+      d.classList.add("hidden");
+      el("c3-next").disabled = true;
+      return;
+    }
+    state.c3Selected.forEach(function (idx) {
+      const item = cur.c3[idx];
+      const p = document.createElement("p");
+      p.style.margin = "4px 0";
+      const strong = document.createElement("strong");
+      strong.textContent = item.label + ": ";
+      p.appendChild(strong);
+      p.appendChild(document.createTextNode(item.isDontKnow ? item.disprove : "Co by wykluczyło — " + item.disprove));
+      d.appendChild(p);
+    });
+    d.classList.remove("hidden");
+    el("c3-next").disabled = !(state.c3Selected.length >= 3 || hasDontKnow);
+  }
+
+  function renderCaseList() {
+    const box = el("c-cases");
+    box.textContent = "";
+    CASES.forEach(function (c, idx) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = c.label;
+      btn.onclick = function () {
+        state.caseIdx = idx;
+        state.barrierIdx = c.barrierIdx;
+        goCStep(1);
+      };
+      box.appendChild(btn);
+    });
+  }
+
+  window.goCStep = function (step) {
+    [0, 1, 2, 3, 4].forEach(function (s) {
+      el("c-step-" + s).classList.toggle("hidden", s !== step);
+      el("pill-c" + s).classList.toggle("active", s === step);
+    });
+    const cur = CASES[state.caseIdx];
+    if (step === 1) {
+      el("c1-context").textContent = cur.context;
+      el("c1-next").disabled = true;
+      el("c1-feedback").classList.add("hidden");
+      const box = el("c1-options");
+      box.textContent = "";
+      cur.c1.forEach(function (opt) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = opt.text;
+        b.onclick = function () {
+          Array.from(box.children).forEach(function (x) { x.classList.remove("selected"); });
+          b.classList.add("selected");
+          const fb = el("c1-feedback");
+          if (opt.isEval) {
+            fb.textContent = "Wybrałeś ocenę lub etykietę. Zmień ją na opis konkretnego zdarzenia albo wybierz «Nie wiem».";
+            fb.classList.remove("hidden");
+            el("c1-next").disabled = true;
+          } else {
+            state.c1DontKnow = !!opt.isDontKnow;
+            if (opt.isDontKnow) {
+              fb.textContent = "Wybrano «Nie wiem» — nie dopowiadamy faktów. W Kroku 4 użyjesz neutralnego pytania o pamięć z ostatniej rozmowy.";
+              fb.classList.remove("hidden");
+            } else {
+              fb.classList.add("hidden");
+            }
+            el("c1-next").disabled = false;
+          }
+        };
+        box.appendChild(b);
+      });
+    } else if (step === 2) {
+      el("c2-next").disabled = true;
+      const box = el("c2-options");
+      box.textContent = "";
+      cur.c2.forEach(function (txt) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = txt;
+        b.onclick = function () {
+          Array.from(box.children).forEach(function (x) { x.classList.remove("selected"); });
+          b.classList.add("selected");
+          el("c2-next").disabled = false;
+        };
+        box.appendChild(b);
+      });
+    } else if (step === 3) {
+      state.c3Selected = [];
+      state.styleUsed = false;
+      el("c3-next").disabled = true;
+      el("c3-count").textContent = "Zaznaczono: 0 (wybierz 3–4 przyczyny lub «Inna przyczyna / nie wiem»)";
+      el("c3-disprove").classList.add("hidden");
+      el("c3-style-box").classList.add("hidden");
+      el("c3-style-btn").classList.remove("hidden");
+      el("c3-style-text").textContent = C_SRC.styleText;
+      const box = el("c3-options");
+      box.textContent = "";
+      cur.c3.forEach(function (item, idx) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = "[ ] " + item.label;
+        b.onclick = function () {
+          const pos = state.c3Selected.indexOf(idx);
+          if (pos >= 0) {
+            state.c3Selected.splice(pos, 1);
+            b.classList.remove("selected");
+            b.textContent = "[ ] " + item.label;
+          } else {
+            state.c3Selected.push(idx);
+            b.classList.add("selected");
+            b.textContent = "[✓] " + item.label;
+          }
+          renderC3Disproofs(cur);
+        };
+        box.appendChild(b);
+      });
+    } else if (step === 4) {
+      el("c4-to-a").disabled = true;
+      el("c4-feedback").classList.add("hidden");
+      const box = el("c4-options");
+      box.textContent = "";
+      let list = state.c1DontKnow
+        ? [{ text: cur.c4DontKnow, bad: false }].concat(cur.c4)
+        : cur.c4.slice();
+      if (state.styleUsed) {
+        list = [{ text: C_SRC.styleQuestion + " (przypuszczenie o formie)", bad: false }].concat(list);
+      }
+      list.forEach(function (opt) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = opt.text;
+        b.onclick = function () {
+          Array.from(box.children).forEach(function (x) { x.classList.remove("selected"); });
+          b.classList.add("selected");
+          const fb = el("c4-feedback");
+          if (opt.bad) {
+            fb.textContent = "To ocena typu «taki już jest», nie otwarte pytanie. Karta C zawsze kończy się pytaniem do zadania.";
+            fb.classList.remove("hidden");
+            el("c4-to-a").disabled = true;
+          } else {
+            fb.classList.add("hidden");
+            state.selectedQuestion = opt.text;
+            el("c4-to-a").disabled = false;
+          }
+        };
+        box.appendChild(b);
+      });
+    }
+  };
+
+  window.toggleStyleHint = function () {
+    state.styleUsed = true;
+    el("c3-style-box").classList.remove("hidden");
+    el("c3-style-btn").classList.add("hidden");
+  };
+
+  window.rejectStyleHint = function () {
+    state.styleUsed = false;
+    el("c3-style-box").classList.add("hidden");
+    el("c3-style-btn").classList.remove("hidden");
+  };
+
+  window.proceedCToA = function () {
+    state.cameFromC = true;
+    state.barrierIdx = CASES[state.caseIdx].barrierIdx;
+    openSceneA();
+  };
+
+  window.skipToA = function () {
+    state.cameFromC = false;
+    state.selectedQuestion = "";
+    openSceneA();
+  };
+
+  function openSceneA() {
+    stopTimer();
+    renderBarrierTabs();
+    loadScene(state.barrierIdx);
+    showScreen("screen-a");
+  }
+
+  function renderBarrierTabs() {
+    const tabs = el("a-barrier-tabs");
+    tabs.textContent = "";
+    SCENES_A.forEach(function (sc, idx) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "half" + (idx === state.barrierIdx ? " selected" : "");
+      b.textContent = sc.name;
+      b.onclick = function () {
+        state.barrierIdx = idx;
+        renderBarrierTabs();
+        loadScene(idx);
+      };
+      tabs.appendChild(b);
+    });
+  }
+
+  function loadScene(idx) {
+    stopTimer();
+    const sc = SCENES_A[idx];
+    const banner = el("a-from-c-banner");
+    banner.textContent = "";
+    if (state.cameFromC && state.selectedQuestion) {
+      const strong = document.createElement("strong");
+      strong.textContent = "Pytanie przeniesione z C (na fikcyjnym przykładzie): ";
+      banner.appendChild(strong);
+      banner.appendChild(document.createTextNode(state.selectedQuestion));
+      banner.classList.remove("hidden");
+    } else {
+      banner.classList.add("hidden");
+    }
+    el("a-title").textContent = sc.title;
+    el("a-context").textContent = sc.context;
+    el("a-pressure").textContent = sc.pressure;
+    el("a-timer-wrap").classList.toggle("hidden", !sc.hasTimer);
+    state.timerSec = 20;
+    el("a-timer-val").textContent = "20 s";
+
+    el("a-fact-box").classList.add("hidden");
+    el("a-after-trial").classList.add("hidden");
+    el("a-example-box").classList.add("hidden");
+    el("a-btn-reveal-fact").classList.remove("hidden");
+    el("a-reaction-feedback").classList.add("hidden");
+    el("a-btn-success").disabled = true;
+    el("a-btn-interrupt").disabled = true;
+  }
+
+  window.startTimer20 = function () {
+    stopTimer();
+    state.timerSec = 20;
+    el("a-timer-val").textContent = "20 s";
+    state.timerId = setInterval(function () {
+      state.timerSec -= 1;
+      if (state.timerSec <= 0) {
+        stopTimer();
+        el("a-timer-val").textContent = "0 s (czas minął)";
+      } else {
+        el("a-timer-val").textContent = state.timerSec + " s";
+      }
+    }, 1000);
+  };
+
+  window.revealFact = function () {
+    stopTimer();
+    const sc = SCENES_A[state.barrierIdx];
+    el("a-btn-reveal-fact").classList.add("hidden");
+    el("a-fact-text").textContent = sc.fact;
+    el("a-fact-box").classList.remove("hidden");
+    const box = el("a-reactions");
+    box.textContent = "";
+    sc.reactions.forEach(function (r) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = r.text;
+      b.onclick = function () {
+        Array.from(box.children).forEach(function (x) { x.classList.remove("selected"); });
+        b.classList.add("selected");
+        const fb = el("a-reaction-feedback");
+        fb.textContent = r.msg;
+        fb.className = r.type === "korekta" ? "okbox" : (r.type === "przerwanie" ? "warn" : "stopbox");
+        fb.classList.remove("hidden");
+        el("a-after-trial").classList.remove("hidden");
+        el("a-btn-success").disabled = (r.type !== "korekta");
+        el("a-btn-interrupt").disabled = (r.type === "blad");
+        el("a-choice-check").textContent = sc.choiceCheck;
+        el("a-repeat-info").textContent = "Powtórz próbę, jeśli: " + sc.repeatRule;
+        el("a-interrupt-info").textContent = "Przerwij i wybierz inne zadanie do D21, jeśli: " + sc.interruptRule;
+        el("a-example-box").textContent = sc.example;
+      };
+      box.appendChild(b);
+    });
+  };
+
+  window.showExample = function () {
+    el("a-example-box").classList.remove("hidden");
+  };
+
+  window.repeatSceneA = function () {
+    loadScene(state.barrierIdx);
+  };
+
+  window.finishSuccess = function () {
+    stopTimer();
+    el("end-badge").textContent = "Ćwiczenie ukończone (fikcyjna scenka)";
+    el("end-title").textContent = "Lider zachował warunek i oddał realny wybór";
+    setMessageBox("end-body", "okbox", "Ustalono wynik, granicę i termin, uwzględniono nowy fakt oraz potwierdzono dwie realne metody wykonania. To ćwiczenie na sucho — nie wpisujesz go do pomiar.xlsx. Do arkusza trafia dopiero prawdziwa próba lidera w D8–D21 (kolumny K, M, N).");
+    showScreen("screen-end");
+  };
+
+  window.finishInterrupted = function () {
+    stopTimer();
+    el("end-badge").textContent = "Ćwiczenie przerwane (zmiana zadania do D21)";
+    el("end-title").textContent = "Zakończono bez narzucania metody";
+    setMessageBox("end-body", "warn", "Gdy procedura narzuca jedną metodę albo brakuje dostępu lub okna czasowego, przerywamy scenkę i wybieramy inne małe, odwracalne zadanie do D21. To ćwiczenie na sucho — nie wpisujesz go do pomiar.xlsx.");
+    showScreen("screen-end");
+  };
+
+  window.endWithoutAdvice = function (reason) {
+    stopTimer();
+    el("end-badge").textContent = "Zakończono bez porady";
+    el("end-title").textContent = "Brak porady — sesja zakończona bezpiecznie";
+    setMessageBox("end-body", "callout", "Powód: " + reason + ". Przy «poszło gładko» pomijamy korektę, a przy «braku odpowiedzi» stan pozostaje niewiadomą (nie przypisujemy automatycznie bariery).");
+    showScreen("screen-end");
+  };
+
+  window.resetAll = function () {
+    stopTimer();
+    state.barrierIdx = 0;
+    state.c1DontKnow = false;
+    state.c3Selected = [];
+    state.styleUsed = false;
+    state.selectedQuestion = "";
+    state.cameFromC = false;
+    showScreen("screen-home");
+  };
+})();
+</script>
+</body>
+</html>
+"""
+    demo_html = (
+        demo_html
+        .replace("__C_JSON__", c_json)
+        .replace("__A_JSON__", a_json)
+        .replace("__CASES_JSON__", cases_json)
+        .replace("__C_ROWS_HTML__", c_rows_html)
+        .replace("__C_STYLE_HTML__", c_style_html)
+        .replace("__C_QS_HTML__", c_qs_html)
+        .replace("__C_DK_HTML__", c_dk_html)
+        .replace("__A_PRINT_BLOCKS_HTML__", a_print_blocks_html)
+        .replace("__A_EXAMPLES_PRINT_HTML__", a_examples_print_html)
+    )
+    (OUT_DIR / "proba-rozmowy.html").write_text(demo_html, encoding="utf-8")
+
+
+# ---------------------------------------------------------------------------
 # 4. Zacznij tutaj (Word + PDF)
 # ---------------------------------------------------------------------------
 
@@ -1193,6 +2372,9 @@ Ten folder zawiera komplet gotowych materiałów do przeprowadzenia czterotygodn
 |---|---|---|
 | `zacznij-tutaj.pdf` / `.docx` | PDF + Word | Krótki przewodnik startowy po plikach i zasadach |
 | `instrukcja-trenera.pdf` / `.docx` | PDF + Word | Pełna instrukcja krok po kroku (`D0 → D7 → D14 → D22–28 → D29+`), rozmowa z HR i checklista |
+| `rozbior-sytuacji.pdf` / `.docx` | PDF + Word (1 str. A4) | Karta C dla lidera na D14: 4 kroki rozbioru sytuacji przed rozmową (zostaje u lidera) |
+| `proba-rozmowy.pdf` / `.docx` | PDF + Word | Scenki A na D14 dla trenera (3 bariery, zmiana założenia, realny wybór, przerwanie) |
+| `proba-rozmowy.html` | HTML offline | Samodzielne demo na telefon (360 px, offline, fikcyjne wybory, wydruk C → A) |
 | `delegowanie-do-druku-z-mocna-strona.pdf` / `.docx` | PDF + Word (1 str. A4) | Karta ćwiczenia do wydruku (1 strona A4) dla grup pracujących z mocną stroną |
 | `delegowanie-do-druku-bez-profilu.pdf` / `.docx` | PDF + Word (1 str. A4) | Karta ćwiczenia do wydruku (1 strona A4) dla grup bez profilu |
 | `delegowanie-do-telefonu.pdf` / `.docx` | PDF + Word | Warianty tekstowe do skopiowania do notatnika lub komunikatora w telefonie lidera |
@@ -1207,7 +2389,7 @@ Ten folder zawiera komplet gotowych materiałów do przeprowadzenia czterotygodn
 
 1. **Przeczytaj `instrukcja-trenera.pdf`** przed warsztatem i zaplanuj terminy (`D0`, `D7`, `D14`, okno `D22–28`, `D29+`, rozmowa HR po `D42`).
 2. **Wyczyść fikcyjne dane w `pomiar.xlsx`** przed Dniem 0 zgodnie z zakładką `5_Instrukcja_i_Retencja` (nie usuwaj formuł) i wpisz kody uczestników `L-01`–`L-12` oraz stałą `N` w `1_Podsumowanie_Sumy!B12`.
-3. **Na koniec warsztatu (Dzień 0)** wydaj liderom wybraną kartę do druku (`1 strona A4`) albo wyślij wariant z `delegowanie-do-telefonu.docx`. Treść zadania zostaje wyłącznie u lidera.
+3. **Na koniec warsztatu (Dzień 0)** wydaj liderom wybraną kartę do druku (`1 strona A4`) albo wyślij wariant z `delegowanie-do-telefonu.docx`. W **Dniu 14** przy korekcie użyj **Karty C** (`rozbior-sytuacji.pdf` — zostaje u lidera), **scenek A** (`proba-rozmowy.pdf`) lub demo offline **`proba-rozmowy.html`**. Treść zadania zostaje wyłącznie u lidera.
 4. **Po Tygodniu 4 (`D29+`)** zbierz wyniki, sprawdź w `pomiar.xlsx` zgodność `B13` i `B14` (`OK`), uzupełnij w `raport-hr.docx` realne liczby (bez wpisywania decyzji i `[x]` przed spotkaniem) i wydrukuj / zapisz jako **1 stronę A4**.
 5. **Po decyzji na spotkaniu HR** dopisz decyzję w `pomiar.xlsx` (`B38:B40`) i w `raport-hr.docx`, wyślij sponsorowi HR końcową wersję PDF (1 strona A4), a do TalentPilot przekaż wyłącznie sumy zbiorcze bez nazwisk.
 
@@ -1406,6 +2588,9 @@ def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     build_zacznij_tutaj()
     build_delegowanie_package()
+    build_rozbior_sytuacji()
+    build_proba_rozmowy()
+    build_demo_html()
     build_raport_hr()
     build_instrukcja_trenera()
     copy_pomiar_xlsx()
