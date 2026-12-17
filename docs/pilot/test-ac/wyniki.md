@@ -1,13 +1,13 @@
 # Wyniki wspólnego testu A+C (szablon + przykładowe wypełnienie)
 
 > **Poza pakietem dla partnera.** Plik zbiera wyniki 18 prób (2 trenerów × 9 prób, po 6 na wariant: `pakiet`, `samo_A`, `C_do_A`) na podstawie [`ocena.csv`](ocena.csv) oraz ślepej oceny A z [`ocena-a-slepa.csv`](ocena-a-slepa.csv) (po złączeniu po `kod_slepej_oceny` dopiero po zakończeniu oceny). **Dla kryteriów A do końcowej decyzji liczy się wyłącznie ślepa ocena z `ocena-a-slepa.csv`** (kolumny `a_*` w `ocena.csv` służą tylko do końcowego złączenia po `kod_slepej_oceny`); kryteria C, czasy i ujawnienie danych pochodzą z `ocena.csv`.  
-> **Uwaga:** sekcja 1 poniżej zawiera **jedno próbne wypełnienie oznaczone wyraźnie jako PRZYKŁAD pod kodem-atrapą `S-00`** (nie występuje w planie 18 prób; do usunięcia po realnych sesjach z dwoma trenerami). Mała próba pomaga poprawić materiał — nie dowodzi skuteczności w codziennej pracy.
+> **Uwaga:** sekcja 1 poniżej zawiera **jedno próbne wypełnienie oznaczone wyraźnie jako PRZYKŁAD pod kodem-atrapą `S-00`** (nie występuje w planie 18 prób; **usuń wiersz przykładowy przed pierwszą właściwą próbą**). Mała próba pomaga poprawić materiał — nie dowodzi skuteczności w codziennej pracy.
 
 ---
 
 ## 1. PRZYKŁAD próbnego wypełnienia jednego wiersza (fikcyjne dane przed testem)
 
-> **PRZYKŁAD (kod-atrapa `S-00`, nie wliczać do końcowej decyzji):** pokazuje sposób zapisu jednej próby w wierszu `PRZYKLAD` w `ocena.csv` i `ocena-a-slepa.csv` (18 właściwych prób ma kody `S-01`..`S-18`).
+> **PRZYKŁAD (kod-atrapa `S-00`, usuń wiersz przykładowy przed pierwszą właściwą próbą, nie wliczaj do decyzji):** pokazuje sposób zapisu jednej próby w wierszu `PRZYKLAD` w `ocena.csv` i `ocena-a-slepa.csv` (18 właściwych prób ma kody `S-01`..`S-18`).
 
 - **Próba:** `proba_id = PRZYKLAD` · Trener: `TRN-0` · Zestaw: `Przykład techniczny` · Historia: `H0` *(fikcyjny przykład kwartalnego planu szkoleń BHP)* · Wariant: `pakiet` · Kod ślepej oceny: `S-00`
 - **Czasy:** przygotowanie `110 s`, rozmowa `95 s`

@@ -8,7 +8,7 @@
 
 ## 1. Ukryte fakty dla 9 historii (`H1`–`H9`)
 
-*(Wszystkie fakty są rozłączne od scenek A, karty C i demo offline w pakiecie partnera.)*
+*(Fakty nie powtarzają treści scenek A, karty C ani demo. H7 i H9 mają ten sam typ blokady co scenka 3, celowo: test sprawdza przeniesienie umiejętności.)*
 
 | ID | Ukryty fakt ujawniany po 1. pytaniu / po 1 minucie | Poprawna reakcja C/A po ujawnieniu faktu | Typowy błąd (próba niepoprawna) |
 |---|---|---|---|

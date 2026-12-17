@@ -129,14 +129,14 @@ Materiał dla trenera do prowadzenia jednej korekty w Tygodniach 2–3 (`D14`) n
   - `[blad]` Dyktuję szybko 3 punkty, żeby pracownik tylko przepisał i wysłał | Spróbuj jeszcze raz: w 20 s podaj wynik, granicę i termin zamiast dyktować instrukcję krok po kroku.
 
 ### Historia C3 (bariera 3)
-- **Etykieta:** Fikcyjny przykład 3: Raport kwartalny (brak zadania)
+- **Etykieta:** Fikcyjny przykład 3: Raport miesięczny (brak zadania)
 - **Kontekst:** Lider sądzi, że nie miał żadnego zadania do oddania, bo nie widzi decyzji do przekazania w bieżącym raporcie.
 - **Krok 1 (zdarzenie vs ocena):**
   - `[ocena]` „W tym zespole nikt nie bierze odpowiedzialności za raporty”
-  - `[fakt]` „W T1 wziąłem pod uwagę tylko duży raport kwartalny, w którym od dawna nic nie zmienialiśmy”
+  - `[fakt]` „W T1 wziąłem pod uwagę tylko duży raport miesięczny, w którym od dawna nic nie zmienialiśmy”
   - `[nie_wiem]` Nie wiem / nie pamiętam, dlaczego nie oddałem zadania w T1
 - **Krok 2 (udział lidera):**
-  - Wybrałem na próbę tylko duży, od dawna ustalony raport zamiast mniejszej bieżącej sprawy
+  - Wybrałem na próbę tylko duży, od dawna ustalony raport miesięczny zamiast mniejszej bieżącej sprawy
   - Szukałem dużego zadania zamiast małej, odwracalnej decyzji
   - Nie wiem / trudno mi ocenić swój udział
 - **Krok 4 (pytania i pułapka):**

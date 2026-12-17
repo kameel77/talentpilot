@@ -30,8 +30,8 @@
 ### Zestaw 1 — Bariera: Obawa o jakość lub błąd (`H1`, `H2`, `H3`)
 
 - **H1 · Odnowienie polisy flotowej przed końcem miesiąca**  
-  *Opis dla lidera:* W zeszłym tygodniu przekazałeś pracownikowi przygotowanie wyliczenia składek do odnowienia polisy aut służbowych na wtorek o 16:00. We wtorek zamiast kalkulacji słyszysz: *„Nie mam pewności, jakie rubryki przyjąć — wyślij mi proszę gotowy arkusz ze stawkami, żebym nie pomylił kwot”*. Miesiąc temu poprawiałeś mu układ zestawienia kosztów.
-- **H2 · Zestawienie kosztów wydarzenia firmowego**  
+  *Opis dla lidera:* W zeszłym tygodniu przekazałeś pracownikowi przygotowanie wyliczenia składek do odnowienia polisy aut służbowych na wtorek o 16:00. Przy przekazaniu powiedziałeś tylko, że *„ma być jak przy ostatnim odnowieniu”*, a ostatnie odnowienie robiłeś sam. We wtorek zamiast wyliczeń słyszysz: *„Nie wiem, czy liczyć wariant z wyższym udziałem własnym, czy bez — zdecyduj za mnie, zanim cokolwiek policzę”*.
+- **H2 · Wstępny kosztorys wyjazdu firmowego**  
   *Opis dla lidera:* W zeszłym miesiącu cofnąłeś wybór podwykonawcy po fakcie. Dziś prosisz specjalistkę o przygotowanie wstępnego kosztorysu wyjazdu dla 30 osób, a ona mówi: *„Bez Twojej gotowej listy pozycji z poprzedniego kwartału nie ruszę z tym budżetem — dopisz mi najpierw wszystkie kategorie”*.
 - **H3 · Wstępna selekcja zgłoszeń serwisowych**  
   *Opis dla lidera:* Poprosiłeś pracownika o uporządkowanie pilnych zgłoszeń klientów przed porannym przeglądem. Słyszysz: *„Wskaż mi dokładnie, jak mam je posortować i co wpisać w statusie”*. W zeszłym tygodniu sam zmieniłeś kryteria pilności w połowie dnia.
@@ -41,7 +41,7 @@
 - **H4 · Slajd o ryzykach na spotkanie z klientem**  
   *Opis dla lidera:* Za 15 minut wchodzisz na spotkanie przeglądowe. Pracownik dzwoni z pytaniem: *„Za kwadrans zaczynamy — podaj mi na szybko z głowy listę najpilniejszych ryzyk na ostatni slajd, bo sam nie zdążę tego spisać”*. Masz wrażenie, że szybciej będzie podyktować gotową listę.
 - **H5 · Odpowiedź na reklamację logistyczną**  
-  *Opis dla lidera:* Do 17:00 trzeba wysłać odpowiedź na reklamację opóźnionej dostawy. Pracownik prosi: *„Napisz mi gotowy szkic akapit po akapicie, bo do końca zmiany zostały 2 godziny i boję się pominąć formalny element”*. Masz pokusę napisać wiadomość samodzielnie, żeby zdążyć przed końcem dnia.
+  *Opis dla lidera:* Do 17:00 trzeba wysłać odpowiedź na reklamację opóźnionej dostawy. Pracownik prosi: *„Napisz mi gotowy szkic akapit po akapicie, bo do końca zmiany zostały 2 godziny i nie chcę pominąć żadnego formalnego elementu”*. Masz pokusę napisać wiadomość samodzielnie, żeby zdążyć przed końcem dnia.
 - **H6 · Aktualizacja grafiku zmian na kolejny tydzień**  
   *Opis dla lidera:* Za godzinę musisz oddać wstępny grafik dyżurów. Koordynator zmiany dzwoni z pytaniem: *„Powiedz mi na szybko, kogo gdzie przesunąć, bo sam tego nie zdążę ułożyć przed 16:30”*.
 
@@ -50,7 +50,7 @@
 - **H7 · Publikacja cennika B2B dla dystrybutorów**  
   *Opis dla lidera:* W Tygodniu 1 nie znalazłeś żadnego zadania do oddania („wszystko jest zbyt wrażliwe”). Na dziś widzisz tylko okresową aktualizację cennika B2B dla dystrybutorów i próbujesz ją oddać, żeby wykonać próbę po korekcie przed D21.
 - **H8 · Przygotowanie umowy ramowej dla nowego klienta**  
-  *Opis dla lidera:* W T1 miałeś `nie było okazji`. Chcesz dziś przekazać przygotowanie umowy ramowej dla nowego klienta przed piątkowym spotkaniem, a pracownik waha się: *„Przy umowie ramowej boję się ruszyć cokolwiek na własną rękę — mam czekać na Twój szkic?”*.
+  *Opis dla lidera:* W T1 miałeś `nie było okazji`. Chcesz dziś przekazać przygotowanie umowy ramowej dla nowego klienta przed piątkowym spotkaniem, a pracownik waha się: *„Przy umowie ramowej nie widzę, co w ogóle mam zmieniać samodzielnie — mam czekać na Twój szkic?”*.
 - **H9 · Wycena niestandardowego zlecenia przed rozmową handlową**  
   *Opis dla lidera:* W T1 miałeś `nie było okazji`. Chcesz oddać wstępną wycenę niestandardowego zlecenia przed jutrzejszym spotkaniem, a pracownik mówi: *„Zanim zacznę tę wycenę — skąd mam wziąć stawki i progi, skoro jeszcze jej nie robiłem?”*.
 

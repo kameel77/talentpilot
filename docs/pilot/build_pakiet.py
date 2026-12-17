@@ -1316,7 +1316,7 @@ def _parse_c_and_a_sources() -> tuple[dict, list[dict], list[dict], list[dict[st
     c_title_m = re.search(r"^#\s+(.+)$", c_md, flags=re.MULTILINE)
     c_callout_m = re.search(r"^>\s+(.+)$", c_md, flags=re.MULTILINE)
     c_intro_m = re.search(r"^(Wariant uniwersalny:.+)$", c_md, flags=re.MULTILINE)
-    c_s1_m = re.search(r"^\*\*1\.\s+Co dało się zobaczyć lub usłyszeć\?\*\*\s+\*(.+)\*$", c_md, flags=re.MULTILINE)
+    c_s1_m = re.search(r"^\*\*1\.\s+Co dało się zobaczyć lub usłyszeć\?\*\*\s+\*\((.+)\)\*$", c_md, flags=re.MULTILINE)
     c_s1_dk_m = re.search(r"^-\s+`\[ \]`\s+\*\*Nie wiem / nie pamiętam konkretnego zdarzenia\*\*\s+\*\(([^)]+)\)\*", c_md, flags=re.MULTILINE)
     c_s2_m = re.search(r"^\*\*2\.\s+Jaki był mój udział\?\*\*\s+\*\((.+)\)\*$", c_md, flags=re.MULTILINE)
     c_s2_dk_m = re.search(r"^-\s+`\[ \]`\s+\*\*Nie wiem / trudno ocenić na ten moment\*\*$", c_md, flags=re.MULTILINE)
