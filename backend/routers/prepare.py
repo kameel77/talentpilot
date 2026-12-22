@@ -99,7 +99,7 @@ def get_preparation(
     return {
         "participant_first_name": first_name[0] if first_name else "",
         "coach_name": coach.full_name,
-        "coach_certified": bool(coach.gallup_certified) and settings.get("show_certification", True),
+        "coach_certified": bool(coach.gallup_certified and settings.get("show_certification", True)),
         "session_at": prep.session_at,
         "timezone": prep.timezone,
         "message": prep.message,

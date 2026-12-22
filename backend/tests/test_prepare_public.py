@@ -148,8 +148,9 @@ def test_get_returns_minimal_payload(client, db_session, setup, talents):
         assert secret not in res.text
 
 
-def test_certification_hidden_when_coach_hides_it(client, db_session, setup):
-    setup["coach"].public_profile_settings = {"show_certification": False}
+@pytest.mark.parametrize("stored", [False, None])
+def test_certification_hidden_when_coach_hides_it(client, db_session, setup, stored):
+    setup["coach"].public_profile_settings = {"show_certification": stored}
     db_session.commit()
     assert get(client, setup).json()["coach_certified"] is False
 
