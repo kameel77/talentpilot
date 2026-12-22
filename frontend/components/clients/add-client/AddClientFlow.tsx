@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { PersonForm } from "./PersonForm";
 import { PdfBatchImport } from "./PdfBatchImport";
-import { AddedPerson, CopyProfileLinkButton, Stepper } from "./shared";
+import { AddedPerson, CopyPrepLinkButton, CopyProfileLinkButton, Stepper } from "./shared";
 
 export type ClientType = "person" | "org";
 type Step = "type" | "person" | "org" | "people" | "done";
@@ -56,6 +56,7 @@ function initialStep(initialType?: ClientType, resume?: AddClientResume): Step {
 
 export function AddClientFlow({ initialType, resume, onChange, onClose, onLeave }: AddClientFlowProps) {
     const t = useTranslations("addClient");
+    const tPrep = useTranslations("sessionPrep");
     const router = useRouter();
 
     const [type, setType] = useState<ClientType | null>(resume ? "org" : initialType ?? null);
@@ -305,12 +306,19 @@ export function AddClientFlow({ initialType, resume, onChange, onClose, onLeave 
                                     {t("donePersonTitle", { name: person.fullName })}
                                 </h2>
                                 <p className="text-sm text-slate-500">
-                                    {person.invitedEmail
+                                    {person.prep && !person.prep.sent
+                                        ? tPrep("mailFailedCopy")
+                                        : person.invitedEmail
                                         ? t("doneInviteSent", { email: person.invitedEmail })
                                         : person.hasTalents
                                           ? t("donePersonReady")
                                           : t("donePersonNoTalents")}
                                 </p>
+                                {person.prep && (
+                                    <div className="flex flex-wrap justify-center gap-2">
+                                        <CopyPrepLinkButton link={person.prep.link} />
+                                    </div>
+                                )}
                             </>
                         ) : (
                             <>
@@ -324,7 +332,8 @@ export function AddClientFlow({ initialType, resume, onChange, onClose, onLeave 
                         )}
                     </div>
 
-                    {type === "person" && person && (person.publicSlug || person.publicToken) && (
+                    {/* One link per person: the public profile link would compete with the preparation link. */}
+                    {type === "person" && person && !person.prep && (person.publicSlug || person.publicToken) && (
                         <div className="p-4 bg-purple-50 border border-purple-200 rounded-2xl space-y-2">
                             <p className="text-xs font-bold text-purple-900 uppercase tracking-wider">{t("linkTitle")}</p>
                             <p className="text-xs text-purple-700">{t("linkHelp")}</p>

@@ -6,6 +6,15 @@ PLACEHOLDER_EMAIL_DOMAIN = "placeholder.talentpilot.local"
 INVITE_TTL_DAYS = 7
 
 
+def as_utc(value: Optional[datetime]) -> Optional[datetime]:
+    """Return `value` in UTC, treating naive datetimes as already UTC."""
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
 def normalize_email(email: Optional[str]) -> str:
     """Normalize an email address for case-insensitive lookup and storage."""
     return (email or "").strip().lower()

@@ -34,3 +34,6 @@ pdfplumber==0.11.4
 # Billing (docs/BRIEF_BILLING_TRIAL.md §6) — only imported by
 # backend/services/billing/stripe_provider.py
 stripe==15.4.0
+
+# IANA time zone database for zoneinfo (not guaranteed in slim images)
+tzdata==2026.6

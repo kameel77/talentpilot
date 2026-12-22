@@ -586,3 +586,47 @@ class ConversationMessage(Base):
 
     thread = relationship("ConversationThread", back_populates="messages")
     query = relationship("UserQuery", foreign_keys=[query_id])
+
+
+class SessionPrep(Base):
+    """A coach's invitation for a participant to prepare for a session.
+
+    No back-reference on `User` on purpose: deleting a user must rely on the
+    database cascade, not on the ORM nulling NOT NULL columns.
+    """
+    __tablename__ = "session_preps"
+
+    id = Column(Integer, primary_key=True, index=True)
+    participant_id = Column(Integer, ForeignKey('users.id', ondelete='CASCADE'), nullable=False, index=True)
+    coach_id = Column(Integer, ForeignKey('users.id', ondelete='CASCADE'), nullable=False, index=True)
+    created_by = Column(Integer, ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    token_hash = Column(String(64), unique=True, nullable=False)
+    session_at = Column(DateTime(timezone=True), nullable=False)
+    timezone = Column(String(64), nullable=False)
+    message = Column(Text, nullable=True)
+    language = Column(String(10), nullable=False)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    revoked_at = Column(DateTime(timezone=True), nullable=True)
+    email_status = Column(String(20), nullable=False, default="pending", server_default="pending")
+    last_sent_at = Column(DateTime(timezone=True), nullable=True)
+    upload_attempts = Column(Integer, nullable=False, default=0, server_default="0")
+    report_uploaded_at = Column(DateTime(timezone=True), nullable=True)
+    report_name_mismatch = Column(Boolean, nullable=False, default=False, server_default="false")
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    participant = relationship("User", foreign_keys=[participant_id])
+    coach = relationship("User", foreign_keys=[coach_id])
+
+
+class SessionPrepSend(Base):
+    """Send log behind the daily limits.
+
+    Deliberately has no foreign keys, so it survives deletion of preps,
+    profiles and coaches.
+    """
+    __tablename__ = "session_prep_sends"
+
+    id = Column(Integer, primary_key=True, index=True)
+    coach_id = Column(Integer, nullable=False, index=True)
+    recipient_hash = Column(String(64), nullable=False, index=True)
+    sent_at = Column(DateTime(timezone=True), nullable=False, index=True)

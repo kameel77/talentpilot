@@ -3,10 +3,18 @@
 import { useId, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Loader2 } from "lucide-react";
-import { api, GhostInviteResponse } from "@/lib/api";
+import { api, GhostInviteResponse, tokenManager } from "@/lib/api";
 import { getLocaleFromCookie } from "@/lib/locale";
 import { ActiveExistingUser, cn, getActiveExistingUser, getPlanLimitDetails } from "@/lib/utils";
 import { ExistingMemberPrompt } from "@/components/teams/ExistingMemberPrompt";
+import {
+    EMPTY_SESSION_PREP,
+    SessionPrepFields,
+    sessionPrepErrorKey,
+    sessionPrepPayload,
+    useSessionPrepEnabled,
+    validateSessionPrep,
+} from "@/components/session-prep/SessionPrepFields";
 import { Button } from "@/components/ui/button";
 import { parseGallupPdf, TopTalent } from "./parseGallupPdf";
 import { AddedPerson, TalentChips } from "./shared";
@@ -28,6 +36,12 @@ const INPUT_CLASS =
 export function PersonForm({ target, submitLabel, onAdded, onChange }: PersonFormProps) {
     const t = useTranslations("addClient");
     const fileInputId = useId();
+    const tPrep = useTranslations("sessionPrep");
+    // Session preparation is a coach's tool for individual clients; team targets keep the old invite.
+    const prepEnabled = useSessionPrepEnabled("organizationId" in target && tokenManager.getUser()?.role === "coach");
+    const [prepValues, setPrepValues] = useState(EMPTY_SESSION_PREP);
+    // Address saved in the created profile, to notice a correction before a retry.
+    const [createdEmail, setCreatedEmail] = useState("");
 
     const [source, setSource] = useState<TalentSource>("pdf");
     const [name, setName] = useState("");
@@ -53,6 +67,7 @@ export function PersonForm({ target, submitLabel, onAdded, onChange }: PersonFor
         setCreated(null);
         setError("");
         setExistingMemberCandidate(null);
+        setPrepValues(EMPTY_SESSION_PREP);
     };
 
     const handleFile = async (file: File) => {
@@ -87,6 +102,12 @@ export function PersonForm({ target, submitLabel, onAdded, onChange }: PersonFor
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!canSubmit) return;
+        const prepInvite = source === "invite" && prepEnabled;
+        const invalidPrep = prepInvite ? validateSessionPrep(prepValues) : null;
+        if (invalidPrep) {
+            setError(tPrep(invalidPrep));
+            return;
+        }
         // Skip the profile-limit pre-check for team targets: an email matching an
         // existing active org member resolves via 409 ACTIVE_USER_EXISTS + addMember
         // without creating a profile; new profiles are still enforced by the backend.
@@ -94,6 +115,7 @@ export function PersonForm({ target, submitLabel, onAdded, onChange }: PersonFor
         setBusy(true);
         setError("");
         setExistingMemberCandidate(null);
+        let preparing = false;
         try {
             let ghost = created;
             if (!ghost) {
@@ -103,12 +125,26 @@ export function PersonForm({ target, submitLabel, onAdded, onChange }: PersonFor
                     ...("teamId" in target ? { team_id: target.teamId } : { organization_id: target.organizationId }),
                 });
                 setCreated(ghost);
+                setCreatedEmail(email.trim());
                 onChange?.();
             }
 
             const withTalents = source === "pdf" && rankings !== null && Object.keys(rankings).length > 0;
+            let prep: AddedPerson["prep"];
             if (withTalents) {
                 await api.gallup.saveTalents(ghost.user_id, rankings);
+            } else if (prepInvite) {
+                preparing = true;
+                if (created && email.trim() !== createdEmail) {
+                    await api.users.update(ghost.user_id, { email: email.trim() });
+                    setCreatedEmail(email.trim());
+                }
+                const invite = await api.sessionPreps.create({
+                    participant_id: ghost.user_id,
+                    ...sessionPrepPayload(prepValues),
+                });
+                prep = { sent: invite.email_status === "sent", link: invite.link };
+                onChange?.();
             } else if (source === "invite") {
                 await api.invitations.resendInvitation(ghost.user_id);
             }
@@ -120,6 +156,7 @@ export function PersonForm({ target, submitLabel, onAdded, onChange }: PersonFor
                 publicSlug: ghost.public_slug,
                 hasTalents: withTalents,
                 invitedEmail: source === "invite" ? email.trim() : undefined,
+                prep,
             });
             reset();
         } catch (err: unknown) {
@@ -131,7 +168,7 @@ export function PersonForm({ target, submitLabel, onAdded, onChange }: PersonFor
             if (getPlanLimitDetails(err)) {
                 return;
             }
-            setError(t("error"));
+            setError(preparing ? `${tPrep("inviteFailed")} ${tPrep(sessionPrepErrorKey(err))}` : t("error"));
         } finally {
             setBusy(false);
         }
@@ -159,7 +196,11 @@ export function PersonForm({ target, submitLabel, onAdded, onChange }: PersonFor
 
     const sourceOptions: { value: TalentSource; label: string; hint?: string }[] = [
         { value: "pdf", label: t("sourcePdf") },
-        { value: "invite", label: t("sourceInvite"), hint: t("sourceInviteHint") },
+        {
+            value: "invite",
+            label: prepEnabled ? tPrep("inviteOption") : t("sourceInvite"),
+            hint: prepEnabled ? tPrep("inviteOptionHint") : t("sourceInviteHint"),
+        },
         { value: "none", label: t("sourceNone"), hint: t("sourceNoneHint") },
     ];
 
@@ -266,9 +307,11 @@ export function PersonForm({ target, submitLabel, onAdded, onChange }: PersonFor
                     className={INPUT_CLASS}
                 />
                 <p className="text-xs text-slate-400 leading-relaxed">
-                    {emailRequired ? t("emailInviteHelp") : t("emailHelp")}
+                    {emailRequired ? (prepEnabled ? tPrep("inviteEmailHelp") : t("emailInviteHelp")) : t("emailHelp")}
                 </p>
             </div>
+
+            {source === "invite" && prepEnabled && <SessionPrepFields value={prepValues} onChange={setPrepValues} />}
 
             {existingMemberCandidate && (
                 <ExistingMemberPrompt
