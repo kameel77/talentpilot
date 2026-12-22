@@ -1,6 +1,6 @@
 import smtplib
+from email.headerregistry import Address
 from email.message import EmailMessage
-from email.utils import formataddr
 from datetime import datetime
 import html
 import logging
@@ -55,7 +55,9 @@ class EmailService:
         if from_name is None:
             msg['From'] = f"{self.from_name} <{self.from_email}>"
         else:
-            msg['From'] = formataddr((_header_value(from_name), self.from_email))
+            # Not formataddr: its output is parsed again, and a name with both a
+            # comma and a non-ASCII letter then splits into two broken addresses.
+            msg['From'] = Address(display_name=_header_value(from_name), addr_spec=self.from_email)
         msg['To'] = to_email
         if reply_to:
             msg['Reply-To'] = _header_value(reply_to)

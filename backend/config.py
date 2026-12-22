@@ -79,6 +79,11 @@ class Settings(BaseSettings):
     session_prep_daily_limit_recipient: int = 3
     session_prep_daily_limit_global: int = 300
 
+    @property
+    def session_prep_active(self) -> bool:
+        """The flag alone is not enough: an empty FRONTEND_URL would mail dead links."""
+        return self.session_prep_enabled and self.frontend_url.startswith(("http://", "https://"))
+
     # Stripe (docs/BRIEF_BILLING_TRIAL.md §6). Only read when
     # billing_provider="stripe" — see the boot guard below. Price IDs are
     # deliberately the only pricing knob in this codebase: amounts (Pro 249

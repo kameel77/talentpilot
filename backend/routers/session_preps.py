@@ -14,12 +14,13 @@ from sqlalchemy.orm import Session
 from auth import get_current_user
 from config import settings
 from database import get_db
-from models import SessionPrep, User, UserRole, UserTalent
+from models import Organization, SessionPrep, User, UserRole, UserTalent
 from schemas import SessionPrepConfig, SessionPrepCreate, SessionPrepResponse, SessionPrepWithLink
 from services.session_prep_service import (
     create_prep,
     deliver_prep_email,
     is_eligible_pair,
+    lock_sends,
     prep_link,
     reserve_send,
     rotate_token,
@@ -30,11 +31,15 @@ router = APIRouter()
 
 MAX_SESSION_AHEAD = timedelta(days=365)
 RESEND_COOLDOWN = timedelta(seconds=60)
-_LINK_PATTERN = re.compile(r"https?://|www\.", re.IGNORECASE)
+# Mail clients turn bare domains and addresses into links too. One-letter labels
+# pass unless a path follows, so that "m.in." is not taken for a domain.
+_LINK_PATTERN = re.compile(
+    r"(?i:https?://|www\.)|@|[\w-]{2,}\.(?:[a-z]{2,24}|[A-Z]{2,24})(?!\w)|\w\.[A-Za-z]{2,24}/"
+)
 
 
 def require_enabled() -> None:
-    if not settings.session_prep_enabled:
+    if not settings.session_prep_active:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
 
 
@@ -72,12 +77,12 @@ def _serialize(db: Session, prep: SessionPrep) -> dict:
     )
     if prep.revoked_at is not None:
         state = "revoked"
-    elif as_utc(prep.expires_at) <= datetime.now(timezone.utc):
-        state = "expired"
     elif has_report and prep.report_name_mismatch:
         state = "check_report"
     elif has_report:
         state = "report_ready"
+    elif as_utc(prep.expires_at) <= datetime.now(timezone.utc):
+        state = "expired"
     elif prep.email_status == "failed":
         state = "email_failed"
     else:
@@ -90,14 +95,25 @@ def _serialize(db: Session, prep: SessionPrep) -> dict:
 
 
 def _send_and_serialize(db: Session, prep: SessionPrep, raw_token: str) -> dict:
+    # Set before SMTP, so a parallel resend already sees the cooldown.
+    prep.last_sent_at = datetime.now(timezone.utc)
     db.commit()
     deliver_prep_email(db, prep, raw_token)
     return {**_serialize(db, prep), "link": prep_link(prep, raw_token)}
 
 
 @router.get("/config", response_model=SessionPrepConfig)
-def get_config(current_user: User = Depends(get_current_user)):
-    return SessionPrepConfig(enabled=settings.session_prep_enabled)
+def get_config(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    """Whether this user can invite; the UI keeps the old invitation otherwise."""
+    organization = db.get(Organization, current_user.organization_id) if current_user.organization_id else None
+    return SessionPrepConfig(
+        enabled=bool(
+            settings.session_prep_active
+            and current_user.role == UserRole.COACH
+            and organization is not None
+            and organization.is_workspace
+        )
+    )
 
 
 @router.post(
@@ -146,6 +162,7 @@ def create_session_prep(
         raise _error(400, "PARTICIPANT_NOT_ELIGIBLE")
     _require_email(participant)
 
+    lock_sends(db)
     reserve_send(db, coach_id=coach.id, recipient=participant.email)
     prep, raw_token = create_prep(
         db,
@@ -185,6 +202,8 @@ def resend_session_prep(
     current_user: User = Depends(require_inviter),
 ):
     prep = _get_own_prep(db, prep_id, current_user)
+    lock_sends(db)
+    db.refresh(prep)
     now = datetime.now(timezone.utc)
     if prep.revoked_at is not None or as_utc(prep.expires_at) <= now:
         raise _error(409, "PREP_NOT_ACTIVE")

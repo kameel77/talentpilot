@@ -156,4 +156,4 @@ Behaviour:
 
 ## Release gate
 
-The flag stays off in production until the three conditions in the spec section "Warunki włączenia na produkcji" are met. Merging to `dev` or `main` does not enable the feature.
+The flag stays off in production until all conditions in the spec section "Warunki włączenia na produkcji" are met. Merging to `dev` or `main` does not enable the feature.

@@ -307,14 +307,14 @@ export function AddClientFlow({ initialType, resume, onChange, onClose, onLeave 
                                 </h2>
                                 <p className="text-sm text-slate-500">
                                     {person.prep && !person.prep.sent
-                                        ? tPrep("mailFailed")
+                                        ? tPrep("mailFailedCopy")
                                         : person.invitedEmail
                                         ? t("doneInviteSent", { email: person.invitedEmail })
                                         : person.hasTalents
                                           ? t("donePersonReady")
                                           : t("donePersonNoTalents")}
                                 </p>
-                                {person.prep && !person.prep.sent && (
+                                {person.prep && (
                                     <div className="flex flex-wrap justify-center gap-2">
                                         <CopyPrepLinkButton link={person.prep.link} />
                                     </div>
@@ -332,7 +332,8 @@ export function AddClientFlow({ initialType, resume, onChange, onClose, onLeave 
                         )}
                     </div>
 
-                    {type === "person" && person && (person.publicSlug || person.publicToken) && (
+                    {/* One link per person: the public profile link would compete with the preparation link. */}
+                    {type === "person" && person && !person.prep && (person.publicSlug || person.publicToken) && (
                         <div className="p-4 bg-purple-50 border border-purple-200 rounded-2xl space-y-2">
                             <p className="text-xs font-bold text-purple-900 uppercase tracking-wider">{t("linkTitle")}</p>
                             <p className="text-xs text-purple-700">{t("linkHelp")}</p>

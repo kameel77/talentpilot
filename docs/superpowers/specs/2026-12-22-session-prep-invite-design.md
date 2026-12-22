@@ -28,16 +28,16 @@ Coach zaprasza uczestnika przed pierwszą sesją. Uczestnik dostaje mail z termi
 3. **Uczestnik.** Rola USER, nie superadmin, profil bez hasła albo aktywne konto, z prawdziwym adresem e-mail.
 4. **Token.** 32 bajty losowe. W bazie tylko SHA-256. Pełny link wraca wyłącznie po utworzeniu i ponownej wysyłce.
 5. **Adres.** `{frontend_url}/prepare?lang=pl#{token}`. Część po `#` nie trafia do serwera, proxy ani nagłówka Referer. Strona przekazuje token do API w nagłówku `X-Prepare-Token`, więc nie ma go w logach dostępu.
-6. **Ważność.** Do 24 godzin po terminie sesji. Termin w przyszłości, najwyżej 365 dni naprzód. Nowe zaproszenie odwołuje poprzednie. Ponowna wysyłka wymienia token.
+6. **Ważność.** Do 24 godzin po terminie sesji. Termin w przyszłości, najwyżej 365 dni naprzód. Nowe zaproszenie odwołuje poprzednie. Ponowna wysyłka wymienia token. Zmiana adresu e-mail uczestnika odwołuje link, bo stary adres mógł należeć do kogoś innego.
 7. **Kiedy link nie działa.** Nieznany, wygasły, odwołany, niespełniony warunek 1, coach lub uczestnik nieaktywny, funkcja wyłączona. Zawsze ta sama odpowiedź 404.
 8. **Co pokazuje link.** Imię uczestnika, imię i nazwisko coacha, informację o certyfikacie, termin, wiadomość, stan raportu i Top 5 (nazwa i domena). Bez e-maila, telefonu, miejsc 6–34, nazwy organizacji i opisów talentów (prawa do opisów: KAM-526).
 9. **Wgranie raportu.** Tylko gdy uczestnik nie ma żadnych talentów. Najpierw podgląd, potem zapis tego samego pliku; serwer za każdym razem sam czyta PDF. Token jest sprawdzany przed przyjęciem pliku, a odbiór przerywany po 10 MB. Plik zaczyna się od `%PDF-`, 20 prób na link, usuwany po odczycie.
 10. **Inne nazwisko w pliku.** Uczestnik widzi ostrzeżenie i może zapisać. Coach widzi „Sprawdź raport", dopóki nie potwierdzi, że raport jest właściwy.
 11. **Mail.** Nadawca „{coach} przez TalentPilot", odpowiedź trafia na e-mail coacha. Treść od użytkowników jest zabezpieczona przed HTML. Aplikacja pokazuje prawdziwy wynik wysyłki. Gdy mail nie wyjdzie, zaproszenie zostaje, a coach kopiuje link.
-12. **Ochrona poczty.** Rejestracja coacha nie weryfikuje e-maila, więc limity nie mogą zależeć od danych, które coach może usunąć. Liczymy je w osobnym dzienniku wysyłek, w oknie 24 godzin: 20 na coacha, 3 na adres odbiorcy, 300 na całą platformę. Wiadomość coacha do 500 znaków, zwykły tekst, bez adresów stron.
+12. **Ochrona poczty.** Rejestracja coacha nie weryfikuje e-maila, więc limity nie mogą zależeć od danych, które coach może usunąć. Liczymy je w osobnym dzienniku wysyłek, w oknie 24 godzin: 20 na coacha, 3 na adres odbiorcy, 300 na całą platformę. Wiadomość coacha do 500 znaków, zwykły tekst, bez adresów stron i adresów e-mail. Limity obowiązują także przy równoczesnych żądaniach (blokada w bazie).
 13. **Scalanie i usuwanie.** Usunięcie profilu lub scalenie z innym kontem usuwa zaproszenie, a link przestaje działać. Przed krokiem 2 trzeba przenosić odpowiedzi.
 14. **Logi.** Bez tokenu, pełnego e-maila, treści wiadomości i nazw talentów.
-15. **Wyłącznik.** `SESSION_PREP_ENABLED`, domyślnie `false`. Przy wyłączonej funkcji formularz pokazuje dzisiejszą opcję „Poproszę o raport".
+15. **Wyłącznik.** `SESSION_PREP_ENABLED`, domyślnie `false`. Funkcja pozostaje wyłączona także wtedy, gdy `FRONTEND_URL` jest pusty. Przy wyłączonej funkcji i dla coacha bez prywatnej przestrzeni formularz pokazuje dzisiejszą opcję „Poproszę o raport".
 
 ## Mail (PL)
 
@@ -80,14 +80,15 @@ Strona nie jest indeksowana i nie przekazuje swojego adresu innym stronom.
 
 - **Dodaj klienta → osoba:** „Poproszę o raport" zmienia się w „Zaproś do przygotowania" z datą, godziną i wiadomością. Ekran końcowy mówi „Wysłaliśmy" tylko wtedy, gdy mail wyszedł.
 - **Profil osoby:** karta „Przygotowanie do sesji" z wysłaniem zaproszenia, statusem, ponowieniem i odwołaniem.
-- **Lista klientów:** etykieta „Mail niewysłany", „Czeka na raport", „Sprawdź raport", „Raport jest", „Link wygasł" albo „Link odwołany".
+- **Lista klientów:** etykieta „Mail niewysłany", „Czeka na raport", „Sprawdź raport", „Raport jest", „Link wygasł" albo „Link odwołany". Raport ma pierwszeństwo przed wygaśnięciem linku.
 
 ## Warunki włączenia na produkcji
 
-1. Prawnik potwierdza podstawę przetwarzania, treść informacji i okres przechowywania.
-2. Konfiguracja nadawcy i `FRONTEND_URL` sprawdzona próbnym mailem.
-3. Kamil wydaje zgodę na ustawienie `SESSION_PREP_ENABLED=true`.
+1. Prawnik potwierdza podstawę przetwarzania, treść informacji i okres przechowywania. Dotyczy to też dziennika wysyłek: skróty adresów są usuwane po 48 godzinach, ale dopiero przy kolejnej wysyłce.
+2. Konfiguracja nadawcy i `FRONTEND_URL` sprawdzona próbnym mailem. Dostawca poczty nie przepisuje linków do śledzenia kliknięć, bo poznałby token.
+3. `DEBUG=false` na produkcji. Przy `true` baza zapisuje w logach treść wiadomości i adresy.
+4. Kamil wydaje zgodę na ustawienie `SESSION_PREP_ENABLED=true`.
 
 **Wycofanie:** wyłącznik wystarcza i nie rusza bazy. Powrót do starszego obrazu wymaga najpierw `alembic downgrade -1`, bo obraz uruchamia migracje przy starcie. Cofnięcie migracji usuwa zaproszenia i unieważnia wysłane linki.
 
-**Znane ograniczenie:** jeśli coach importuje raport dokładnie w chwili, gdy uczestnik zapisuje swój, oba zapisy mogą się nałożyć, bo dzisiejsze ścieżki coacha nie blokują profilu. Coach naprawia to ponownym importem.
+**Znane ograniczenia:** odczyt PDF nie ma limitu stron ani czasu, tak samo jak dzisiejszy import coacha. Mail podaje godzinę bez strefy; strona pokazuje strefę, gdy różni się od strefy uczestnika. Jeśli coach importuje raport dokładnie w chwili, gdy uczestnik zapisuje swój, oba zapisy mogą się nałożyć, bo dzisiejsze ścieżki coacha nie blokują profilu. Coach naprawia to ponownym importem.

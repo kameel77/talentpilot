@@ -36,13 +36,17 @@ export function sessionPrepErrorKey(err: unknown): `errors.${SessionPrepErrorCod
     return `errors.${code ?? "GENERIC"}`;
 }
 
+// Same rule as the backend: mail clients also link bare domains and addresses.
+const LINK_PATTERN =
+    /[hH][tT][tT][pP][sS]?:\/\/|[wW]{3}\.|@|[\p{L}\p{N}_-]{2,}\.(?:[a-z]{2,24}|[A-Z]{2,24})(?![\p{L}\p{N}_])|[\p{L}\p{N}_]\.[A-Za-z]{2,24}\//u;
+
 /** Catches the obvious mistakes before anything is created. */
 export function validateSessionPrep({ date, time, message }: SessionPrepValues) {
     const at = new Date(`${date}T${time}`).getTime();
     if (!(at > Date.now() && at <= Date.now() + 365 * 24 * 60 * 60 * 1000)) {
         return "errors.SESSION_DATE_INVALID" as const;
     }
-    if (/https?:\/\/|www\./i.test(message)) return "errors.MESSAGE_HAS_LINK" as const;
+    if (LINK_PATTERN.test(message)) return "errors.MESSAGE_HAS_LINK" as const;
     return null;
 }
 
@@ -71,6 +75,12 @@ export function formatSessionAt(iso: string, timeZone: string, locale: string) {
         date: new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", year: "numeric", timeZone }).format(at),
         time: new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone }).format(at),
     };
+}
+
+/** True when the visitor's clock differs from the session's time zone at that moment. */
+export function isOtherTimeZone(iso: string, timeZone: string): boolean {
+    const inZone = (zone?: string) => new Date(iso).toLocaleString("en-US", { timeZone: zone });
+    return inZone(timeZone) !== inZone();
 }
 
 /** False until the backend confirms the feature; pass `false` to skip the request. */

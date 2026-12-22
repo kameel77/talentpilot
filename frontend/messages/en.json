@@ -1094,7 +1094,9 @@
       "RATE_LIMITED": "Too many attempts in a short time. Wait a moment and try again.",
       "NETWORK": "Could not send the file. Check your internet connection and try again.",
       "GENERIC": "Something went wrong. Please try again."
-    }
+    },
+    "timeZone": "Time zone: {zone}",
+    "linkValidUntil": "The link works until {date}, {time}."
   },
   "sessionPrep": {
     "cardTitle": "Session preparation",
@@ -1131,13 +1133,15 @@
       "PARTICIPANT_EMAIL_REQUIRED": "Add a real email address to this person's profile.",
       "SESSION_DATE_INVALID": "Choose a date in the future, at most one year ahead.",
       "TIMEZONE_INVALID": "We don't recognise this browser's time zone.",
-      "MESSAGE_HAS_LINK": "Remove web addresses from the message.",
+      "MESSAGE_HAS_LINK": "Remove web and email addresses from the message.",
       "COACH_REQUIRED": "Choose a coach for this invitation.",
       "PREP_NOT_ACTIVE": "This invitation is no longer active. Refresh the page.",
       "RESEND_TOO_SOON": "The email was sent a moment ago. Try again in a minute.",
       "SEND_LIMIT": "The daily sending limit has been reached. Try again tomorrow.",
       "EMAIL_CONFLICT": "This address belongs to another account.",
       "GENERIC": "Something went wrong. Please try again."
-    }
+    },
+    "mailFailedCopy": "The email could not be sent. Copy the preparation link and send it another way.",
+    "checkReportHint": "The name in the file differs from the name in the profile. Make sure the report belongs to this person."
   }
 }

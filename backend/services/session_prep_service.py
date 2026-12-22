@@ -11,6 +11,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi import HTTPException, status
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from config import settings
@@ -23,6 +24,8 @@ logger = logging.getLogger(__name__)
 LINK_TTL_AFTER_SESSION = timedelta(hours=24)
 SEND_WINDOW = timedelta(hours=24)
 SEND_LOG_RETENTION = timedelta(hours=48)
+# Any constant works, as long as no other advisory lock in the app uses it.
+SEND_LOCK_KEY = 7_365_001
 
 
 def _sha256(value: str) -> str:
@@ -107,7 +110,7 @@ def rotate_token(db: Session, prep: SessionPrep) -> str:
 
 def resolve_active_prep(db: Session, raw_token: str) -> Optional[SessionPrep]:
     """The prep behind a link, or None for every kind of dead link."""
-    if not settings.session_prep_enabled or not raw_token:
+    if not settings.session_prep_active or not raw_token:
         return None
     prep = db.query(SessionPrep).filter(SessionPrep.token_hash == _sha256(raw_token)).first()
     if prep is None or prep.revoked_at is not None:
@@ -126,8 +129,31 @@ def prep_link(prep: SessionPrep, raw_token: str) -> str:
     return f"{base}/prepare?lang={prep.language}#{raw_token}"
 
 
+def lock_sends(db: Session) -> None:
+    """Serialize invites until the caller commits.
+
+    The limits span coaches and recipients, so a row lock is not enough: without
+    this, parallel requests all read the same counts, and two invites for one
+    person both stay active. Commit right after the changes, before SMTP. SQLite
+    (tests) has no advisory locks.
+    """
+    if db.get_bind().dialect.name == "postgresql":
+        db.query(func.pg_advisory_xact_lock(SEND_LOCK_KEY)).all()
+
+
+def revoke_active_preps(db: Session, participant_id: int) -> None:
+    """Kill every live link of a participant. Does not commit."""
+    db.query(SessionPrep).filter(
+        SessionPrep.participant_id == participant_id,
+        SessionPrep.revoked_at.is_(None),
+    ).update({SessionPrep.revoked_at: datetime.now(timezone.utc)}, synchronize_session=False)
+
+
 def reserve_send(db: Session, *, coach_id: int, recipient: str) -> None:
-    """Count this send against the daily limits, or raise 429. Does not commit."""
+    """Count this send against the daily limits, or raise 429. Does not commit.
+
+    Call `lock_sends` first in the same transaction.
+    """
     now = datetime.now(timezone.utc)
     recipient_hash = _sha256(normalize_email(recipient))
     recent = db.query(SessionPrepSend).filter(SessionPrepSend.sent_at > now - SEND_WINDOW)

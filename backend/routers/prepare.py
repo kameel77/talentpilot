@@ -160,14 +160,15 @@ def _process_report(db: Session, token: str, content: bytes, confirm: bool) -> d
     if _has_report(db, participant_id):
         raise _error(409, "REPORT_EXISTS")
 
+    # Give the database connection back while the file is parsed.
+    db.rollback()
     rankings, person = _parse_report(content)
     if not {1, 2, 3, 4, 5} <= set(rankings.values()):
         raise _error(422, "REPORT_UNREADABLE")
 
     if confirm:
-        # Parsing takes a while: start a fresh transaction, lock the profile
-        # and check the link and the existing talents again.
-        db.rollback()
+        # Parsing takes a while: lock the profile, then check the link and the
+        # existing talents again.
         db.query(User).filter(User.id == participant_id).with_for_update().first()
 
     prep = _require_prep(db, token)

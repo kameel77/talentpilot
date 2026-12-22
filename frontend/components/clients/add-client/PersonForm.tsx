@@ -40,6 +40,8 @@ export function PersonForm({ target, submitLabel, onAdded, onChange }: PersonFor
     // Session preparation is a coach's tool for individual clients; team targets keep the old invite.
     const prepEnabled = useSessionPrepEnabled("organizationId" in target && tokenManager.getUser()?.role === "coach");
     const [prepValues, setPrepValues] = useState(EMPTY_SESSION_PREP);
+    // Address saved in the created profile, to notice a correction before a retry.
+    const [createdEmail, setCreatedEmail] = useState("");
 
     const [source, setSource] = useState<TalentSource>("pdf");
     const [name, setName] = useState("");
@@ -123,6 +125,7 @@ export function PersonForm({ target, submitLabel, onAdded, onChange }: PersonFor
                     ...("teamId" in target ? { team_id: target.teamId } : { organization_id: target.organizationId }),
                 });
                 setCreated(ghost);
+                setCreatedEmail(email.trim());
                 onChange?.();
             }
 
@@ -132,6 +135,10 @@ export function PersonForm({ target, submitLabel, onAdded, onChange }: PersonFor
                 await api.gallup.saveTalents(ghost.user_id, rankings);
             } else if (prepInvite) {
                 preparing = true;
+                if (created && email.trim() !== createdEmail) {
+                    await api.users.update(ghost.user_id, { email: email.trim() });
+                    setCreatedEmail(email.trim());
+                }
                 const invite = await api.sessionPreps.create({
                     participant_id: ghost.user_id,
                     ...sessionPrepPayload(prepValues),

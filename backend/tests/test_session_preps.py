@@ -5,6 +5,7 @@ docs/superpowers/specs/2026-12-22-session-prep-invite-design.md
 import hashlib
 import logging
 from datetime import datetime, timedelta, timezone
+from email import message_from_bytes, policy
 from email.header import decode_header, make_header
 from unittest.mock import MagicMock
 
@@ -238,6 +239,51 @@ def test_feature_flag_off(client, db_session, workspace, coach, participant, mon
     assert client.get(f"{URL}/config", headers=headers(coach)).json() == {"enabled": True}
 
 
+def test_config_requires_workspace_and_working_links(client, db_session, workspace, coach, participant, monkeypatch):
+    def enabled(user):
+        return client.get(f"{URL}/config", headers=headers(user)).json()["enabled"]
+
+    assert enabled(coach) is True
+    assert enabled(make_user(db_session, workspace, "active@example.com")) is False
+    workspace.is_workspace = False
+    db_session.commit()
+    assert enabled(coach) is False
+    workspace.is_workspace = True
+    db_session.commit()
+    monkeypatch.setattr(settings, "frontend_url", "")
+    assert enabled(coach) is False
+    assert invite(client, coach, participant).status_code == 404
+
+
+def test_email_change_kills_sent_link(client, db_session, coach, participant):
+    token = raw_token(invite(client, coach, participant))
+    url = f"/api/users/{participant.id}"
+    same = client.patch(url, json={"email": participant.email.upper()}, headers=headers(coach))
+    assert same.status_code == 200
+    assert resolve_active_prep(db_session, token) is not None
+    changed = client.patch(url, json={"email": "corrected@example.com"}, headers=headers(coach))
+    assert changed.status_code == 200
+    db_session.expire_all()
+    assert resolve_active_prep(db_session, token) is None
+
+
+def test_report_status_outlives_the_link(client, db_session, coach, participant):
+    prep = db_session.get(SessionPrep, invite(client, coach, participant).json()["id"])
+    prep.expires_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+    db_session.commit()
+
+    def state():
+        return client.get(URL, headers=headers(coach)).json()[0]["status"]
+
+    assert state() == "expired"
+    talent = Talent(code="achiever", domain=GallupDomain.EXECUTING)
+    db_session.add(talent)
+    db_session.flush()
+    db_session.add(UserTalent(user_id=participant.id, talent_id=talent.id, rank=1))
+    db_session.commit()
+    assert state() == "report_ready"
+
+
 def test_superadmin_invites_for_coach(client, db_session, coach, participant, test_admin, smtp):
     res = invite(client, test_admin, participant, coach_id=coach.id)
     assert res.status_code == 201
@@ -284,12 +330,26 @@ def test_unknown_timezone_rejected(client, coach, participant, name):
     assert code(res) == "TIMEZONE_INVALID"
 
 
-@pytest.mark.parametrize("message", ["see http://x.pl", "HTTPS://evil", "wejdź na WWW.evil.com"])
+@pytest.mark.parametrize(
+    "message",
+    [
+        "see http://x.pl", "HTTPS://evil", "wejdź na WWW.evil.com",
+        "wejdź na evil-bank.com/login", "EVIL.COM", "bit.ly/abc", "t.co/abc", "pisz na a@b.pl",
+    ],
+)
 def test_message_with_link_rejected(client, coach, participant, message, smtp):
     res = invite(client, coach, participant, message=message)
     assert res.status_code == 400
     assert code(res) == "MESSAGE_HAS_LINK"
     assert sent_messages(smtp) == []
+
+
+@pytest.mark.parametrize(
+    "message",
+    ["Spotkanie o 10.30, m.in. o raporcie.", "Do zobaczenia.Jan", "Weź np. notes itd.", "To już 14.01.2027!"],
+)
+def test_ordinary_message_accepted(client, coach, participant, message):
+    assert invite(client, coach, participant, message=message).status_code == 201
 
 
 def test_new_invite_revokes_previous(client, db_session, coach, participant):
@@ -503,6 +563,18 @@ def test_email_escapes_html_and_header_newlines(client, db_session, coach, parti
     assert "<script>" not in html_body and "&lt;script&gt;" in html_body
     assert "<img>" not in html_body and "&lt;img&gt;" in html_body
     assert "<b>" not in html_body
+
+
+@pytest.mark.parametrize("name", ["Zoë Kowalska, PhD", 'Łucja "Lu" Żak (ICF), PCC', "Jan Nowak"])
+def test_sender_address_survives_any_coach_name(client, db_session, coach, participant, smtp, name):
+    coach.full_name = name
+    db_session.commit()
+    invite(client, coach, participant)
+    (msg,) = sent_messages(smtp)
+    received = message_from_bytes(msg.as_bytes(), policy=policy.default)["From"].addresses
+    assert [(a.display_name, a.addr_spec) for a in received] == [
+        (f"{name} przez TalentPilot", "noreply@test.example")
+    ]
 
 
 def test_offset_input_stored_as_utc(client, db_session, coach, participant):

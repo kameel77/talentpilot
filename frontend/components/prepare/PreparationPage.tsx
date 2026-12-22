@@ -7,7 +7,7 @@ import { api, PrepareData, PrepareError, PrepareReportResult, PrepareTalent } fr
 import { DOMAIN_CSS_KEY, DOMAIN_LABELS, GallupDomain } from "@/lib/gallup-data";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { formatSessionAt } from "@/components/session-prep/SessionPrepFields";
+import { formatSessionAt, isOtherTimeZone } from "@/components/session-prep/SessionPrepFields";
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
@@ -182,6 +182,9 @@ export default function PreparationPage() {
                     <p className="text-base font-semibold text-slate-800">
                         {t("sessionAt", { date: session.date, time: session.time })}
                     </p>
+                    {isOtherTimeZone(data.session_at, data.timezone) && (
+                        <p className="text-sm text-slate-600">{t("timeZone", { zone: data.timezone })}</p>
+                    )}
                     <p className="text-sm text-slate-600">{t("coachLine", { coach: data.coach_name })}</p>
                     {data.coach_certified && <p className="text-xs text-slate-500">{t("coachCertified")}</p>}
                 </header>
@@ -299,7 +302,12 @@ export default function PreparationPage() {
                     </section>
                 )}
 
-                <footer>{privacy}</footer>
+                <footer className="space-y-2">
+                    {data.has_report && privacy}
+                    <p className="text-xs text-slate-500">
+                        {t("linkValidUntil", formatSessionAt(data.expires_at, data.timezone, locale))}
+                    </p>
+                </footer>
             </div>
         </main>
     );

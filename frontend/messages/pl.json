@@ -1094,7 +1094,9 @@
       "RATE_LIMITED": "Za dużo prób w krótkim czasie. Odczekaj chwilę i spróbuj ponownie.",
       "NETWORK": "Nie udało się wysłać pliku. Sprawdź połączenie z internetem i spróbuj ponownie.",
       "GENERIC": "Coś poszło nie tak. Spróbuj ponownie."
-    }
+    },
+    "timeZone": "Godzina w strefie: {zone}",
+    "linkValidUntil": "Link działa do {date}, godz. {time}."
   },
   "sessionPrep": {
     "cardTitle": "Przygotowanie do sesji",
@@ -1131,13 +1133,15 @@
       "PARTICIPANT_EMAIL_REQUIRED": "Dodaj prawdziwy adres e-mail w profilu tej osoby.",
       "SESSION_DATE_INVALID": "Wybierz termin w przyszłości, najwyżej rok naprzód.",
       "TIMEZONE_INVALID": "Nie rozpoznajemy strefy czasowej tej przeglądarki.",
-      "MESSAGE_HAS_LINK": "Usuń z wiadomości adresy stron.",
+      "MESSAGE_HAS_LINK": "Usuń z wiadomości adresy stron i adresy e-mail.",
       "COACH_REQUIRED": "Wskaż coacha dla tego zaproszenia.",
       "PREP_NOT_ACTIVE": "To zaproszenie już nie jest aktywne. Odśwież stronę.",
       "RESEND_TOO_SOON": "Mail został wysłany przed chwilą. Spróbuj za minutę.",
       "SEND_LIMIT": "Dzienny limit wysyłek został wyczerpany. Spróbuj jutro.",
       "EMAIL_CONFLICT": "Ten adres należy do innego konta.",
       "GENERIC": "Coś poszło nie tak. Spróbuj ponownie."
-    }
+    },
+    "mailFailedCopy": "Nie udało się wysłać maila. Skopiuj link do przygotowania i wyślij go w inny sposób.",
+    "checkReportHint": "W pliku było inne imię i nazwisko niż w profilu. Upewnij się, że to raport tej osoby."
   }
 }

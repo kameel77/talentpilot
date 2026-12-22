@@ -82,7 +82,7 @@ export function SessionPrepCard({ participant, hasTalents, onEmailSaved }: Sessi
     if (!enabled || !eligible || prep === undefined) return null;
 
     const needsEmail = isPlaceholderEmail(participant.email);
-    const active = prep && prep.status !== "revoked" && prep.status !== "expired" ? prep : null;
+    const active = prep && !prep.revoked_at && new Date(prep.expires_at) > new Date() ? prep : null;
 
     const run = async (action: () => Promise<void>) => {
         setBusy(true);
@@ -129,19 +129,25 @@ export function SessionPrepCard({ participant, hasTalents, onEmailSaved }: Sessi
 
             {session && <p className="text-sm text-slate-600">{t("sessionAt", session)}</p>}
 
+            {prep?.status === "check_report" && (
+                <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3">
+                    <p className="text-sm text-amber-900">{t("checkReportHint")}</p>
+                    <Button
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => run(async () => setPrep(await api.sessionPreps.confirmReport(prep.id)))}
+                    >
+                        {t("confirmReport")}
+                    </Button>
+                </div>
+            )}
+
             {active && (
                 <>
-                    {active.email_status === "failed" && <p className="text-sm text-rose-600">{t("mailFailed")}</p>}
+                    {active.email_status === "failed" && (
+                        <p className="text-sm text-rose-600">{t(link ? "mailFailedCopy" : "mailFailed")}</p>
+                    )}
                     <div className="flex flex-wrap gap-2">
-                        {active.status === "check_report" && (
-                            <Button
-                                size="sm"
-                                disabled={busy}
-                                onClick={() => run(async () => setPrep(await api.sessionPreps.confirmReport(active.id)))}
-                            >
-                                {t("confirmReport")}
-                            </Button>
-                        )}
                         <Button
                             variant="outline"
                             size="sm"
@@ -175,7 +181,7 @@ export function SessionPrepCard({ participant, hasTalents, onEmailSaved }: Sessi
                                     onClick={() =>
                                         run(async () => {
                                             await api.sessionPreps.revoke(active.id);
-                                            setPrep({ ...active, status: "revoked" });
+                                            setPrep({ ...active, status: "revoked", revoked_at: new Date().toISOString() });
                                             setLink(null);
                                             setConfirmingRevoke(false);
                                         })

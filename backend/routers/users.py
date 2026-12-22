@@ -15,6 +15,7 @@ from services.plan_limits import (
     resolve_billing_organization,
     resolve_billing_organization_for_org,
 )
+from services.session_prep_service import revoke_active_preps
 from services.smart_replace_service import perform_smart_replace
 from schemas import UserCreate, UserUpdate, UserResponse, UserDetailResponse, PasswordChangeRequest, AdminRoleUpdate, MoveOrganizationRequest
 from auth import (
@@ -257,6 +258,9 @@ def update_user(
                 status_code=status.HTTP_409_CONFLICT,
                 detail=detail,
             )
+        if normalized_email != normalize_email(user.email):
+            # The old address may belong to someone else: its link must stop working.
+            revoke_active_preps(db, user.id)
         user.email = normalized_email
     if data.phone is not None:
         user.phone = data.phone
