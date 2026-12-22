@@ -4,8 +4,9 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Loader2, UserRound, Copy, Check, Plus } from "lucide-react";
-import { api, tokenManager, User, Team } from "@/lib/api";
+import { api, tokenManager, User, Team, SessionPrepStatus } from "@/lib/api";
 import { Button } from "@/components/ui/button";
+import { SessionPrepBadge } from "@/components/session-prep/SessionPrepBadge";
 import { isPlaceholderEmail } from "@/lib/utils";
 import { setFirstStepFlag } from "@/lib/firstSteps";
 
@@ -28,6 +29,7 @@ export default function IndividualClientsTab({ filter = "", reloadKey = 0, onAdd
 
     const [individuals, setIndividuals] = useState<User[]>([]);
     const [loading, setLoading] = useState(true);
+    const [prepStatuses, setPrepStatuses] = useState<Record<number, SessionPrepStatus>>({});
     const [clientOrgs, setClientOrgs] = useState<ClientOrg[]>([]);
 
     // Pin modal state
@@ -43,6 +45,16 @@ export default function IndividualClientsTab({ filter = "", reloadKey = 0, onAdd
     const load = useCallback(async (showSpinner = true) => {
         if (!me) return;
         if (showSpinner) setLoading(true);
+        // Not awaited: the labels are optional and must never break the client list.
+        if (me.role === "coach") {
+            api.sessionPreps
+                .config()
+                .then(async ({ enabled }) => (enabled ? api.sessionPreps.list() : []))
+                .then((preps) =>
+                    setPrepStatuses(Object.fromEntries(preps.map((p) => [p.participant_id, p.status])))
+                )
+                .catch(() => {});
+        }
         try {
             const [users, orgs] = await Promise.all([
                 api.users.list(undefined, me.organization_id),
@@ -188,6 +200,7 @@ export default function IndividualClientsTab({ filter = "", reloadKey = 0, onAdd
                                 {!isPlaceholderEmail(u.email) && (
                                     <p className="text-xs text-slate-500 truncate">{u.email}</p>
                                 )}
+                                {prepStatuses[u.id] && <SessionPrepBadge status={prepStatuses[u.id]} />}
                             </div>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">

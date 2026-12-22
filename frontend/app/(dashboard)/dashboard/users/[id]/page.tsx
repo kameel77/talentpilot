@@ -44,12 +44,14 @@ import { cn } from "@/lib/utils";
 import { GallupDomain } from '@/lib/gallup-data';
 import { UserTalent } from '@/types/talent';
 import { TalentImportDialog } from '@/components/talent-import/TalentImportDialog';
+import { SessionPrepCard } from '@/components/session-prep/SessionPrepCard';
 
 interface UserProfile {
     id: number;
     full_name: string;
     email: string;
     role: string;
+    organization_id?: number;
     job_title?: string;
     is_active?: boolean;
     is_ghost?: boolean;
@@ -634,6 +636,13 @@ export default function UserProfilePage() {
                     </Button>
                 </div>
             </div>
+
+            <SessionPrepCard
+                key={user.id}
+                participant={user}
+                hasTalents={hasTalents}
+                onEmailSaved={(email) => setUser(prev => prev ? { ...prev, email } : prev)}
+            />
 
             {!hasTalents ? (
                 <Card className="p-8 text-center border-slate-200/60 shadow-sm">

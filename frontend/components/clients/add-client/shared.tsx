@@ -1,7 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { useTranslations } from "next-intl";
 import { Check, Copy } from "lucide-react";
+import { copyTextToClipboard } from "@/lib/clipboard";
+import { Button } from "@/components/ui/button";
 import { setFirstStepFlag } from "@/lib/firstSteps";
 import { DOMAIN_CSS_KEY } from "@/lib/gallup-data";
 import { cn } from "@/lib/utils";
@@ -15,6 +18,29 @@ export interface AddedPerson {
     publicSlug?: string;
     hasTalents: boolean;
     invitedEmail?: string;
+    /** Set when the person was invited to prepare for a session. */
+    prep?: { sent: boolean; link: string };
+}
+
+/** Copies the personal preparation link; shows it for manual copying if the clipboard is blocked. */
+export function CopyPrepLinkButton({ link }: { link: string }) {
+    const t = useTranslations("sessionPrep");
+    const [state, setState] = useState<"idle" | "copied" | "manual">("idle");
+
+    return (
+        <>
+            <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={async () => setState((await copyTextToClipboard(link)) ? "copied" : "manual")}
+            >
+                {state === "copied" ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
+                {state === "copied" ? t("linkCopied") : t("copyLink")}
+            </Button>
+            {state === "manual" && <p className="w-full select-all break-all font-mono text-xs">{link}</p>}
+        </>
+    );
 }
 
 export function profileLinkFor(person: Pick<AddedPerson, "publicSlug" | "publicToken">): string | null {

@@ -723,6 +723,98 @@ export interface PlanLimitExceeded {
 
 export const PLAN_LIMIT_EVENT = 'talentpilot:plan-limit-exceeded';
 
+// Session preparation (coach invites a participant; public page at /prepare)
+export type SessionPrepStatus =
+    | 'revoked'
+    | 'expired'
+    | 'check_report'
+    | 'report_ready'
+    | 'email_failed'
+    | 'awaiting_report';
+
+export interface SessionPrep {
+    id: number;
+    participant_id: number;
+    session_at: string;
+    timezone: string;
+    message?: string | null;
+    expires_at: string;
+    revoked_at?: string | null;
+    email_status: 'pending' | 'sent' | 'failed';
+    last_sent_at?: string | null;
+    has_report: boolean;
+    report_uploaded_at?: string | null;
+    report_name_mismatch: boolean;
+    status: SessionPrepStatus;
+}
+
+export interface SessionPrepWithLink extends SessionPrep {
+    link: string;
+}
+
+export interface SessionPrepCreateData {
+    participant_id: number;
+    session_at: string;
+    timezone: string;
+    message?: string;
+}
+
+export interface PrepareTalent {
+    rank: number;
+    code: string;
+    name: string;
+    domain: string;
+}
+
+export interface PrepareData {
+    participant_first_name: string;
+    coach_name: string;
+    coach_certified: boolean;
+    session_at: string;
+    timezone: string;
+    message?: string | null;
+    language: string;
+    expires_at: string;
+    has_report: boolean;
+    report_uploaded_at?: string | null;
+    top5: PrepareTalent[];
+}
+
+export interface PrepareReportResult {
+    saved: boolean;
+    name_mismatch: boolean;
+    detected_name?: string | null;
+    top5: PrepareTalent[];
+}
+
+/** HTTP error of the public preparation API; `code` is `detail.code` when present. */
+export class PrepareError extends Error {
+    constructor(public status: number, public code: string | null) {
+        super(`Prepare request failed: ${status}`);
+    }
+}
+
+/**
+ * Public preparation requests use plain fetch on purpose: no JWT, no
+ * organization header and no login redirect from the axios interceptors.
+ */
+async function prepareRequest<T>(path: string, prepareToken: string, init: RequestInit = {}): Promise<T> {
+    const headers = new Headers(init.headers);
+    headers.set('X-Prepare-Token', prepareToken);
+    const response = await fetch(`${API_BASE_URL}/api/prepare${path}`, {
+        ...init,
+        headers,
+        cache: 'no-store',
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
+    });
+    if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        throw new PrepareError(response.status, body?.detail?.code ?? null);
+    }
+    return response.json();
+}
+
 // API methods
 export const api = {
     // Auth
@@ -1397,6 +1489,50 @@ export const api = {
             });
             return response.data;
         },
+    },
+
+    // Session preparation — coach side
+    sessionPreps: {
+        config: async (): Promise<{ enabled: boolean }> => {
+            const response = await apiClient.get<{ enabled: boolean }>('/api/session-preps/config');
+            return response.data;
+        },
+
+        create: async (data: SessionPrepCreateData): Promise<SessionPrepWithLink> => {
+            const response = await apiClient.post<SessionPrepWithLink>('/api/session-preps', data);
+            return response.data;
+        },
+
+        list: async (): Promise<SessionPrep[]> => {
+            const response = await apiClient.get<SessionPrep[]>('/api/session-preps');
+            return response.data;
+        },
+
+        resend: async (id: number): Promise<SessionPrepWithLink> => {
+            const response = await apiClient.post<SessionPrepWithLink>(`/api/session-preps/${id}/resend`);
+            return response.data;
+        },
+
+        confirmReport: async (id: number): Promise<SessionPrep> => {
+            const response = await apiClient.post<SessionPrep>(`/api/session-preps/${id}/confirm-report`);
+            return response.data;
+        },
+
+        revoke: async (id: number): Promise<void> => {
+            await apiClient.delete(`/api/session-preps/${id}`);
+        },
+    },
+
+    // Session preparation — participant side (public, token only)
+    prepare: {
+        get: (prepareToken: string): Promise<PrepareData> => prepareRequest<PrepareData>('', prepareToken),
+
+        uploadReport: (prepareToken: string, file: File, confirm: boolean): Promise<PrepareReportResult> =>
+            prepareRequest<PrepareReportResult>(`/report?confirm=${confirm}`, prepareToken, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/pdf' },
+                body: file,
+            }),
     },
 
     tokenManager,

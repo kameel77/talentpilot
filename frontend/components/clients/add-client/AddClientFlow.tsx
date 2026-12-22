@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { PersonForm } from "./PersonForm";
 import { PdfBatchImport } from "./PdfBatchImport";
-import { AddedPerson, CopyProfileLinkButton, Stepper } from "./shared";
+import { AddedPerson, CopyPrepLinkButton, CopyProfileLinkButton, Stepper } from "./shared";
 
 export type ClientType = "person" | "org";
 type Step = "type" | "person" | "org" | "people" | "done";
@@ -56,6 +56,7 @@ function initialStep(initialType?: ClientType, resume?: AddClientResume): Step {
 
 export function AddClientFlow({ initialType, resume, onChange, onClose, onLeave }: AddClientFlowProps) {
     const t = useTranslations("addClient");
+    const tPrep = useTranslations("sessionPrep");
     const router = useRouter();
 
     const [type, setType] = useState<ClientType | null>(resume ? "org" : initialType ?? null);
@@ -305,12 +306,19 @@ export function AddClientFlow({ initialType, resume, onChange, onClose, onLeave 
                                     {t("donePersonTitle", { name: person.fullName })}
                                 </h2>
                                 <p className="text-sm text-slate-500">
-                                    {person.invitedEmail
+                                    {person.prep && !person.prep.sent
+                                        ? tPrep("mailFailed")
+                                        : person.invitedEmail
                                         ? t("doneInviteSent", { email: person.invitedEmail })
                                         : person.hasTalents
                                           ? t("donePersonReady")
                                           : t("donePersonNoTalents")}
                                 </p>
+                                {person.prep && !person.prep.sent && (
+                                    <div className="flex flex-wrap justify-center gap-2">
+                                        <CopyPrepLinkButton link={person.prep.link} />
+                                    </div>
+                                )}
                             </>
                         ) : (
                             <>
