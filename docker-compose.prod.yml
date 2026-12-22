@@ -1,10 +1,12 @@
+# Images are built by GitHub Actions (.github/workflows/deploy.yml) and only
+# pulled here. Do not add `build:`: building on this host took it down.
+# Rollback: set IMAGE_TAG in Coolify to a full commit SHA and redeploy.
 services:
   # Backend (FastAPI)
   # PostgreSQL i Redis są teraz osobnymi zasobami Coolify (nie w compose)
   backend:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
+    image: ghcr.io/kameel77/talentpilot-backend:${IMAGE_TAG:-main}
+    pull_policy: always
     environment:
       DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
@@ -64,14 +66,11 @@ services:
 
   # Frontend (Next.js)
   frontend:
-    build:
-      context: ./frontend
-      dockerfile: Dockerfile
-      # NEXT_PUBLIC_* must be passed at BUILD time so `next build` can inline
-      # the value into the client-side JS bundle. Setting only `environment`
-      # below would leave the public URL undefined in the browser.
-      args:
-        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:?NEXT_PUBLIC_API_URL is required}
+    # NEXT_PUBLIC_API_URL is inlined into the browser bundle at BUILD time, in
+    # .github/workflows/deploy.yml. Changing it in Coolify alone has no effect
+    # in the browser.
+    image: ghcr.io/kameel77/talentpilot-frontend:${IMAGE_TAG:-main}
+    pull_policy: always
     environment:
       NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:?NEXT_PUBLIC_API_URL is required}
     depends_on:
