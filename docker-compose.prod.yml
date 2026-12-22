@@ -25,6 +25,7 @@ services:
       # Billing (docs/BRIEF_BILLING_TRIAL.md §6). All optional-with-blank-
       # default so today's deploy (BILLING_PROVIDER unset -> "disabled")
       # keeps working unchanged until these are set from Coolify.
+      SESSION_PREP_ENABLED: ${SESSION_PREP_ENABLED:-false}
       BILLING_PROVIDER: ${BILLING_PROVIDER:-disabled}
       BILLING_WEBHOOK_SECRET: ${BILLING_WEBHOOK_SECRET:-}
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}

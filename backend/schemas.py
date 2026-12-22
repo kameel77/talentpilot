@@ -7,6 +7,7 @@ from datetime import datetime
 from enum import Enum
 
 from models import ALLOWED_RENDER_MODES, ReviewStatus, PlanTier, SubscriptionStatus
+from utils import as_utc
 
 
 def _validate_knowledge_metadata(value: Optional[dict]) -> Optional[dict]:
@@ -1219,3 +1220,48 @@ class TeamIntelligenceResponse(BaseModel):
     resilience: IntelligenceResilience
     members: List[IntelligenceMemberSummary]
 
+
+
+# ---------------------------------------------------------------------------
+# Session preparation (coach API)
+# ---------------------------------------------------------------------------
+
+
+class SessionPrepConfig(BaseModel):
+    enabled: bool
+
+
+class SessionPrepCreate(BaseModel):
+    participant_id: int
+    # Offset is required; checked in the router to return a coded error.
+    session_at: datetime
+    timezone: str = "Europe/Warsaw"
+    message: Optional[str] = Field(None, max_length=500)
+    coach_id: Optional[int] = None
+
+
+class SessionPrepResponse(BaseModel):
+    id: int
+    participant_id: int
+    session_at: datetime
+    timezone: str
+    message: Optional[str] = None
+    expires_at: datetime
+    revoked_at: Optional[datetime] = None
+    email_status: str
+    last_sent_at: Optional[datetime] = None
+    has_report: bool
+    report_uploaded_at: Optional[datetime] = None
+    report_name_mismatch: bool
+    status: str
+
+    @field_validator(
+        "session_at", "expires_at", "revoked_at", "last_sent_at", "report_uploaded_at"
+    )
+    @classmethod
+    def _as_utc(cls, value: Optional[datetime]) -> Optional[datetime]:
+        return as_utc(value)
+
+
+class SessionPrepWithLink(SessionPrepResponse):
+    link: str

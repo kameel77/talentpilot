@@ -70,6 +70,15 @@ class Settings(BaseSettings):
     # backend never blocks a trialing org on a missing card.
     billing_require_card_at_signup: bool = False
 
+    # Session preparation invites
+    # (docs/superpowers/specs/2026-12-22-session-prep-invite-design.md).
+    # Off until the release conditions in the spec are met. The daily limits
+    # are counted over a rolling 24 h window from the send log.
+    session_prep_enabled: bool = False
+    session_prep_daily_limit_coach: int = 20
+    session_prep_daily_limit_recipient: int = 3
+    session_prep_daily_limit_global: int = 300
+
     # Stripe (docs/BRIEF_BILLING_TRIAL.md §6). Only read when
     # billing_provider="stripe" — see the boot guard below. Price IDs are
     # deliberately the only pricing knob in this codebase: amounts (Pro 249
