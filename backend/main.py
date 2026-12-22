@@ -65,7 +65,7 @@ def health_check():
 
 
 # Import routers
-from routers import auth, organizations, teams, users, talents, gallup, invitations, assistant, admin, qa, compare, tips, public, dashboard, billing, session_preps
+from routers import auth, organizations, teams, users, talents, gallup, invitations, assistant, admin, qa, compare, tips, public, dashboard, billing, session_preps, prepare
 
 app.include_router(auth.router, prefix="/api/auth", tags=["Authentication"])
 app.include_router(organizations.router, prefix="/api/organizations", tags=["Organizations"])
@@ -83,6 +83,8 @@ app.include_router(public.router, prefix="/api/public", tags=["Public Profile"])
 app.include_router(dashboard.router, prefix="/api/dashboard", tags=["Dashboard"])
 app.include_router(billing.router, prefix="/api/billing", tags=["Billing"])
 app.include_router(session_preps.router, prefix="/api/session-preps", tags=["Session Prep"])
+# Not under /api/public: its GET /{slug_or_token} would swallow this path.
+app.include_router(prepare.router, prefix="/api/prepare", tags=["Session Prep (public)"])
 
 # Dev-only billing simulation endpoints (docs/BRIEF_BILLING_TRIAL.md §5).
 # Physically not registered in production — the module isn't even imported

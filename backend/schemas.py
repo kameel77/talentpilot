@@ -1265,3 +1265,41 @@ class SessionPrepResponse(BaseModel):
 
 class SessionPrepWithLink(SessionPrepResponse):
     link: str
+
+
+# ---------------------------------------------------------------------------
+# Session preparation (public participant API)
+# ---------------------------------------------------------------------------
+
+
+class PrepareTalent(BaseModel):
+    rank: int
+    code: str
+    name: str
+    domain: str
+
+
+class PreparePayload(BaseModel):
+    participant_first_name: str
+    coach_name: str
+    coach_certified: bool
+    session_at: datetime
+    timezone: str
+    message: Optional[str] = None
+    language: str
+    expires_at: datetime
+    has_report: bool
+    report_uploaded_at: Optional[datetime] = None
+    top5: List[PrepareTalent]
+
+    @field_validator("session_at", "expires_at", "report_uploaded_at")
+    @classmethod
+    def _as_utc(cls, value: Optional[datetime]) -> Optional[datetime]:
+        return as_utc(value)
+
+
+class PrepareReportResult(BaseModel):
+    saved: bool
+    name_mismatch: bool
+    detected_name: Optional[str] = None
+    top5: List[PrepareTalent]
