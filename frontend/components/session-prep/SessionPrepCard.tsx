@@ -142,6 +142,8 @@ export function SessionPrepCard({ participant, hasTalents, onEmailSaved }: Sessi
                 </div>
             )}
 
+            {prep?.revoked_at && prep.has_report && <p className="text-sm text-slate-600">{t("status.revoked")}</p>}
+
             {active && (
                 <>
                     {active.email_status === "failed" && (
@@ -181,7 +183,11 @@ export function SessionPrepCard({ participant, hasTalents, onEmailSaved }: Sessi
                                     onClick={() =>
                                         run(async () => {
                                             await api.sessionPreps.revoke(active.id);
-                                            setPrep({ ...active, status: "revoked", revoked_at: new Date().toISOString() });
+                                            setPrep({
+                                                ...active,
+                                                status: active.has_report ? active.status : "revoked",
+                                                revoked_at: new Date().toISOString(),
+                                            });
                                             setLink(null);
                                             setConfirmingRevoke(false);
                                         })

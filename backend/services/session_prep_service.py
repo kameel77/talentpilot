@@ -80,6 +80,14 @@ def create_prep(
         if as_utc(old.expires_at) > now:
             old.revoked_at = now
 
+    # An unanswered "is this the right report?" must survive a new invite.
+    previous = (
+        db.query(SessionPrep)
+        .filter(SessionPrep.participant_id == participant.id, SessionPrep.coach_id == coach.id)
+        .order_by(SessionPrep.id.desc())
+        .first()
+    )
+
     organization = db.get(Organization, participant.organization_id)
     raw_token = _new_token()
     session_at = as_utc(session_at)
@@ -93,6 +101,7 @@ def create_prep(
         message=message,
         language="en" if organization and organization.language == "en" else "pl",
         expires_at=session_at + LINK_TTL_AFTER_SESSION,
+        report_name_mismatch=previous is not None and previous.report_name_mismatch,
     )
     db.add(prep)
     db.flush()
@@ -142,7 +151,10 @@ def lock_sends(db: Session) -> None:
 
 
 def revoke_active_preps(db: Session, participant_id: int) -> None:
-    """Kill every live link of a participant. Does not commit."""
+    """Kill every link of a participant. Does not commit."""
+    # Profile row first, like every other path that touches both rows: the
+    # opposite order deadlocks with a report being saved.
+    db.query(User.id).filter(User.id == participant_id).with_for_update().first()
     db.query(SessionPrep).filter(
         SessionPrep.participant_id == participant_id,
         SessionPrep.revoked_at.is_(None),

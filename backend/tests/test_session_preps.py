@@ -284,6 +284,38 @@ def test_report_status_outlives_the_link(client, db_session, coach, participant)
     assert state() == "report_ready"
 
 
+def test_superadmin_email_change_kills_sent_link(client, db_session, workspace, coach, participant):
+    superadmin = make_user(db_session, workspace, "root@example.com", role=UserRole.ADMIN, is_superadmin=True)
+    token = raw_token(invite(client, coach, participant))
+    url = f"/api/admin/users/{participant.id}"
+    assert client.patch(url, json={"full_name": "Nowe Imię"}, headers=headers(superadmin)).status_code == 200
+    assert resolve_active_prep(db_session, token) is not None
+    assert client.patch(url, json={"email": "corrected@example.com"}, headers=headers(superadmin)).status_code == 200
+    db_session.expire_all()
+    assert resolve_active_prep(db_session, token) is None
+
+
+def test_report_warning_survives_revocation_and_new_invite(client, db_session, coach, participant):
+    prep = db_session.get(SessionPrep, invite(client, coach, participant).json()["id"])
+    prep.report_name_mismatch = True
+    talent = Talent(code="achiever", domain=GallupDomain.EXECUTING)
+    db_session.add(talent)
+    db_session.flush()
+    db_session.add(UserTalent(user_id=participant.id, talent_id=talent.id, rank=1))
+    db_session.commit()
+
+    def newest():
+        return client.get(URL, headers=headers(coach)).json()[0]
+
+    client.patch(f"/api/users/{participant.id}", json={"email": "new@example.com"}, headers=headers(coach))
+    assert newest()["revoked_at"] is not None
+    assert newest()["status"] == "check_report"
+    assert invite(client, coach, participant).json()["status"] == "check_report"
+    res = client.post(f"{URL}/{newest()['id']}/confirm-report", headers=headers(coach))
+    assert res.json()["status"] == "report_ready"
+    assert invite(client, coach, participant).json()["status"] == "report_ready"
+
+
 def test_superadmin_invites_for_coach(client, db_session, coach, participant, test_admin, smtp):
     res = invite(client, test_admin, participant, coach_id=coach.id)
     assert res.status_code == 201
@@ -334,7 +366,7 @@ def test_unknown_timezone_rejected(client, coach, participant, name):
     "message",
     [
         "see http://x.pl", "HTTPS://evil", "wejdź na WWW.evil.com",
-        "wejdź na evil-bank.com/login", "EVIL.COM", "bit.ly/abc", "t.co/abc", "pisz na a@b.pl",
+        "wejdź na evil-bank.com/login", "EVIL.COM", "bit.ly/abc", "t.co/abc", "pisz na a@b.pl", "raport.pdf.example.com",
     ],
 )
 def test_message_with_link_rejected(client, coach, participant, message, smtp):
@@ -346,7 +378,7 @@ def test_message_with_link_rejected(client, coach, participant, message, smtp):
 
 @pytest.mark.parametrize(
     "message",
-    ["Spotkanie o 10.30, m.in. o raporcie.", "Do zobaczenia.Jan", "Weź np. notes itd.", "To już 14.01.2027!"],
+    ["Wgraj raport.pdf przed sesją", "Plik Top5.PDF", "Spotkanie o 10.30, m.in. o raporcie.", "Do zobaczenia.Jan", "Weź np. notes itd.", "To już 14.01.2027!"],
 )
 def test_ordinary_message_accepted(client, coach, participant, message):
     assert invite(client, coach, participant, message=message).status_code == 201

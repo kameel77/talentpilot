@@ -37,8 +37,9 @@ export function sessionPrepErrorKey(err: unknown): `errors.${SessionPrepErrorCod
 }
 
 // Same rule as the backend: mail clients also link bare domains and addresses.
+// File names such as "raport.pdf" pass.
 const LINK_PATTERN =
-    /[hH][tT][tT][pP][sS]?:\/\/|[wW]{3}\.|@|[\p{L}\p{N}_-]{2,}\.(?:[a-z]{2,24}|[A-Z]{2,24})(?![\p{L}\p{N}_])|[\p{L}\p{N}_]\.[A-Za-z]{2,24}\//u;
+    /[hH][tT][tT][pP][sS]?:\/\/|[wW]{3}\.|@|[\p{L}\p{N}_-]{2,}\.(?!(?:[pP][dD][fF]|[dD][oO][cC][xX]?|[xX][lL][sS][xX]?|[pP][pP][tT][xX]?|[jJ][pP][eE]?[gG]|[pP][nN][gG]|[tT][xX][tT])(?![\p{L}\p{N}_]))(?:[a-z]{2,24}|[A-Z]{2,24})(?![\p{L}\p{N}_])|[\p{L}\p{N}_]\.[A-Za-z]{2,24}\//u;
 
 /** Catches the obvious mistakes before anything is created. */
 export function validateSessionPrep({ date, time, message }: SessionPrepValues) {

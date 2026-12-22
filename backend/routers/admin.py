@@ -31,6 +31,7 @@ from schemas import (
     TalentTranslationResponse,
 )
 from services.assistant_service import get_embedding
+from services.session_prep_service import revoke_active_preps
 from services.settings_service import get_all_settings, upsert_setting
 from utils import normalize_email
 
@@ -157,6 +158,9 @@ def update_user_profile(
             )
             if conflict:
                 raise HTTPException(status_code=409, detail="Email already in use")
+            if normalized_email != normalize_email(user.email):
+                # The old address may belong to someone else: its link must stop working.
+                revoke_active_preps(db, user.id)
             user.email = normalized_email
         else:
             setattr(user, key, value)

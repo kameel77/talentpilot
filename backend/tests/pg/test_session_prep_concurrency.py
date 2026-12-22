@@ -3,9 +3,10 @@
 SQLite has neither advisory nor row locks and does not enforce foreign keys in
 the test setup, so these guarantees can only be shown here.
 """
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
-from threading import Barrier
+from threading import Barrier, Event
 
 import pytest
 from fastapi import HTTPException
@@ -23,7 +24,8 @@ from models import (
 )
 from routers import prepare
 from routers.session_preps import create_session_prep, resend_session_prep
-from schemas import SessionPrepCreate
+from routers.users import update_user
+from schemas import SessionPrepCreate, UserUpdate
 from services.gallup_pdf_parser import GallupPersonInfo
 from services.session_prep_service import resolve_active_prep
 from services.smart_replace_service import perform_smart_replace
@@ -144,6 +146,44 @@ def test_parallel_confirms_save_one_report(pg_session_factory, monkeypatch):
     assert _parallel(confirm, range(WORKERS)) == [200] + [409] * (WORKERS - 1)
     with pg_session_factory() as db:
         assert db.query(UserTalent).filter(UserTalent.user_id == pid).count() == 34
+
+
+@pytest.mark.parametrize("rival", ["email_change", "new_invite"])
+def test_saving_a_report_does_not_deadlock(pg_session_factory, monkeypatch, rival):
+    coach_id, (pid,) = _seed(pg_session_factory, 1)
+    rankings = _talents(pg_session_factory)
+    token = _invite(pg_session_factory, coach_id, pid)["link"].split("#", 1)[1]
+    monkeypatch.setattr(prepare, "extract_gallup_rankings", lambda _: (rankings, 0, GallupPersonInfo()))
+    profile_locked = Event()
+    real_load = prepare.load_talents
+
+    def slow_load(*args):
+        profile_locked.set()
+        time.sleep(0.5)  # the rival now queues behind the locked profile
+        return real_load(*args)
+
+    monkeypatch.setattr(prepare, "load_talents", slow_load)
+
+    def save_report():
+        with pg_session_factory() as db:
+            prepare._process_report(db, token, b"%PDF-", True)
+
+    def run_rival():
+        assert profile_locked.wait(10)
+        if rival == "new_invite":
+            _invite(pg_session_factory, coach_id, pid)
+            return
+        with pg_session_factory() as db:
+            update_user(
+                pid, UserUpdate(email="new@example.com"), db=db, current_user=db.get(User, coach_id)
+            )
+
+    with ThreadPoolExecutor(2) as pool:
+        for future in [pool.submit(save_report), pool.submit(run_rival)]:
+            future.result(timeout=20)
+    with pg_session_factory() as db:
+        assert db.query(UserTalent).filter(UserTalent.user_id == pid).count() == 34
+        assert resolve_active_prep(db, token) is None
 
 
 @pytest.mark.parametrize("how", ["delete", "merge"])

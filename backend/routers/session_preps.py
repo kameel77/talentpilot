@@ -32,9 +32,12 @@ router = APIRouter()
 MAX_SESSION_AHEAD = timedelta(days=365)
 RESEND_COOLDOWN = timedelta(seconds=60)
 # Mail clients turn bare domains and addresses into links too. One-letter labels
-# pass unless a path follows, so that "m.in." is not taken for a domain.
+# pass unless a path follows, so that "m.in." is not taken for a domain. File
+# names such as "raport.pdf" pass as well.
 _LINK_PATTERN = re.compile(
-    r"(?i:https?://|www\.)|@|[\w-]{2,}\.(?:[a-z]{2,24}|[A-Z]{2,24})(?!\w)|\w\.[A-Za-z]{2,24}/"
+    r"(?i:https?://|www\.)|@"
+    r"|[\w-]{2,}\.(?!(?i:pdf|docx?|xlsx?|pptx?|jpe?g|png|txt)(?!\w))(?:[a-z]{2,24}|[A-Z]{2,24})(?!\w)"
+    r"|\w\.[A-Za-z]{2,24}/"
 )
 
 
@@ -75,12 +78,13 @@ def _serialize(db: Session, prep: SessionPrep) -> dict:
     has_report = (
         db.query(UserTalent.id).filter(UserTalent.user_id == prep.participant_id).first() is not None
     )
-    if prep.revoked_at is not None:
-        state = "revoked"
-    elif has_report and prep.report_name_mismatch:
+    # The report outlives the link, so a dead link must not hide its state.
+    if has_report and prep.report_name_mismatch:
         state = "check_report"
     elif has_report:
         state = "report_ready"
+    elif prep.revoked_at is not None:
+        state = "revoked"
     elif as_utc(prep.expires_at) <= datetime.now(timezone.utc):
         state = "expired"
     elif prep.email_status == "failed":
@@ -156,13 +160,21 @@ def create_session_prep(
     if message and _LINK_PATTERN.search(message):
         raise _error(400, "MESSAGE_HAS_LINK")
 
+    # Send lock, then profile, then preps: the same order everywhere. Locking the
+    # profile also keeps its email from changing until the invite is saved.
+    lock_sends(db)
     coach = db.get(User, coach_id)
-    participant = db.get(User, data.participant_id)
+    participant = (
+        db.query(User)
+        .filter(User.id == data.participant_id)
+        .populate_existing()
+        .with_for_update()
+        .first()
+    )
     if not is_eligible_pair(db, coach, participant):
         raise _error(400, "PARTICIPANT_NOT_ELIGIBLE")
     _require_email(participant)
 
-    lock_sends(db)
     reserve_send(db, coach_id=coach.id, recipient=participant.email)
     prep, raw_token = create_prep(
         db,
@@ -201,9 +213,8 @@ def resend_session_prep(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_inviter),
 ):
-    prep = _get_own_prep(db, prep_id, current_user)
     lock_sends(db)
-    db.refresh(prep)
+    prep = _get_own_prep(db, prep_id, current_user)
     now = datetime.now(timezone.utc)
     if prep.revoked_at is not None or as_utc(prep.expires_at) <= now:
         raise _error(409, "PREP_NOT_ACTIVE")

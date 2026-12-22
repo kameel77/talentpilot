@@ -32,9 +32,9 @@ Coach zaprasza uczestnika przed pierwszą sesją. Uczestnik dostaje mail z termi
 7. **Kiedy link nie działa.** Nieznany, wygasły, odwołany, niespełniony warunek 1, coach lub uczestnik nieaktywny, funkcja wyłączona. Zawsze ta sama odpowiedź 404.
 8. **Co pokazuje link.** Imię uczestnika, imię i nazwisko coacha, informację o certyfikacie, termin, wiadomość, stan raportu i Top 5 (nazwa i domena). Bez e-maila, telefonu, miejsc 6–34, nazwy organizacji i opisów talentów (prawa do opisów: KAM-526).
 9. **Wgranie raportu.** Tylko gdy uczestnik nie ma żadnych talentów. Najpierw podgląd, potem zapis tego samego pliku; serwer za każdym razem sam czyta PDF. Token jest sprawdzany przed przyjęciem pliku, a odbiór przerywany po 10 MB. Plik zaczyna się od `%PDF-`, 20 prób na link, usuwany po odczycie.
-10. **Inne nazwisko w pliku.** Uczestnik widzi ostrzeżenie i może zapisać. Coach widzi „Sprawdź raport", dopóki nie potwierdzi, że raport jest właściwy.
+10. **Inne nazwisko w pliku.** Uczestnik widzi ostrzeżenie i może zapisać. Coach widzi „Sprawdź raport", dopóki nie potwierdzi, że raport jest właściwy, także po odwołaniu linku i w nowym zaproszeniu.
 11. **Mail.** Nadawca „{coach} przez TalentPilot", odpowiedź trafia na e-mail coacha. Treść od użytkowników jest zabezpieczona przed HTML. Aplikacja pokazuje prawdziwy wynik wysyłki. Gdy mail nie wyjdzie, zaproszenie zostaje, a coach kopiuje link.
-12. **Ochrona poczty.** Rejestracja coacha nie weryfikuje e-maila, więc limity nie mogą zależeć od danych, które coach może usunąć. Liczymy je w osobnym dzienniku wysyłek, w oknie 24 godzin: 20 na coacha, 3 na adres odbiorcy, 300 na całą platformę. Wiadomość coacha do 500 znaków, zwykły tekst, bez adresów stron i adresów e-mail. Limity obowiązują także przy równoczesnych żądaniach (blokada w bazie).
+12. **Ochrona poczty.** Rejestracja coacha nie weryfikuje e-maila, więc limity nie mogą zależeć od danych, które coach może usunąć. Liczymy je w osobnym dzienniku wysyłek, w oknie 24 godzin: 20 na coacha, 3 na adres odbiorcy, 300 na całą platformę. Wiadomość coacha do 500 znaków, zwykły tekst, bez adresów stron i adresów e-mail (nazwy plików, np. raport.pdf, są dozwolone). Limity obowiązują także przy równoczesnych żądaniach (blokada w bazie).
 13. **Scalanie i usuwanie.** Usunięcie profilu lub scalenie z innym kontem usuwa zaproszenie, a link przestaje działać. Przed krokiem 2 trzeba przenosić odpowiedzi.
 14. **Logi.** Bez tokenu, pełnego e-maila, treści wiadomości i nazw talentów.
 15. **Wyłącznik.** `SESSION_PREP_ENABLED`, domyślnie `false`. Funkcja pozostaje wyłączona także wtedy, gdy `FRONTEND_URL` jest pusty. Przy wyłączonej funkcji i dla coacha bez prywatnej przestrzeni formularz pokazuje dzisiejszą opcję „Poproszę o raport".
@@ -80,7 +80,7 @@ Strona nie jest indeksowana i nie przekazuje swojego adresu innym stronom.
 
 - **Dodaj klienta → osoba:** „Poproszę o raport" zmienia się w „Zaproś do przygotowania" z datą, godziną i wiadomością. Ekran końcowy mówi „Wysłaliśmy" tylko wtedy, gdy mail wyszedł.
 - **Profil osoby:** karta „Przygotowanie do sesji" z wysłaniem zaproszenia, statusem, ponowieniem i odwołaniem.
-- **Lista klientów:** etykieta „Mail niewysłany", „Czeka na raport", „Sprawdź raport", „Raport jest", „Link wygasł" albo „Link odwołany". Raport ma pierwszeństwo przed wygaśnięciem linku.
+- **Lista klientów:** etykieta „Mail niewysłany", „Czeka na raport", „Sprawdź raport", „Raport jest", „Link wygasł" albo „Link odwołany". Stan raportu ma pierwszeństwo przed wygaśnięciem i odwołaniem linku; o odwołaniu informuje wtedy osobna linia na karcie.
 
 ## Warunki włączenia na produkcji
 
@@ -89,6 +89,6 @@ Strona nie jest indeksowana i nie przekazuje swojego adresu innym stronom.
 3. `DEBUG=false` na produkcji. Przy `true` baza zapisuje w logach treść wiadomości i adresy.
 4. Kamil wydaje zgodę na ustawienie `SESSION_PREP_ENABLED=true`.
 
-**Wycofanie:** wyłącznik wystarcza i nie rusza bazy. Powrót do starszego obrazu wymaga najpierw `alembic downgrade -1`, bo obraz uruchamia migracje przy starcie. Cofnięcie migracji usuwa zaproszenia i unieważnia wysłane linki.
+**Wycofanie:** wyłącznik wystarcza. Zmiana e-maila uczestnika odwołuje zaproszenia także przy wyłączonej funkcji. Powrót do starszego obrazu wymaga najpierw `alembic downgrade -1`, bo obraz uruchamia migracje przy starcie. Cofnięcie migracji usuwa zaproszenia i unieważnia wysłane linki.
 
 **Znane ograniczenia:** odczyt PDF nie ma limitu stron ani czasu, tak samo jak dzisiejszy import coacha. Mail podaje godzinę bez strefy; strona pokazuje strefę, gdy różni się od strefy uczestnika. Jeśli coach importuje raport dokładnie w chwili, gdy uczestnik zapisuje swój, oba zapisy mogą się nałożyć, bo dzisiejsze ścieżki coacha nie blokują profilu. Coach naprawia to ponownym importem.
