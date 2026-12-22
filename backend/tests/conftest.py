@@ -1,9 +1,10 @@
 """Pytest fixtures for TalentPilot backend tests."""
+import json
 import os
 import pytest
 from unittest.mock import patch, MagicMock
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -36,6 +37,30 @@ engine = create_engine(
     poolclass=StaticPool,
 )
 TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+
+
+@event.listens_for(engine, "connect")
+def _register_sqlite_pg_functions(dbapi_connection, _connection_record):
+    """Register PostgreSQL JSON helper used by knowledge queries on SQLite test DBs."""
+    def _json_extract_path_text(raw, key):
+        if not raw:
+            return None
+        try:
+            data = json.loads(raw) if isinstance(raw, str) else raw
+            val = data.get(key) if isinstance(data, dict) else None
+            if val is None:
+                return None
+            return val if isinstance(val, str) else json.dumps(val)
+        except Exception:
+            return None
+
+    dbapi_connection.create_function("json_extract_path_text", 2, _json_extract_path_text)
+
+
+def pytest_runtest_setup(item):
+    """Skip @pytest.mark.postgres tests when TEST_POSTGRES_URL is not set."""
+    if item.get_closest_marker("postgres") is not None and not os.environ.get("TEST_POSTGRES_URL", "").strip():
+        pytest.skip("TEST_POSTGRES_URL is not set — skipping PostgreSQL integration test")
 
 
 @pytest.fixture(scope="function")

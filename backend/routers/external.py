@@ -17,14 +17,21 @@ from schemas import (
 )
 from services.gallup_pdf_parser import extract_gallup_rankings
 from services.email_service import send_invitation_email
-from services.plan_limits import assert_within_limit
+from services.plan_limits import (
+    assert_within_limit,
+    coach_has_org_access,
+    has_owning_admin,
+    owning_coach,
+    primary_coach,
+    resolve_billing_organization_for_org,
+)
 from auth import verify_api_key, hash_password
 from config import settings
 from database import get_db
 from utils import normalize_email
 from models import (
     Talent, TalentTranslation, ApiKey,
-    Organization, Team, User, UserRole, UserTalent, TeamInvitation, InvitationStatus,
+    Organization, OrganizationAccess, Team, User, UserRole, UserTalent, TeamInvitation, InvitationStatus,
 )
 
 router = APIRouter()
@@ -199,18 +206,33 @@ def provision_org_team(
     org_created = False
     team_created = False
 
+    billing_org = _billing_org_for_api_key(db, api_key)
+    key_coach = owning_coach(db, billing_org) if billing_org is not None else None
+    if key_coach is not None and not key_coach.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="API key owner is inactive",
+        )
+
     if data.org_id is not None:
         org = db.query(Organization).filter(Organization.id == data.org_id).first()
         if not org:
             raise HTTPException(status_code=404, detail="Organization not found")
+        if key_coach is not None and not coach_has_org_access(db, key_coach, org.id):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="API key does not have access to this organization",
+            )
     else:
-        billing_org = _billing_org_for_api_key(db, api_key)
         if billing_org is not None:
             assert_within_limit(db, billing_org, "client_orgs")
 
         org = Organization(name=data.org_name)
         db.add(org)
         db.flush()
+        if key_coach is not None:
+            db.add(OrganizationAccess(user_id=key_coach.id, organization_id=org.id))
+            db.flush()
         org_created = True
 
     if org.is_workspace:
@@ -285,7 +307,46 @@ def provision_users(
         rows = db.query(Talent).filter(Talent.code.in_(talent_codes)).all()
         talent_map = {r.code: r.id for r in rows}
 
-    billing_org = _billing_org_for_api_key(db, api_key)
+    key_billing_org = _billing_org_for_api_key(db, api_key)
+    if key_billing_org is None:
+        billing_org = None
+    else:
+        key_coach = owning_coach(db, key_billing_org)
+        if key_coach is not None:
+            if not key_coach.is_active:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="API key owner is inactive",
+                )
+            if not coach_has_org_access(db, key_coach, org.id):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="API key does not have access to this organization",
+                )
+            # Independent companies with an ADMIN owner and organizations with
+            # an owning COACH (including coach workspaces) always bill on their
+            # own even when provisioned via an API key (KAM-532 / KAM-611);
+            # admin-less, coach-less targets bill to the primary coach's
+            # workspace so limit checks always match `_coach_counted_org_ids`
+            # (falling back to `key_billing_org`).
+            if has_owning_admin(db, org) or owning_coach(db, org) is not None:
+                billing_org = org
+            else:
+                target_primary_coach = primary_coach(db, org)
+                billing_org = (
+                    target_primary_coach.organization
+                    if target_primary_coach is not None and target_primary_coach.organization is not None
+                    else key_billing_org
+                )
+        else:
+            resolved = resolve_billing_organization_for_org(db, org)
+            # Non-coach child orgs provisioned via `provision/org-team` (not tied
+            # to a coach via OrganizationAccess) do not inherit the Free profile cap.
+            billing_org = (
+                resolved
+                if (org.id == key_billing_org.id or resolved.id != org.id)
+                else None
+            )
 
     results: list[ExternalProvisionUserResult] = []
 

@@ -61,7 +61,7 @@ def create_organization(
         )
     # Plan limits are only meaningful for coaches — they are the billing
     # entity (see docs/BRIEF_BILLING_TRIAL.md §4). Superadmins bypass.
-    if current_user.role == UserRole.COACH and current_user.organization is not None:
+    if not current_user.is_superadmin and current_user.role == UserRole.COACH and current_user.organization is not None:
         assert_within_limit(db, current_user.organization, "client_orgs")
 
     organization = Organization(

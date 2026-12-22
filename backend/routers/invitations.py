@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from auth import hash_password, require_role, create_access_token, check_org_access
+from auth import hash_password, require_role, create_access_token, check_org_access, check_user_access
 from config import settings
 from database import get_db
 from models import (
@@ -31,7 +31,7 @@ from schemas import (
 
 import uuid
 from utils import PLACEHOLDER_EMAIL_DOMAIN, is_placeholder_email, compute_invitation_status, INVITE_TTL_DAYS, normalize_email
-from services.plan_limits import assert_within_limit
+from services.plan_limits import assert_within_limit, resolve_billing_organization
 
 router = APIRouter()
 
@@ -144,18 +144,37 @@ def create_ghost_invite(
 
     if existing_user:
         if not existing_user.is_ghost or existing_user.is_active:
+            is_active_real = bool(existing_user.is_active and not existing_user.is_ghost)
+            detail: dict = {
+                "code": "ACTIVE_USER_EXISTS" if is_active_real else "USER_EXISTS_NOT_ADDABLE",
+                "message": (
+                    "User with this email already exists and is active"
+                    if is_active_real
+                    else "User with this email already exists and cannot be added directly"
+                ),
+            }
+            # defense-in-depth: never expose existing_user across org/access boundaries
+            if (
+                is_active_real
+                and existing_user.organization_id == target_org_id
+                and check_user_access(db, current_user, existing_user)
+            ):
+                detail["existing_user"] = {
+                    "id": existing_user.id,
+                    "full_name": existing_user.full_name,
+                    "email": existing_user.email,
+                }
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="User with this email already exists and is active",
+                detail=detail,
             )
         user = existing_user
     else:
         # A new profile is about to be created — enforce the plan limit
-        # before writing anything. Only coaches carry a billing org in
-        # Phase 1 (see docs/BRIEF_BILLING_TRIAL.md §4); admin/manager
-        # invites bypass, matching create_organization's convention.
-        if current_user.role == UserRole.COACH and current_user.organization is not None:
-            assert_within_limit(db, current_user.organization, "profiles")
+        # before writing anything (applies to coaches and non-coach orgs).
+        billing_org = resolve_billing_organization(db, current_user, target_org_id=target_org_id)
+        if billing_org is not None:
+            assert_within_limit(db, billing_org, "profiles")
 
         random_password = secrets.token_urlsafe(24)
         user = User(

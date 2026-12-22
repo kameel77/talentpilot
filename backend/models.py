@@ -85,8 +85,9 @@ SUBSCRIPTION_STATUS_ENUM = SQLEnum(
 user_teams = Table(
     'user_teams',
     Base.metadata,
-    Column('user_id', Integer, ForeignKey('users.id', ondelete='CASCADE')),
-    Column('team_id', Integer, ForeignKey('teams.id', ondelete='CASCADE'))
+    Column('user_id', Integer, ForeignKey('users.id', ondelete='CASCADE'), nullable=False),
+    Column('team_id', Integer, ForeignKey('teams.id', ondelete='CASCADE'), nullable=False),
+    UniqueConstraint('user_id', 'team_id', name='uq_user_teams_user_team'),
 )
 
 
@@ -529,3 +530,103 @@ class ApiKey(Base):
 
     # Relationships
     organization = relationship("Organization")
+
+
+class ConversationThread(Base):
+    """Multi-turn Q&A Copilot conversation thread scoped to owner and organization."""
+    __tablename__ = "conversation_threads"
+    __table_args__ = (
+        Index(
+            "ix_conversation_threads_owner_org_updated",
+            "user_id",
+            "organization_id",
+            "updated_at",
+        ),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True)
+    context = Column(String(20), nullable=False, default="self", server_default="self")
+    target_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    team_id = Column(Integer, ForeignKey("teams.id", ondelete="SET NULL"), nullable=True)
+    title = Column(String(255), nullable=False, default="")
+
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+    user = relationship("User", foreign_keys=[user_id])
+    target_user = relationship("User", foreign_keys=[target_user_id])
+    organization = relationship("Organization")
+    team = relationship("Team")
+    messages = relationship(
+        "ConversationMessage",
+        back_populates="thread",
+        cascade="all, delete-orphan",
+        order_by="ConversationMessage.id.asc()",
+    )
+
+
+class ConversationMessage(Base):
+    """Individual turn message inside a ConversationThread."""
+    __tablename__ = "conversation_messages"
+    __table_args__ = (
+        Index("ix_conversation_messages_thread_id", "thread_id", "id"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    thread_id = Column(Integer, ForeignKey("conversation_threads.id", ondelete="CASCADE"), nullable=False)
+    role = Column(String(20), nullable=False)  # "user" | "assistant"
+    content = Column(Text, nullable=False)
+    render_mode = Column(String(32), nullable=True)
+    query_id = Column(Integer, ForeignKey("user_queries.id", ondelete="SET NULL"), nullable=True)
+
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+    thread = relationship("ConversationThread", back_populates="messages")
+    query = relationship("UserQuery", foreign_keys=[query_id])
+
+
+class SessionPrep(Base):
+    """A coach's invitation for a participant to prepare for a session.
+
+    No back-reference on `User` on purpose: deleting a user must rely on the
+    database cascade, not on the ORM nulling NOT NULL columns.
+    """
+    __tablename__ = "session_preps"
+
+    id = Column(Integer, primary_key=True, index=True)
+    participant_id = Column(Integer, ForeignKey('users.id', ondelete='CASCADE'), nullable=False, index=True)
+    coach_id = Column(Integer, ForeignKey('users.id', ondelete='CASCADE'), nullable=False, index=True)
+    created_by = Column(Integer, ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    token_hash = Column(String(64), unique=True, nullable=False)
+    session_at = Column(DateTime(timezone=True), nullable=False)
+    timezone = Column(String(64), nullable=False)
+    message = Column(Text, nullable=True)
+    language = Column(String(10), nullable=False)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    revoked_at = Column(DateTime(timezone=True), nullable=True)
+    email_status = Column(String(20), nullable=False, default="pending", server_default="pending")
+    last_sent_at = Column(DateTime(timezone=True), nullable=True)
+    upload_attempts = Column(Integer, nullable=False, default=0, server_default="0")
+    report_uploaded_at = Column(DateTime(timezone=True), nullable=True)
+    report_name_mismatch = Column(Boolean, nullable=False, default=False, server_default="false")
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    participant = relationship("User", foreign_keys=[participant_id])
+    coach = relationship("User", foreign_keys=[coach_id])
+
+
+class SessionPrepSend(Base):
+    """Send log behind the daily limits.
+
+    Deliberately has no foreign keys, so it survives deletion of preps,
+    profiles and coaches.
+    """
+    __tablename__ = "session_prep_sends"
+
+    id = Column(Integer, primary_key=True, index=True)
+    coach_id = Column(Integer, nullable=False, index=True)
+    recipient_hash = Column(String(64), nullable=False, index=True)
+    sent_at = Column(DateTime(timezone=True), nullable=False, index=True)

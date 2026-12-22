@@ -1,11 +1,13 @@
 """Teams router for CRUD operations."""
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 from typing import List
 
 from database import get_db
-from models import User, Team, UserRole, OrganizationAccess, Organization, UserTalent, Talent
+from models import User, Team, UserRole, OrganizationAccess, Organization, UserTalent, Talent, user_teams
 from services.email_service import send_team_added_email
+from services.smart_replace_service import perform_smart_replace
 from services.team_graph_service import compute_team_intelligence
 import secrets
 from datetime import datetime, timezone
@@ -23,6 +25,7 @@ from schemas import (
     TeamPresentationLinkUpdate
 )
 from auth import (
+    accessible_org_ids as _accessible_org_ids,
     get_current_user,
     require_role,
     get_current_active_org_id,
@@ -35,19 +38,6 @@ from utils import compute_invitation_status
 from config import settings
 import httpx
 from pydantic import BaseModel
-
-
-def _accessible_org_ids(db: Session, user: User) -> set[int]:
-    """Return the set of organization IDs the user can access for team operations."""
-    if getattr(user, "is_superadmin", False):
-        return {org_id for (org_id,) in db.query(Organization.id).all()}
-    org_ids = {user.organization_id}
-    if user.role == UserRole.COACH:
-        access_rows = db.query(OrganizationAccess.organization_id).filter(
-            OrganizationAccess.user_id == user.id
-        ).all()
-        org_ids.update(org_id for (org_id,) in access_rows)
-    return org_ids
 
 
 def _validate_team_manager(
@@ -90,6 +80,19 @@ class GenerateMatrixResponse(BaseModel):
 class ReplaceMemberRequest(BaseModel):
     ghost_user_id: int
     existing_user_id: int
+
+class AddTeamMemberRequest(BaseModel):
+    user_id: int
+
+class AddTeamMemberUser(BaseModel):
+    id: int
+    full_name: str
+    email: str
+
+class AddTeamMemberResponse(BaseModel):
+    message: str
+    already_member: bool
+    user: AddTeamMemberUser
 
 router = APIRouter()
 
@@ -646,6 +649,100 @@ async def generate_matrix(
             detail=f"Integration error: {str(e)}"
         )
 
+@router.post("/{team_id}/members", response_model=AddTeamMemberResponse, status_code=status.HTTP_200_OK)
+def add_team_member(
+    team_id: int,
+    data: AddTeamMemberRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Add an existing active organization member to a team without invite token or modifying talents/credentials."""
+    if not getattr(current_user, "is_superadmin", False) and current_user.role not in (
+        UserRole.ADMIN,
+        UserRole.MANAGER,
+        UserRole.COACH,
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied. Required roles: ['admin', 'manager', 'coach']",
+        )
+
+    team = db.query(Team).filter(Team.id == team_id).first()
+    if not team:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Team not found",
+        )
+
+    if not check_org_access(db, current_user, team.organization_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied to this team",
+        )
+
+    if team.organization and team.organization.is_workspace:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cannot manage members in a private workspace team",
+        )
+
+    target_user = db.query(User).filter(User.id == data.user_id).first()
+    if not target_user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found",
+        )
+
+    if not check_user_access(db, current_user, target_user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied to this user",
+        )
+
+    if target_user.organization_id != team.organization_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="User belongs to a different organization",
+        )
+
+    if not target_user.is_active or target_user.is_ghost:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="User account must be active to be added directly; use an invitation for inactive or pending ghost accounts",
+        )
+
+    user_summary = AddTeamMemberUser(
+        id=target_user.id,
+        full_name=target_user.full_name,
+        email=target_user.email,
+    )
+    already_member = target_user in team.members
+    if not already_member:
+        team.members.append(target_user)
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            membership_exists = (
+                db.query(user_teams)
+                .filter(
+                    user_teams.c.user_id == user_summary.id,
+                    user_teams.c.team_id == team_id,
+                )
+                .first()
+                is not None
+            )
+            if not membership_exists:
+                raise
+            already_member = True
+
+    return AddTeamMemberResponse(
+        message="User is already a member of this team" if already_member else "Member added to team successfully",
+        already_member=already_member,
+        user=user_summary,
+    )
+
+
 @router.delete("/{team_id}/members/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
 def remove_team_member(
     team_id: int,
@@ -715,45 +812,16 @@ def replace_member(
     if ghost_user not in team.members:
         raise HTTPException(status_code=400, detail="Ghost user is not a member of this team")
 
-    # 3. Transfer talents from ghost → existing (overwrite)
-    ghost_talents = db.query(UserTalent).filter(UserTalent.user_id == ghost_user.id).all()
-    if ghost_talents:
-        # Remove existing user's current talents
-        db.query(UserTalent).filter(UserTalent.user_id == existing_user.id).delete()
-        # Re-assign ghost's talents to existing user
-        for ut in ghost_talents:
-            ut.user_id = existing_user.id
-        db.flush()
+    talents_transferred = db.query(UserTalent).filter(UserTalent.user_id == ghost_user.id).count()
+    perform_smart_replace(
+        db,
+        current_user,
+        ghost_user,
+        existing_user,
+        is_pending_ghost=is_pending_ghost,
+    )
 
-    # 4. Transfer manual fields if existing user doesn't have them
-    for field in ['superpowers', 'motivators', 'blockers', 'feedback_style',
-                  'superpowers_en', 'motivators_en', 'blockers_en', 'feedback_style_en',
-                  'job_title', 'job_title_en']:
-        ghost_val = getattr(ghost_user, field, None)
-        existing_val = getattr(existing_user, field, None)
-        if ghost_val and not existing_val:
-            setattr(existing_user, field, ghost_val)
-
-    # 5. Add existing user to team (if not already)
-    if existing_user not in team.members:
-        team.members.append(existing_user)
-
-    # 6. If ghost was team manager, transfer to existing
-    if team.manager_id == ghost_user.id:
-        team.manager_id = existing_user.id
-
-    # 7. Remove ghost from team and delete pending ghost (or soft-archive merged account)
-    if ghost_user in team.members:
-        team.members.remove(ghost_user)
-
-    if is_pending_ghost:
-        db.delete(ghost_user)
-    else:
-        ghost_user.is_active = False
-
-    db.commit()
-
-    # 8. Send email notification (non-blocking)
+    # Send email notification (non-blocking)
     try:
         org_name = team.organization.name if team.organization else "TalentPilot"
         send_team_added_email(
@@ -772,5 +840,5 @@ def replace_member(
             "full_name": existing_user.full_name,
             "email": existing_user.email,
         },
-        "talents_transferred": len(ghost_talents) if ghost_talents else 0,
+        "talents_transferred": talents_transferred,
     }

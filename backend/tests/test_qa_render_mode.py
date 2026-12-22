@@ -21,6 +21,7 @@ from models import (
     Team,
     User,
     UserRole,
+    UserQuery,
     UserTalent,
 )
 from services.assistant_service import normalize_render_mode, retrieve_instruction
@@ -307,6 +308,61 @@ class TestQARenderModePersistence:
         db_session.commit()
         _, mode_fallback = retrieve_instruction(db_session, "custom_intent", "pl")
         assert mode_fallback == "freeform"
+
+    def test_history_unknown_nonempty_render_mode_falls_back_to_freeform(self, client, db_session):
+        org, user = _seed_user_with_talent(db_session)
+        q_custom = UserQuery(
+            user_id=user.id,
+            target_user_id=user.id,
+            organization_id=org.id,
+            question="Pytanie custom",
+            question_hash="hash-custom",
+            embedding=[0.1] * 1536,
+        )
+        q_empty = UserQuery(
+            user_id=user.id,
+            target_user_id=user.id,
+            organization_id=org.id,
+            question="Pytanie puste",
+            question_hash="hash-empty",
+            embedding=[0.1] * 1536,
+        )
+        db_session.add_all([q_custom, q_empty])
+        db_session.flush()
+
+        db_session.add_all([
+            GeneratedAnswer(
+                query_id=q_custom.id,
+                answer_text="Swobodna odpowiedź zapisana pod starym trybem custom.",
+                model_name="test-model",
+                sources=[],
+                render_mode="custom",
+            ),
+            GeneratedAnswer(
+                query_id=q_empty.id,
+                answer_text="Talent: Osiąganie\nKompetencja: Dowożenie\nAkcja:\n1) Zrób krok.",
+                model_name="test-model",
+                sources=[],
+                render_mode="",
+            ),
+        ])
+        db_session.commit()
+
+        hist_resp = client.get("/api/v1/qa/history", headers=_auth_headers(user))
+        assert hist_resp.status_code == 200
+        by_question = {item["question"]: item for item in hist_resp.json()}
+
+        custom_item = by_question["Pytanie custom"]
+        assert custom_item["render_mode"] == "freeform"
+        assert custom_item["answer"]["fallback"] is False
+        assert custom_item["answer"]["talent"] == ""
+        assert custom_item["answer"]["actions"] == []
+
+        empty_item = by_question["Pytanie puste"]
+        assert empty_item["render_mode"] == "structured"
+        assert empty_item["answer"]["talent"] == "Osiąganie"
+        assert empty_item["answer"]["competency"] == "Dowożenie"
+        assert empty_item["answer"]["actions"] == ["Zrób krok."]
 
 
 class TestTeamMemberModificationRBAC:

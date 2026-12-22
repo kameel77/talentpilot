@@ -16,6 +16,7 @@ from models import (
     UserTalent,
 )
 from services.team_graph_service import (
+    _geometric_mean,
     check_domain_specialist,
     classify_profile_completeness,
     complementary_pairs,
@@ -238,6 +239,29 @@ class TestEdgeCasesAndFullProfileDenominator:
     def test_float_integer_ranks_match_integer_tie_breaking(self):
         ranks = team_talent_ranks([{"learner": 3.0}, {"maximizer": 9.0, "learner": 27.0}], TALENT_CODES)
         assert [r["talent"] for r in ranks] == ["maximizer", "learner"]
+
+        # Exact GM difference < 1e-9: old float path treats this as a tie and picks lower idx
+        # ("achiever"), whereas exact integer prod comparison picks smaller exact GM ("maximizer").
+        smaller_gm_ranks = [11.0, 13.0, 13.0, 14.0, 14.0, 19.0, 19.0, 21.0, 22.0, 24.0, 28.0, 28.0, 30.0, 34.0]
+        larger_gm_ranks = [10.0, 11.0, 12.0, 12.0, 16.0, 17.0, 21.0, 23.0, 25.0, 27.0, 27.0, 31.0, 31.0, 32.0]
+        assert abs(_geometric_mean(smaller_gm_ranks) - _geometric_mean(larger_gm_ranks)) < 1e-9
+        assert TALENT_CODES.index("achiever") < TALENT_CODES.index("maximizer")
+
+        float_maps = [{"achiever": a, "maximizer": m} for a, m in zip(larger_gm_ranks, smaller_gm_ranks)]
+        int_maps = [{"achiever": int(a), "maximizer": int(m)} for a, m in zip(larger_gm_ranks, smaller_gm_ranks)]
+        assert [r["talent"] for r in team_talent_ranks(int_maps, TALENT_CODES)] == ["maximizer", "achiever"]
+        assert [r["talent"] for r in team_talent_ranks(float_maps, TALENT_CODES)] == ["maximizer", "achiever"]
+
+    def test_is_int_rank_semantics(self):
+        from services.team_graph_service import _is_int_rank
+
+        assert _is_int_rank(3) is True
+        assert _is_int_rank(3.0) is True
+        assert _is_int_rank(3.5) is False
+        assert _is_int_rank(True) is False
+        assert _is_int_rank(False) is False
+        assert _is_int_rank(float("nan")) is False
+        assert _is_int_rank(float("inf")) is False
 
 
 def _auth_headers(user: User) -> dict[str, str]:

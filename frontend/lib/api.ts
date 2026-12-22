@@ -270,6 +270,7 @@ export interface QAAnswer {
 export interface QAQueryResponse {
     query_id: number;
     answer_id: number;
+    thread_id?: number | null;
     answer: QAAnswer;
     answer_raw: string;
     render_mode: string;
@@ -284,6 +285,42 @@ export interface QAHistoryItem {
     answer_raw: string;
     render_mode: string;
     created_at: string;
+}
+
+export interface QAThreadSummary {
+    id: number;
+    title: string;
+    context: 'self' | 'team';
+    target_user_id?: number | null;
+    target_user_name?: string | null;
+    team_id?: number | null;
+    message_count: number;
+    created_at: string;
+    updated_at?: string | null;
+}
+
+export interface QAThreadMessageItem {
+    id: number;
+    role: 'user' | 'assistant';
+    content: string;
+    render_mode?: string | null;
+    query_id?: number | null;
+    answer_id?: number | null;
+    answer?: QAAnswer | null;
+    feedback_sent: boolean;
+    created_at: string;
+}
+
+export interface QAThreadDetail {
+    id: number;
+    title: string;
+    context: 'self' | 'team';
+    target_user_id?: number | null;
+    target_user_name?: string | null;
+    team_id?: number | null;
+    created_at: string;
+    updated_at?: string | null;
+    messages: QAThreadMessageItem[];
 }
 
 export interface DomainDistribution {
@@ -661,8 +698,11 @@ export interface BillingPlanPrice {
 }
 
 export interface BillingStatus {
-    /** False when BILLING_PROVIDER=disabled — hide checkout/portal actions. */
+    /** False when BILLING_PROVIDER=disabled or managed by coach — hide checkout/portal actions. */
     enabled: boolean;
+    managed_by_coach?: boolean;
+    /** False when plan limits do not apply (e.g. non-coach org with BILLING_PROVIDER=disabled). Defaults to true when omitted. */
+    limits_enforced?: boolean;
     plan: BillingPlan;
     subscription_status: 'trialing' | 'active' | 'past_due' | 'canceled' | 'free';
     trial_ends_at?: string | null;
@@ -682,6 +722,98 @@ export interface PlanLimitExceeded {
 }
 
 export const PLAN_LIMIT_EVENT = 'talentpilot:plan-limit-exceeded';
+
+// Session preparation (coach invites a participant; public page at /prepare)
+export type SessionPrepStatus =
+    | 'revoked'
+    | 'expired'
+    | 'check_report'
+    | 'report_ready'
+    | 'email_failed'
+    | 'awaiting_report';
+
+export interface SessionPrep {
+    id: number;
+    participant_id: number;
+    session_at: string;
+    timezone: string;
+    message?: string | null;
+    expires_at: string;
+    revoked_at?: string | null;
+    email_status: 'pending' | 'sent' | 'failed';
+    last_sent_at?: string | null;
+    has_report: boolean;
+    report_uploaded_at?: string | null;
+    report_name_mismatch: boolean;
+    status: SessionPrepStatus;
+}
+
+export interface SessionPrepWithLink extends SessionPrep {
+    link: string;
+}
+
+export interface SessionPrepCreateData {
+    participant_id: number;
+    session_at: string;
+    timezone: string;
+    message?: string;
+}
+
+export interface PrepareTalent {
+    rank: number;
+    code: string;
+    name: string;
+    domain: string;
+}
+
+export interface PrepareData {
+    participant_first_name: string;
+    coach_name: string;
+    coach_certified: boolean;
+    session_at: string;
+    timezone: string;
+    message?: string | null;
+    language: string;
+    expires_at: string;
+    has_report: boolean;
+    report_uploaded_at?: string | null;
+    top5: PrepareTalent[];
+}
+
+export interface PrepareReportResult {
+    saved: boolean;
+    name_mismatch: boolean;
+    detected_name?: string | null;
+    top5: PrepareTalent[];
+}
+
+/** HTTP error of the public preparation API; `code` is `detail.code` when present. */
+export class PrepareError extends Error {
+    constructor(public status: number, public code: string | null) {
+        super(`Prepare request failed: ${status}`);
+    }
+}
+
+/**
+ * Public preparation requests use plain fetch on purpose: no JWT, no
+ * organization header and no login redirect from the axios interceptors.
+ */
+async function prepareRequest<T>(path: string, prepareToken: string, init: RequestInit = {}): Promise<T> {
+    const headers = new Headers(init.headers);
+    headers.set('X-Prepare-Token', prepareToken);
+    const response = await fetch(`${API_BASE_URL}/api/prepare${path}`, {
+        ...init,
+        headers,
+        cache: 'no-store',
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
+    });
+    if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        throw new PrepareError(response.status, body?.detail?.code ?? null);
+    }
+    return response.json();
+}
 
 // API methods
 export const api = {
@@ -799,6 +931,20 @@ export const api = {
 
         removeMember: async (teamId: number, userId: number): Promise<void> => {
             await apiClient.delete(`/api/teams/${teamId}/members/${userId}`);
+        },
+
+        addMember: async (
+            teamId: number,
+            userId: number
+        ): Promise<{
+            message: string;
+            already_member: boolean;
+            user: { id: number; full_name: string; email: string };
+        }> => {
+            const response = await apiClient.post(`/api/teams/${teamId}/members`, {
+                user_id: userId,
+            });
+            return response.data;
         },
 
         replaceMember: async (teamId: number, ghostUserId: number, existingUserId: number) => {
@@ -1162,7 +1308,14 @@ export const api = {
 
     // QA v1
     qa: {
-        query: async (data: { context: string; question: string; target_user_id?: number; language?: string }): Promise<QAQueryResponse> => {
+        query: async (data: {
+            context: string;
+            question: string;
+            target_user_id?: number;
+            team_id?: number;
+            language?: string;
+            thread_id?: number;
+        }): Promise<QAQueryResponse> => {
             const response = await apiClient.post<QAQueryResponse>('/api/v1/qa/query', data);
             return response.data;
         },
@@ -1173,9 +1326,16 @@ export const api = {
          * Throws on transport/HTTP errors so the caller can fall back to query().
          */
         queryStream: async (
-            data: { context: string; question: string; target_user_id?: number; language?: string },
+            data: {
+                context: string;
+                question: string;
+                target_user_id?: number;
+                team_id?: number;
+                language?: string;
+                thread_id?: number;
+            },
             callbacks: {
-                onMeta?: (meta: { query_id: number; render_mode: string }) => void;
+                onMeta?: (meta: { query_id: number; render_mode: string; thread_id?: number | null }) => void;
                 onDelta: (text: string) => void;
                 onDone: (response: QAQueryResponse) => void;
             },
@@ -1203,6 +1363,20 @@ export const api = {
         getHistory: async (): Promise<QAHistoryItem[]> => {
             const response = await apiClient.get<QAHistoryItem[]>('/api/v1/qa/history');
             return response.data;
+        },
+
+        listThreads: async (): Promise<QAThreadSummary[]> => {
+            const response = await apiClient.get<QAThreadSummary[]>('/api/v1/qa/threads');
+            return response.data;
+        },
+
+        getThread: async (threadId: number): Promise<QAThreadDetail> => {
+            const response = await apiClient.get<QAThreadDetail>(`/api/v1/qa/threads/${threadId}`);
+            return response.data;
+        },
+
+        deleteThread: async (threadId: number): Promise<void> => {
+            await apiClient.delete(`/api/v1/qa/threads/${threadId}`);
         },
     },
 
@@ -1315,6 +1489,50 @@ export const api = {
             });
             return response.data;
         },
+    },
+
+    // Session preparation — coach side
+    sessionPreps: {
+        config: async (): Promise<{ enabled: boolean }> => {
+            const response = await apiClient.get<{ enabled: boolean }>('/api/session-preps/config');
+            return response.data;
+        },
+
+        create: async (data: SessionPrepCreateData): Promise<SessionPrepWithLink> => {
+            const response = await apiClient.post<SessionPrepWithLink>('/api/session-preps', data);
+            return response.data;
+        },
+
+        list: async (): Promise<SessionPrep[]> => {
+            const response = await apiClient.get<SessionPrep[]>('/api/session-preps');
+            return response.data;
+        },
+
+        resend: async (id: number): Promise<SessionPrepWithLink> => {
+            const response = await apiClient.post<SessionPrepWithLink>(`/api/session-preps/${id}/resend`);
+            return response.data;
+        },
+
+        confirmReport: async (id: number): Promise<SessionPrep> => {
+            const response = await apiClient.post<SessionPrep>(`/api/session-preps/${id}/confirm-report`);
+            return response.data;
+        },
+
+        revoke: async (id: number): Promise<void> => {
+            await apiClient.delete(`/api/session-preps/${id}`);
+        },
+    },
+
+    // Session preparation — participant side (public, token only)
+    prepare: {
+        get: (prepareToken: string): Promise<PrepareData> => prepareRequest<PrepareData>('', prepareToken),
+
+        uploadReport: (prepareToken: string, file: File, confirm: boolean): Promise<PrepareReportResult> =>
+            prepareRequest<PrepareReportResult>(`/report?confirm=${confirm}`, prepareToken, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/pdf' },
+                body: file,
+            }),
     },
 
     tokenManager,

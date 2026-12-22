@@ -248,7 +248,7 @@ Aplikacja jest wdrożona na dwóch serwerach Hetzner, zarządzanych przez Coolif
 
 ┌─────────────────────────────────────────────────────────────┐
 │  PROD (hetzner-priv / 204.168.226.1)                        │
-│  Coolify: http://204.168.226.1:8000                         │
+│  Coolify: tylko sieć prywatna ($COOLIFY_PROD_URL)           │
 │  MCP: coolify (coolify-finarena)                            │
 │  SSH: ssh hetzner-priv                                      │
 │                                                             │
@@ -292,15 +292,15 @@ Agent ma dostęp do obu instancji Coolify przez MCP:
 - **DEV:** użyj narzędzi `mcp_coolify-staging_*` (np. `mcp_coolify-staging_applications`)
 - **PROD:** użyj narzędzi `mcp_coolify_*` (np. `mcp_coolify_applications`)
 
-Alternatywnie przez API (curl):
+Alternatywnie przez API (curl). Adresy i tokeny są w lokalnym `.env` (wzór: `.env.example`), nigdy w repo. Wczytanie: `set -a; source .env; set +a`. Panel PROD jest dostępny tylko w sieci prywatnej.
 ```bash
 # DEV
-curl -H "Authorization: Bearer 7|SfZ5mPP5pGfjpCjlIHx1P8bkl7z5ydHGhYVb3y9M43a88b94" \
-  https://cool.izzycars.pl/api/v1/...
+curl -H "Authorization: Bearer $COOLIFY_DEV_TOKEN" \
+  "$COOLIFY_DEV_URL/api/v1/..."
 
 # PROD
-curl -H "Authorization: Bearer 1|fMaZGmvXFfO76O1WYurFqHEKghJYj7T93kaSYs1jb469ab74" \
-  http://204.168.226.1:8000/api/v1/...
+curl -H "Authorization: Bearer $COOLIFY_PROD_TOKEN" \
+  "$COOLIFY_PROD_URL/api/v1/..."
 ```
 
 ### Sieć Docker

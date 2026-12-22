@@ -7,6 +7,7 @@ from datetime import datetime
 from enum import Enum
 
 from models import ALLOWED_RENDER_MODES, ReviewStatus, PlanTier, SubscriptionStatus
+from utils import as_utc
 
 
 def _validate_knowledge_metadata(value: Optional[dict]) -> Optional[dict]:
@@ -172,6 +173,8 @@ class BillingStatusResponse(BaseModel):
     simply means checkout and the portal are unavailable.
     """
     enabled: bool
+    managed_by_coach: bool = False
+    limits_enforced: bool = True
     plan: PlanTier
     subscription_status: SubscriptionStatus
     trial_ends_at: Optional[datetime] = None
@@ -590,6 +593,7 @@ class QAQueryRequest(BaseModel):
     target_user_id: Optional[int] = None
     team_id: Optional[int] = None
     language: str = Field(default="pl", min_length=2, max_length=10)
+    thread_id: Optional[int] = None
 
 
 class QAAction(BaseModel):
@@ -606,6 +610,7 @@ class QAAnswer(BaseModel):
 class QAQueryResponse(BaseModel):
     query_id: int
     answer_id: int
+    thread_id: Optional[int] = None
     answer: QAAnswer
     answer_raw: str = ""
     render_mode: str = "structured"
@@ -628,6 +633,48 @@ class QAHistoryItem(BaseModel):
     answer_raw: str = ""
     render_mode: str = "structured"
     created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class QAThreadSummary(BaseModel):
+    id: int
+    title: str
+    context: Literal["self", "team"]
+    target_user_id: Optional[int] = None
+    target_user_name: Optional[str] = None
+    team_id: Optional[int] = None
+    message_count: int = 0
+    created_at: datetime
+    updated_at: Optional[datetime] = None
+
+    model_config = {"from_attributes": True}
+
+
+class QAThreadMessageItem(BaseModel):
+    id: int
+    role: Literal["user", "assistant"]
+    content: str
+    render_mode: Optional[str] = None
+    query_id: Optional[int] = None
+    answer_id: Optional[int] = None
+    answer: Optional[QAAnswer] = None
+    feedback_sent: bool = False
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class QAThreadDetail(BaseModel):
+    id: int
+    title: str
+    context: Literal["self", "team"]
+    target_user_id: Optional[int] = None
+    target_user_name: Optional[str] = None
+    team_id: Optional[int] = None
+    created_at: datetime
+    updated_at: Optional[datetime] = None
+    messages: List[QAThreadMessageItem]
 
     model_config = {"from_attributes": True}
 
@@ -1173,3 +1220,86 @@ class TeamIntelligenceResponse(BaseModel):
     resilience: IntelligenceResilience
     members: List[IntelligenceMemberSummary]
 
+
+
+# ---------------------------------------------------------------------------
+# Session preparation (coach API)
+# ---------------------------------------------------------------------------
+
+
+class SessionPrepConfig(BaseModel):
+    enabled: bool
+
+
+class SessionPrepCreate(BaseModel):
+    participant_id: int
+    # Offset is required; checked in the router to return a coded error.
+    session_at: datetime
+    timezone: str = "Europe/Warsaw"
+    message: Optional[str] = Field(None, max_length=500)
+    coach_id: Optional[int] = None
+
+
+class SessionPrepResponse(BaseModel):
+    id: int
+    participant_id: int
+    session_at: datetime
+    timezone: str
+    message: Optional[str] = None
+    expires_at: datetime
+    revoked_at: Optional[datetime] = None
+    email_status: str
+    last_sent_at: Optional[datetime] = None
+    has_report: bool
+    report_uploaded_at: Optional[datetime] = None
+    report_name_mismatch: bool
+    status: str
+
+    @field_validator(
+        "session_at", "expires_at", "revoked_at", "last_sent_at", "report_uploaded_at"
+    )
+    @classmethod
+    def _as_utc(cls, value: Optional[datetime]) -> Optional[datetime]:
+        return as_utc(value)
+
+
+class SessionPrepWithLink(SessionPrepResponse):
+    link: str
+
+
+# ---------------------------------------------------------------------------
+# Session preparation (public participant API)
+# ---------------------------------------------------------------------------
+
+
+class PrepareTalent(BaseModel):
+    rank: int
+    code: str
+    name: str
+    domain: str
+
+
+class PreparePayload(BaseModel):
+    participant_first_name: str
+    coach_name: str
+    coach_certified: bool
+    session_at: datetime
+    timezone: str
+    message: Optional[str] = None
+    language: str
+    expires_at: datetime
+    has_report: bool
+    report_uploaded_at: Optional[datetime] = None
+    top5: List[PrepareTalent]
+
+    @field_validator("session_at", "expires_at", "report_uploaded_at")
+    @classmethod
+    def _as_utc(cls, value: Optional[datetime]) -> Optional[datetime]:
+        return as_utc(value)
+
+
+class PrepareReportResult(BaseModel):
+    saved: bool
+    name_mismatch: bool
+    detected_name: Optional[str] = None
+    top5: List[PrepareTalent]

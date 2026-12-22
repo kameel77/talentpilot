@@ -30,7 +30,7 @@ import {
 
 import { useTranslations } from "next-intl";
 import { copyTextToClipboard } from "@/lib/clipboard";
-import { isPlaceholderEmail, getApiErrorMessage } from "@/lib/utils";
+import { isPlaceholderEmail, getApiErrorCode, getApiErrorMessage } from "@/lib/utils";
 import { getLocaleFromCookie } from "@/lib/locale";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -44,12 +44,14 @@ import { cn } from "@/lib/utils";
 import { GallupDomain } from '@/lib/gallup-data';
 import { UserTalent } from '@/types/talent';
 import { TalentImportDialog } from '@/components/talent-import/TalentImportDialog';
+import { SessionPrepCard } from '@/components/session-prep/SessionPrepCard';
 
 interface UserProfile {
     id: number;
     full_name: string;
     email: string;
     role: string;
+    organization_id?: number;
     job_title?: string;
     is_active?: boolean;
     is_ghost?: boolean;
@@ -253,12 +255,12 @@ export default function UserProfilePage() {
             return;
         }
         setProfileLinkCopyFallbackUrl(url);
-        window.prompt(t('copyProfileLinkManual'), url);
     };
     const [conflictData, setConflictData] = useState<{
         existingUser: { id: number; full_name: string; email: string };
     } | null>(null);
     const [replacingUser, setReplacingUser] = useState(false);
+    const [replaceError, setReplaceError] = useState('');
 
     useEffect(() => {
         let cancelled = false;
@@ -635,6 +637,13 @@ export default function UserProfilePage() {
                 </div>
             </div>
 
+            <SessionPrepCard
+                key={user.id}
+                participant={user}
+                hasTalents={hasTalents}
+                onEmailSaved={(email) => setUser(prev => prev ? { ...prev, email } : prev)}
+            />
+
             {!hasTalents ? (
                 <Card className="p-8 text-center border-slate-200/60 shadow-sm">
                     <div className="max-w-md mx-auto space-y-6">
@@ -844,6 +853,7 @@ export default function UserProfilePage() {
                                 const detail = axiosErr.response.data?.detail;
                                 if (typeof detail === 'object' && detail?.code === 'EMAIL_CONFLICT' && detail.existing_user) {
                                     setConflictData({ existingUser: detail.existing_user });
+                                    setReplaceError('');
                                     setEditProfileOpen(false);
                                     setEditProfileSaving(false);
                                     return;
@@ -884,7 +894,7 @@ export default function UserProfilePage() {
             </Dialog>
 
             {/* Email Conflict — Replace User Dialog */}
-            <Dialog open={!!conflictData} onOpenChange={(open) => !open && setConflictData(null)}>
+            <Dialog open={!!conflictData} onOpenChange={(open) => { if (!open) { setConflictData(null); setReplaceError(''); } }}>
                 <DialogContent className="max-w-md">
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2">
@@ -911,12 +921,18 @@ export default function UserProfilePage() {
                             <p className="text-sm text-slate-600">
                                 {t('emailConflictBody')}
                             </p>
+                            {replaceError && (
+                                <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-700">
+                                    {replaceError}
+                                </div>
+                            )}
                             <div className="flex justify-end gap-3 pt-2">
-                                <Button variant="outline" onClick={() => setConflictData(null)} disabled={replacingUser}>
+                                <Button variant="outline" onClick={() => { setConflictData(null); setReplaceError(''); }} disabled={replacingUser}>
                                     {t('cancel')}
                                 </Button>
                                 <Button onClick={async () => {
                                     setReplacingUser(true);
+                                    setReplaceError('');
                                     try {
                                         const result = await api.users.replaceUser(userId, conflictData.existingUser.id);
                                         setConflictData(null);
@@ -924,7 +940,10 @@ export default function UserProfilePage() {
                                         window.location.href = `/dashboard/users/${result.user.id}`;
                                     } catch (err) {
                                         console.error(err);
-                                        alert(getApiErrorMessage(err, t('swapError')));
+                                        const msg = getApiErrorCode(err) === 'EXISTING_USER_HAS_TALENTS'
+                                            ? t('existingUserHasTalentsError')
+                                            : getApiErrorMessage(err, t('swapError'));
+                                        setReplaceError(msg);
                                     } finally {
                                         setReplacingUser(false);
                                     }

@@ -9,8 +9,17 @@ from config import settings
 from database import get_db
 from models import User, UserRole, user_teams, Team, UserTalent
 from services.email_service import send_team_added_email, send_invitation_email
+from services.plan_limits import (
+    assert_within_limit,
+    is_profile_counted_in_billing_org,
+    resolve_billing_organization,
+    resolve_billing_organization_for_org,
+)
+from services.session_prep_service import revoke_active_preps
+from services.smart_replace_service import perform_smart_replace
 from schemas import UserCreate, UserUpdate, UserResponse, UserDetailResponse, PasswordChangeRequest, AdminRoleUpdate, MoveOrganizationRequest
 from auth import (
+    accessible_org_ids,
     get_current_user,
     require_role,
     hash_password,
@@ -65,6 +74,10 @@ def create_user(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only admins can create admin users"
         )
+
+    billing_org = resolve_billing_organization(db, current_user, target_org_id=active_org_id)
+    if billing_org is not None:
+        assert_within_limit(db, billing_org, "profiles")
     
     user = User(
         email=normalized_email,
@@ -230,6 +243,10 @@ def update_user(
                     or current_user.role == UserRole.ADMIN
                     or (is_target_pending_ghost and current_user.role == UserRole.COACH)
                 )
+                and (
+                    getattr(current_user, "is_superadmin", False)
+                    or existing.organization_id in accessible_org_ids(db, current_user)
+                )
             )
             if can_smart_replace_target and check_user_access(db, current_user, existing):
                 detail["existing_user"] = {
@@ -241,6 +258,9 @@ def update_user(
                 status_code=status.HTTP_409_CONFLICT,
                 detail=detail,
             )
+        if normalized_email != normalize_email(user.email):
+            # The old address may belong to someone else: its link must stop working.
+            revoke_active_preps(db, user.id)
         user.email = normalized_email
     if data.phone is not None:
         user.phone = data.phone
@@ -678,45 +698,17 @@ def replace_user(
         raise HTTPException(status_code=404, detail="User not found")
 
     is_pending_ghost = validate_smart_replace_targets(db, current_user, ghost_user, existing_user)
+    talents_transferred = db.query(UserTalent).filter(UserTalent.user_id == ghost_user.id).count()
+    ghost_teams = perform_smart_replace(
+        db,
+        current_user,
+        ghost_user,
+        existing_user,
+        is_pending_ghost=is_pending_ghost,
+    )
+    team_names = [team.name for team in ghost_teams]
 
-    # 1. Transfer talents from ghost → existing (overwrite — ghost's are newer)
-    ghost_talents = db.query(UserTalent).filter(UserTalent.user_id == ghost_user.id).all()
-    if ghost_talents:
-        db.query(UserTalent).filter(UserTalent.user_id == existing_user.id).delete()
-        for ut in ghost_talents:
-            ut.user_id = existing_user.id
-        db.flush()
-
-    # 2. Transfer manual fields (only if ghost has data and existing doesn't)
-    for field in ['superpowers', 'motivators', 'blockers', 'feedback_style',
-                  'superpowers_en', 'motivators_en', 'blockers_en', 'feedback_style_en',
-                  'job_title', 'job_title_en']:
-        ghost_val = getattr(ghost_user, field, None)
-        existing_val = getattr(existing_user, field, None)
-        if ghost_val and not existing_val:
-            setattr(existing_user, field, ghost_val)
-
-    # 3. Find all teams ghost belongs to and add existing user
-    ghost_teams = db.query(Team).filter(Team.members.any(User.id == ghost_user.id)).all()
-    team_names = []
-    for team in ghost_teams:
-        if existing_user not in team.members:
-            team.members.append(existing_user)
-        if team.manager_id == ghost_user.id:
-            team.manager_id = existing_user.id
-        if ghost_user in team.members:
-            team.members.remove(ghost_user)
-        team_names.append(team.name)
-
-    # 4. Delete pending ghost user; soft-archive duplicate non-ghost/active account (ADMIN/superadmin merge)
-    if is_pending_ghost:
-        db.delete(ghost_user)
-    else:
-        ghost_user.is_active = False
-
-    db.commit()
-
-    # 5. Send email notification
+    # Send email notification
     try:
         org_name = ghost_teams[0].organization.name if ghost_teams and ghost_teams[0].organization else "TalentPilot"
         for team in ghost_teams:
@@ -736,7 +728,7 @@ def replace_user(
             "full_name": existing_user.full_name,
             "email": existing_user.email,
         },
-        "talents_transferred": len(ghost_talents) if ghost_talents else 0,
+        "talents_transferred": talents_transferred,
         "teams_joined": team_names,
     }
 
@@ -835,7 +827,8 @@ def move_user_organization(
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied to user's organization")
     if not check_org_access(db, current_user, payload.organization_id):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied to target organization")
-    if not db.query(Organization).filter(Organization.id == payload.organization_id).first():
+    target_org = db.query(Organization).filter(Organization.id == payload.organization_id).first()
+    if not target_org:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Target organization not found")
 
     team = None
@@ -846,6 +839,11 @@ def move_user_organization(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Team does not belong to the target organization",
             )
+
+    if not current_user.is_superadmin and user.organization_id != payload.organization_id:
+        target_billing = resolve_billing_organization_for_org(db, target_org)
+        if not is_profile_counted_in_billing_org(db, target_billing, user):
+            assert_within_limit(db, target_billing, "profiles")
 
     user.teams.clear()
     db.query(TeamInvitation).filter(

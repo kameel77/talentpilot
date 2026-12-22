@@ -86,25 +86,49 @@ const DEFAULT_FORM: KnowledgeFormState = {
 
 // --- Helpers ---
 
-function buildMetadataJson(form: KnowledgeFormState): Record<string, unknown> {
+const ALLOWED_RENDER_MODES = new Set(["structured", "freeform"]);
+
+export function sanitizeRenderMode(value: unknown): string {
+    if (typeof value !== "string") return "";
+    const normalized = value.trim().toLowerCase();
+    return ALLOWED_RENDER_MODES.has(normalized) ? normalized : "";
+}
+
+export function buildMetadataJson(form: KnowledgeFormState): Record<string, unknown> {
     const meta: Record<string, unknown> = {};
     if (form.domain) meta.domain = form.domain;
     if (form.contentType) meta.content_type = form.contentType;
-    if (form.renderMode) meta.render_mode = form.renderMode;
+    const renderMode = sanitizeRenderMode(form.renderMode);
+    if (renderMode) meta.render_mode = renderMode;
     return meta;
 }
 
-function extractFormFromEntry(entry: KnowledgeItem): KnowledgeFormState {
-    const meta = (entry.metadata_json || {}) as Record<string, string>;
+export function buildUpdateMetadataJson(form: KnowledgeFormState): Record<string, unknown> {
+    return {
+        domain: form.domain || "",
+        content_type: form.contentType || "",
+        contentType: "",
+        render_mode: sanitizeRenderMode(form.renderMode),
+    };
+}
+
+export function extractFormFromEntry(entry: KnowledgeItem): KnowledgeFormState {
+    const meta = (entry.metadata_json || {}) as Record<string, unknown>;
+    const contentType =
+        typeof meta.content_type === "string" && meta.content_type
+            ? meta.content_type
+            : typeof meta.contentType === "string"
+                ? meta.contentType
+                : "";
     return {
         title: entry.title,
         category: entry.category,
         tags: entry.tags ?? [],
         content: entry.content,
         language: entry.language,
-        domain: meta.domain || "",
-        contentType: meta.content_type || "",
-        renderMode: meta.render_mode || "",
+        domain: typeof meta.domain === "string" ? meta.domain : "",
+        contentType,
+        renderMode: sanitizeRenderMode(meta.render_mode),
     };
 }
 
@@ -264,7 +288,7 @@ function KnowledgeFormFields({
                         value={form.renderMode}
                         onChange={(value) => setForm({ ...form, renderMode: value })}
                         options={[
-                            { value: "", label: "— domyślny (structured) —" },
+                            { value: "", label: "— domyślny (freeform) —" },
                             { value: "structured", label: "Structured (Talent/Kompetencja/Akcja)" },
                             { value: "freeform", label: "Freeform (swobodny tekst)" },
                         ]}
@@ -403,7 +427,7 @@ export function KnowledgeEntryManager({ section, title, description }: Knowledge
                 tags: editForm.tags,
                 content: editForm.content,
                 language: editForm.language,
-                metadata_json: buildMetadataJson(editForm),
+                metadata_json: buildUpdateMetadataJson(editForm),
             });
             setEntries((prev) => prev.map((entry) => (entry.id === entryId ? updated : entry)));
             cancelEditing();

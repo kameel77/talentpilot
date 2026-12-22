@@ -125,6 +125,30 @@ backend/
 pytest tests/ -v
 ```
 
+By default, tests run against in-memory SQLite and skip tests marked `@pytest.mark.postgres`.
+
+#### PostgreSQL Integration Tests (Optional)
+
+Tests marked `postgres` verify PostgreSQL-specific behavior (such as `FOR NO KEY UPDATE` row locking and `pgvector` extensions). They require a local PostgreSQL 15+ instance with `pgvector` installed.
+
+1. Start the ephemeral local test cluster (port `55432`, database `tp_test`, `max_connections=60`):
+   ```bash
+   ./scripts/pg_test_cluster.sh start
+   ```
+   By default this uses `/opt/homebrew/opt/postgresql@15/bin` (override with `PG_BIN=/path/to/bin`).
+
+2. Export the printed `TEST_POSTGRES_URL` and run the PostgreSQL suite:
+   ```bash
+   export TEST_POSTGRES_URL="postgresql://postgres@127.0.0.1:55432/tp_test"
+   pytest -m postgres -v
+   ```
+   Safety guard: the fixture refuses any URL whose host is not `localhost`/`127.0.0.1` or whose database name does not start with `tp_test`.
+
+3. Stop and remove the temporary cluster when finished:
+   ```bash
+   ./scripts/pg_test_cluster.sh stop
+   ```
+
 ### Create Migration
 
 ```bash

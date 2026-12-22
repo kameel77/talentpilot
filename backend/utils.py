@@ -6,6 +6,15 @@ PLACEHOLDER_EMAIL_DOMAIN = "placeholder.talentpilot.local"
 INVITE_TTL_DAYS = 7
 
 
+def as_utc(value: Optional[datetime]) -> Optional[datetime]:
+    """Return `value` in UTC, treating naive datetimes as already UTC."""
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
 def normalize_email(email: Optional[str]) -> str:
     """Normalize an email address for case-insensitive lookup and storage."""
     return (email or "").strip().lower()
@@ -26,6 +35,19 @@ def is_placeholder_email(email: Optional[str]) -> bool:
         domain = parts[1].lower()
         return domain == PLACEHOLDER_EMAIL_DOMAIN or domain.endswith(f".{PLACEHOLDER_EMAIL_DOMAIN}")
     return False
+
+
+def mask_email(email: Optional[str]) -> str:
+    """Mask an email address for safe logging (e.g. 'kamil@example.com' -> 'k***@example.com')."""
+    cleaned = (email or "").strip()
+    if "@" not in cleaned:
+        return "***"
+    local, domain = cleaned.split("@", 1)
+    if not domain:
+        return "***"
+    if len(local) <= 1:
+        return f"***@{domain}"
+    return f"{local[0]}***@{domain}"
 
 
 def compute_invitation_status(user) -> str:

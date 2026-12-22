@@ -15,9 +15,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { TeamHeaderActions, isPrivilegedTeamRole } from "@/components/teams/TeamHeaderActions";
+import { ExistingMemberPrompt } from "@/components/teams/ExistingMemberPrompt";
 import { UserPlus, Trash2, ChevronDown, Check, Crown, Edit2, Search, FileText, X, Loader2, AlertTriangle } from "lucide-react";
 import { GALLUP_TALENTS, getDomainStyle, GallupDomain } from "@/lib/gallup-data";
-import { isPlaceholderEmail, getApiErrorMessage } from "@/lib/utils";
+import { isPlaceholderEmail, getApiErrorCode, getApiErrorMessage, getActiveExistingUser, ActiveExistingUser } from "@/lib/utils";
 
 
 interface MemberResult {
@@ -80,6 +81,8 @@ export default function TeamDetailPage() {
     const [selectedTalents, setSelectedTalents] = useState<number[]>([0, 0, 0, 0, 0]);
     const [submitLoading, setSubmitLoading] = useState(false);
     const [error, setError] = useState("");
+    const [existingMemberCandidate, setExistingMemberCandidate] = useState<ActiveExistingUser | null>(null);
+    const [addingExistingMember, setAddingExistingMember] = useState(false);
 
     // Edit Member State
     const [editingMember, setEditingMember] = useState<{ id: string | number, name: string, email: string, role: string } | null>(null);
@@ -89,6 +92,7 @@ export default function TeamDetailPage() {
         ghostUserId: number;
     } | null>(null);
     const [replacingMember, setReplacingMember] = useState(false);
+    const [replaceError, setReplaceError] = useState('');
     const [membersSearch, setMembersSearch] = useState('');
     const [membersExpanded, setMembersExpanded] = useState(false);
 
@@ -100,10 +104,8 @@ export default function TeamDetailPage() {
         if (!canAdd) return;
         pdfImportRef.current?.click();
     };
-    const handleOpenAddMember = async () => {
+    const handleOpenAddMember = () => {
         if (!isPrivileged) return;
-        const canAdd = await api.billing.checkLimit('profiles');
-        if (!canAdd) return;
         setShowAddMember(true);
     };
     type PdfImportStatus = 'pending' | 'processing' | 'success' | 'error';
@@ -146,9 +148,18 @@ export default function TeamDetailPage() {
         loadTeamData();
     }, [loadTeamData]);
 
+    const closeAddMemberDialog = () => {
+        setShowAddMember(false);
+        setMemberForm({ name: '', email: '', role: '' });
+        setSelectedTalents([0, 0, 0, 0, 0]);
+        setError("");
+        setExistingMemberCandidate(null);
+    };
+
     const handleAddMember = async (e: React.FormEvent) => {
         e.preventDefault();
         setError("");
+        setExistingMemberCandidate(null);
 
         if (!memberForm.name || !memberForm.email) {
             setError(t('fullNameLabel') + " " + t('emailLabel'));
@@ -180,17 +191,36 @@ export default function TeamDetailPage() {
 
             await api.invitations.createGhostInvite(payload);
 
-            setShowAddMember(false);
-            setMemberForm({ name: '', email: '', role: '' });
-            setSelectedTalents([0, 0, 0, 0, 0]);
+            closeAddMemberDialog();
             await loadTeamData();
 
         } catch (err: unknown) {
             console.error(err);
+            const candidate = getActiveExistingUser(err);
+            if (candidate) {
+                setExistingMemberCandidate(candidate);
+                return;
+            }
             const msg = getApiErrorMessage(err, tCommon('error'));
             setError(msg);
         } finally {
             setSubmitLoading(false);
+        }
+    };
+
+    const handleAddExistingMember = async () => {
+        if (!existingMemberCandidate) return;
+        setAddingExistingMember(true);
+        setError("");
+        try {
+            await api.teams.addMember(teamId, existingMemberCandidate.id);
+            closeAddMemberDialog();
+            await loadTeamData();
+        } catch (err: unknown) {
+            console.error(err);
+            setError(getApiErrorMessage(err, tCommon('error')));
+        } finally {
+            setAddingExistingMember(false);
         }
     };
 
@@ -214,6 +244,7 @@ export default function TeamDetailPage() {
                         existingUser: detail.existing_user,
                         ghostUserId: editingMember.id as number,
                     });
+                    setReplaceError('');
                     setEditingMember(null);
                     return;
                 }
@@ -226,13 +257,17 @@ export default function TeamDetailPage() {
     const handleReplaceMember = async () => {
         if (!conflictData) return;
         setReplacingMember(true);
+        setReplaceError('');
         try {
             await api.teams.replaceMember(teamId, conflictData.ghostUserId, conflictData.existingUser.id);
             setConflictData(null);
             await loadTeamData();
         } catch (err) {
             console.error(err);
-            alert(getApiErrorMessage(err, tCommon('error')));
+            const msg = getApiErrorCode(err) === 'EXISTING_USER_HAS_TALENTS'
+                ? t('existingUserHasTalentsError')
+                : getApiErrorMessage(err, tCommon('error'));
+            setReplaceError(msg);
         } finally {
             setReplacingMember(false);
         }
@@ -450,7 +485,7 @@ export default function TeamDetailPage() {
                             addMember: t('addMember'),
                         }}
                     />
-                    <Dialog open={showAddMember} onOpenChange={setShowAddMember}>
+                    <Dialog open={showAddMember} onOpenChange={(open) => { if (!open) { closeAddMemberDialog(); } else { setShowAddMember(true); } }}>
                         <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
                             <DialogHeader>
                                 <DialogTitle>{t('addMemberTitle')}</DialogTitle>
@@ -464,7 +499,12 @@ export default function TeamDetailPage() {
                                     <Input
                                         id="name"
                                         value={memberForm.name}
-                                        onChange={(e) => setMemberForm({...memberForm, name: e.target.value})}
+                                        onChange={(e) => {
+                                            setMemberForm({...memberForm, name: e.target.value});
+                                            if (existingMemberCandidate) {
+                                                setExistingMemberCandidate(null);
+                                            }
+                                        }}
                                         required
                                     />
                                 </div>
@@ -474,7 +514,12 @@ export default function TeamDetailPage() {
                                         id="email"
                                         type="email"
                                         value={memberForm.email}
-                                        onChange={(e) => setMemberForm({...memberForm, email: e.target.value})}
+                                        onChange={(e) => {
+                                            setMemberForm({...memberForm, email: e.target.value});
+                                            if (existingMemberCandidate) {
+                                                setExistingMemberCandidate(null);
+                                            }
+                                        }}
                                         required
                                     />
                                 </div>
@@ -518,6 +563,14 @@ export default function TeamDetailPage() {
                                     </div>
                                 </div>
 
+                                {existingMemberCandidate && (
+                                    <ExistingMemberPrompt
+                                        candidate={existingMemberCandidate}
+                                        loading={addingExistingMember}
+                                        onAdd={handleAddExistingMember}
+                                    />
+                                )}
+
                                 {error && (
                                     <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700 space-y-2">
                                         <p>{error}</p>
@@ -532,10 +585,10 @@ export default function TeamDetailPage() {
                                     </div>
                                 )}
                                 <div className="flex justify-end gap-3 mt-4 border-t pt-4">
-                                    <Button type="button" variant="outline" onClick={() => setShowAddMember(false)}>
+                                    <Button type="button" variant="outline" onClick={closeAddMemberDialog} disabled={submitLoading || addingExistingMember}>
                                         {tCommon('cancel')}
                                     </Button>
-                                    <Button type="submit" disabled={submitLoading}>
+                                    <Button type="submit" disabled={submitLoading || addingExistingMember}>
                                         {submitLoading ? t('adding') : tCommon('save')}
                                     </Button>
                                 </div>
@@ -749,7 +802,7 @@ export default function TeamDetailPage() {
             </Dialog>
 
             {/* Email Conflict — Replace Member Dialog */}
-            <Dialog open={!!conflictData} onOpenChange={(open) => !open && setConflictData(null)}>
+            <Dialog open={!!conflictData} onOpenChange={(open) => { if (!open) { setConflictData(null); setReplaceError(''); } }}>
                 <DialogContent className="max-w-md">
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2">
@@ -776,8 +829,13 @@ export default function TeamDetailPage() {
                             <p className="text-sm text-slate-600">
                                 {t('emailConflictBody')}
                             </p>
+                            {replaceError && (
+                                <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-700">
+                                    {replaceError}
+                                </div>
+                            )}
                             <div className="flex justify-end gap-3 pt-2">
-                                <Button variant="outline" onClick={() => setConflictData(null)} disabled={replacingMember}>
+                                <Button variant="outline" onClick={() => { setConflictData(null); setReplaceError(''); }} disabled={replacingMember}>
                                     {tCommon('cancel')}
                                 </Button>
                                 <Button onClick={handleReplaceMember} disabled={replacingMember}>

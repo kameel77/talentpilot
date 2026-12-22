@@ -9,7 +9,7 @@ from typing import Iterable, Sequence
 
 from fastapi import HTTPException, status
 from openai import OpenAI, OpenAIError
-from sqlalchemy import func, or_, text
+from sqlalchemy import case, func, or_, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -114,11 +114,13 @@ def _base_knowledge_query(
     organization_id: int,
     language: str,
 ):
-    """Build base RAG query excluding formatting instruction entries."""
+    """Build base RAG query excluding formatting instruction and intent_prompt entries."""
     return db.query(KnowledgeItem).filter(
         KnowledgeItem.is_active.is_(True),
         KnowledgeItem.language == language,
         KnowledgeItem.section != "instructions",
+        func.coalesce(func.json_extract_path_text(KnowledgeItem.metadata_json, "content_type"), "") != "intent_prompt",
+        func.coalesce(func.json_extract_path_text(KnowledgeItem.metadata_json, "contentType"), "") != "intent_prompt",
         (KnowledgeItem.organization_id.is_(None) | (KnowledgeItem.organization_id == organization_id)),
     )
 
@@ -279,12 +281,17 @@ def retrieve_instruction(db: Session, intent: str, language: str) -> tuple[str |
         .filter(
             or_(
                 KnowledgeItem.section == "instructions",
-                func.json_extract_path_text(KnowledgeItem.metadata_json, "contentType") == "intent_prompt"
+                func.json_extract_path_text(KnowledgeItem.metadata_json, "content_type") == "intent_prompt",
+                func.json_extract_path_text(KnowledgeItem.metadata_json, "contentType") == "intent_prompt",
             ),
             KnowledgeItem.is_active.is_(True),
             KnowledgeItem.language == language,
             KnowledgeItem.organization_id.is_(None),
             KnowledgeItem.category == intent,
+        )
+        .order_by(
+            case((KnowledgeItem.section == "instructions", 0), else_=1),
+            KnowledgeItem.id.asc(),
         )
         .first()
     )
@@ -533,10 +540,15 @@ def discard_unanswered_query(db: Session, query_id: int) -> None:
     try:
         db.rollback()
         has_answer = db.query(GeneratedAnswer.id).filter(GeneratedAnswer.query_id == query_id).exists()
-        db.query(UserQuery).filter(UserQuery.id == query_id, ~has_answer).delete(
+        deleted = db.query(UserQuery).filter(UserQuery.id == query_id, ~has_answer).delete(
             synchronize_session=False
         )
         db.commit()
+        if deleted:
+            key = db.identity_key(UserQuery, (query_id,))
+            stale = db.identity_map.get(key)
+            if stale is not None:
+                db.expunge(stale)
     except Exception:
         db.rollback()
         logger.exception("Could not discard unanswered UserQuery %s", query_id)
