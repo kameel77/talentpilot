@@ -133,6 +133,8 @@ Planowane w KAM-527 karty ćwiczeń też mają używać odwoływalnego linku z t
 
 ## 5. Funkcje i kolejność
 
+**Decyzja z 22.12.2026.** Kamil rozpoczął budowę etapu 1 bez czekania na próbę i ponowienia. Pierwszy krok to profil, mail z aplikacji i strona z raportem (`docs/superpowers/specs/2026-12-22-session-prep-invite-design.md`). Mail od początku wysyła więc aplikacja, a nie coach ze swojej skrzynki. Pytania i brief powstają w kroku 2, a grupy i przypomnienia w kroku 3.
+
 Wielkość jest względna i służy do porównania etapów, nie do planowania terminów.
 
 | Etap | Co powstaje | Warunek startu | Wielkość |
@@ -228,9 +230,9 @@ Progi są robocze, a próba jest mała. Pokaże, czy pomysł ma sens dla Kamila,
 
 | # | Pytanie | Rekomendacja |
 |---|---|---|
-| 1 | Kiedy budować etap 1: po udanej próbie czy dopiero po płatnych ponowieniach w wariancie A? | Próba teraz. Etap 1 po ponowieniach, bo strategia zabrania rozwijania dróg równolegle. Wyjątek tylko wtedy, gdy coach zapłaci za tę funkcję z góry |
+| 1 | Kiedy budować etap 1: po udanej próbie czy dopiero po płatnych ponowieniach w wariancie A? | **Rozstrzygnięte 22.12.2026:** budujemy od razu. Wcześniejsza rekomendacja: próba teraz, etap 1 po ponowieniach, bo strategia zabrania rozwijania dróg równolegle. Wyjątek tylko wtedy, gdy coach zapłaci za tę funkcję z góry |
 | 2 | Kto dostarcza raport? | **Rozstrzygnięte 22.12.2026:** Kamil pobiera go z Gallup Access, a uczestnik może też wgrać go sam. Obie drogi wchodzą do etapu 1 |
-| 3 | Czy link bez hasła może zastąpić konto, które pierwotnie zakładałeś? | Tak, z zabezpieczeniami z sekcji 6. Konto pozostaje opcją po sesji |
+| 3 | Czy link bez hasła może zastąpić konto, które pierwotnie zakładałeś? | **Rozstrzygnięte 22.12.2026:** tak, z zabezpieczeniami z sekcji 6. Konto pozostaje opcją po sesji |
 | 4 | Jak długo przechowywać odpowiedzi? | 90 dni po sesji, do potwierdzenia z prawnikiem |
 | 5 | Czy przy szkoleniu zamkniętym uczestnicy trafiają do zespołu dopiero w dniu sesji? | Tak, żeby nikt nie zobaczył cudzych wyników przed wprowadzeniem trenera |
 
