@@ -46,8 +46,11 @@ from services.assistant_service import (
     stream_answer_chunks,
 )
 from services.context_assembler import assemble_qa_messages
+from services.conversation_service import delete_thread_content, lock_owned_thread, scrub_queries
 from services.intent_service import classify_intent
 from services.settings_service import get_setting
+
+THREAD_DELETED_DETAIL = "Ta rozmowa została usunięta."
 
 
 def _validate_team_access(
@@ -210,14 +213,8 @@ def _persist_thread_turn(
         db.add(thread)
         db.flush()
     else:
-        thread = (
-            db.query(ConversationThread)
-            .filter(
-                ConversationThread.id == thread_id,
-                ConversationThread.user_id == user_id,
-                ConversationThread.organization_id == organization_id,
-            )
-            .first()
+        thread = lock_owned_thread(
+            db, thread_id=thread_id, user_id=user_id, organization_id=organization_id
         )
         if not thread:
             return None
@@ -413,30 +410,43 @@ def query_qa(
         )
 
         sources = [item.id for item in knowledge_items]
-        generated_answer = GeneratedAnswer(
-            query_id=query_id,
-            answer_text=answer_text,
-            model_name=model_name,
-            sources=sources,
-            render_mode=render_mode,
+        # Lock the thread before storing anything in it: it may have been
+        # deleted while the answer was being generated.
+        thread_deleted = resolved_thread_id is not None and not lock_owned_thread(
+            db, thread_id=resolved_thread_id, user_id=current_user.id, organization_id=active_org_id
         )
-        db.add(generated_answer)
-        persisted_thread_id = _persist_thread_turn(
-            db,
-            thread_id=resolved_thread_id,
-            user_id=current_user.id,
-            organization_id=active_org_id,
-            target_user_id=target_user.id,
-            team_id=effective_team_id,
-            question=request.question,
-            answer_text=answer_text,
-            render_mode=render_mode,
-            query_id=query_id,
-        )
-        db.commit()
+        if not thread_deleted:
+            generated_answer = GeneratedAnswer(
+                query_id=query_id,
+                answer_text=answer_text,
+                model_name=model_name,
+                sources=sources,
+                render_mode=render_mode,
+            )
+            db.add(generated_answer)
+            persisted_thread_id = _persist_thread_turn(
+                db,
+                thread_id=resolved_thread_id,
+                user_id=current_user.id,
+                organization_id=active_org_id,
+                target_user_id=target_user.id,
+                team_id=effective_team_id,
+                question=request.question,
+                answer_text=answer_text,
+                render_mode=render_mode,
+                query_id=query_id,
+            )
+            db.commit()
     except Exception:
         discard_unanswered_query(db, query_id)
         raise
+
+    if thread_deleted:
+        # Outside the try: the question was paid for, so its row must survive.
+        db.rollback()
+        scrub_queries(db, [query_id])
+        db.commit()
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Thread not found")
 
     # Conditional parsing: only parse into structured format for "structured" render mode
     if render_mode == "structured":
@@ -559,7 +569,7 @@ def query_qa_stream(
     # --- Generator runs after the request session may be closed: no `db` usage ---
     def event_generator():
         answer_text = ""
-        answered = False
+        keep_query = False
         try:
             yield _sse_event("meta", {
                 "query_id": query_id,
@@ -597,6 +607,19 @@ def query_qa_stream(
             # Persist the final answer and conversation turn using a fresh session
             session = SessionLocal()
             try:
+                if existing_thread_id is not None and not lock_owned_thread(
+                    session,
+                    thread_id=existing_thread_id,
+                    user_id=current_user_id,
+                    organization_id=active_org_id,
+                ):
+                    # Set first: the paid question's row must not be discarded.
+                    keep_query = True
+                    session.rollback()
+                    scrub_queries(session, [query_id])
+                    session.commit()
+                    yield _sse_event("error", {"detail": THREAD_DELETED_DETAIL})
+                    return
                 generated_answer = GeneratedAnswer(
                     query_id=query_id,
                     answer_text=answer_text,
@@ -618,7 +641,7 @@ def query_qa_stream(
                     query_id=query_id,
                 )
                 session.commit()
-                answered = True
+                keep_query = True
                 session.refresh(generated_answer)
                 answer_id = generated_answer.id
             finally:
@@ -647,7 +670,7 @@ def query_qa_stream(
             # Errors, an empty answer or a client disconnect (GeneratorExit)
             # leave no answer: drop the query so it does not consume the
             # daily limit. The request session is closed by now.
-            if not answered:
+            if not keep_query:
                 session = SessionLocal()
                 try:
                     discard_unanswered_query(session, query_id)
@@ -904,9 +927,11 @@ def delete_thread(
     active_org_id: int = Depends(get_current_active_org_id),
 ):
     """Delete a conversation thread owned by the current user in the active organization."""
-    thread = db.query(ConversationThread).filter(ConversationThread.id == thread_id).first()
-    if not thread or thread.user_id != current_user.id or thread.organization_id != active_org_id:
+    thread = lock_owned_thread(
+        db, thread_id=thread_id, user_id=current_user.id, organization_id=active_org_id
+    )
+    if not thread:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Thread not found")
-    db.delete(thread)
+    delete_thread_content(db, thread)
     db.commit()
     return None
