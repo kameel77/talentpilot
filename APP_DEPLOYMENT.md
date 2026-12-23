@@ -146,3 +146,31 @@ docker exec -it <BACKEND_CONTAINER> bash -lc "cd /app && alembic upgrade head"
 ## 8) Utrzymanie danych
 Dane w bazie sa w wolumenie Dockera. Kolejne deploye ich nie usuwaja.
 Dane znikna tylko po usunieciu wolumenu (np. `docker compose down -v`).
+
+## 9) Produkcja: obrazy z GitHub Actions
+Obrazy buduje GitHub Actions (`.github/workflows/deploy.yml`), a serwer tylko je pobiera z GHCR.
+Push do `main` buduje oba obrazy i przesuwa tag `main`. PR do `main` lub `dev` tylko sprawdza, czy obrazy sie buduja.
+Produkcja uzywa brancha `main`, nie `dev`.
+
+### Przed pierwszym merge do `main`
+1. Coolify > TalentPilot Production > Advanced: wylacz **Auto Deploy**. Inaczej Coolify moze ruszyc, zanim obrazy beda gotowe.
+2. Sprawdz, czy w zmiennych Coolify nie ma innego `IMAGE_TAG` niz `main`.
+
+### Deploy reczny (domyslny)
+Poczekaj, az workflow na `main` bedzie zielony, i kliknij Redeploy w Coolify.
+Jesli Coolify nie moze pobrac obrazow, serwer nie ma dostepu do pakietow `talentpilot-backend` i `talentpilot-frontend` w GHCR: ustaw je jako publiczne albo zaloguj serwer do `ghcr.io`.
+
+### Deploy automatyczny (opcjonalny)
+Dodaj w GitHub > Settings > Secrets and variables > Actions:
+- `COOLIFY_TOKEN`: token API z Coolify z uprawnieniem `deploy`,
+- `COOLIFY_DEPLOY_URL`: Deploy Webhook z zakladki Webhooks aplikacji, z adresem `https://`.
+
+Publiczny adres Coolify zwracal 403 spoza dozwolonej sieci (sprawdzone 2026-12-22). GitHub Actions musi miec dostep do `/api/v1/deploy`, inaczej krok deployu zakonczy sie bledem.
+Zielony workflow oznacza, ze Coolify przyjal zlecenie. Wynik deployu sprawdz w Coolify.
+
+### Rollback
+Ustaw w Coolify `IMAGE_TAG=<pelny SHA commita>` i kliknij Redeploy. Zadziala dla commitow z `main` zbudowanych przez ten workflow.
+Rollback nie cofa migracji bazy. Po naprawie usun `IMAGE_TAG`, inaczej kolejne deploye zostana na starej wersji.
+
+### Zmiana adresu API
+`NEXT_PUBLIC_API_URL` jest wbudowane w obraz frontendu. Zmien je w workflow i w Coolify.
