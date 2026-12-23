@@ -46,7 +46,7 @@ from services.assistant_service import (
     retrieve_knowledge,
     stream_answer_chunks,
 )
-from services.context_assembler import assemble_qa_messages
+from services.context_assembler import assemble_conversation_messages, assemble_qa_messages
 from services.conversation_service import delete_thread_content, lock_owned_thread, scrub_queries
 from services.intent_service import classify_intent
 from services.settings_service import get_setting
@@ -235,7 +235,7 @@ def _persist_thread_turn(
     answer_text: str,
     render_mode: str,
     query_id: int,
-    kind: str | None,
+    kind: str | None = None,
 ) -> int | None:
     """Create or append a (user, assistant) turn to ConversationThread."""
     if thread_id is None:
@@ -277,6 +277,55 @@ def _persist_thread_turn(
         )
     )
     return thread.id
+
+
+def _prepare_llm_call(
+    db: Session,
+    *,
+    kind: str | None,
+    current_user: User,
+    target_user: User,
+    active_org_id: int,
+    question: str,
+    knowledge_items: list,
+    language: str,
+    team_id: int | None,
+    history_messages: list[dict[str, str]],
+) -> tuple[list[dict], str | None, str, str]:
+    """Messages, format instruction, render mode and model, shared by both endpoints."""
+    if kind is not None:
+        messages = assemble_conversation_messages(
+            db,
+            kind=kind,
+            current_user=current_user,
+            target_user=target_user,
+            question=question,
+            knowledge_items=knowledge_items,
+            language=language,
+            history_messages=history_messages,
+        )
+        model_name = get_setting(db, "conversation_chat_model") or get_setting(db, "openrouter_chat_model")
+        return messages, None, "freeform", model_name
+
+    # Intent classification: classify question → retrieve matching instruction
+    intent = classify_intent(db, question, language)
+    instruction, render_mode = retrieve_instruction(db, intent, language)
+    render_mode = normalize_render_mode(render_mode, default="freeform")
+    logger.info(f"--- INTENT: {intent}, RENDER_MODE: {render_mode}, INSTRUCTION: {'found' if instruction else 'none'} ---")
+
+    messages = assemble_qa_messages(
+        db,
+        current_user=current_user,
+        target_user=target_user,
+        active_org_id=active_org_id,
+        question=question,
+        knowledge_items=knowledge_items,
+        language=language,
+        instruction_content=instruction,
+        team_id=team_id,
+        history_messages=history_messages,
+    )
+    return messages, instruction, render_mode, get_setting(db, "openrouter_chat_model")
 
 
 def parse_structured_answer(text: str) -> QAAnswer:
@@ -419,21 +468,15 @@ def query_qa(
     try:
         knowledge_items = retrieve_knowledge(db, active_org_id, query_embedding, language)
 
-        # Intent classification: classify question → retrieve matching instruction
-        intent = classify_intent(db, request.question, language)
-        instruction, render_mode = retrieve_instruction(db, intent, language)
-        render_mode = normalize_render_mode(render_mode, default="freeform")
-        logger.info(f"--- INTENT: {intent}, RENDER_MODE: {render_mode}, INSTRUCTION: {'found' if instruction else 'none'} ---")
-
-        messages = assemble_qa_messages(
+        messages, instruction, render_mode, model_name = _prepare_llm_call(
             db,
+            kind=kind,
             current_user=current_user,
             target_user=target_user,
             active_org_id=active_org_id,
             question=request.question,
             knowledge_items=knowledge_items,
             language=language,
-            instruction_content=instruction,
             team_id=effective_team_id,
             history_messages=history_messages,
         )
@@ -445,6 +488,7 @@ def query_qa(
             language,
             instruction_content=instruction,
             messages_override=messages,
+            model_name=model_name,
         )
 
         sources = [item.id for item in knowledge_items]
@@ -582,22 +626,16 @@ def query_qa_stream(
         knowledge_items = retrieve_knowledge(db, active_org_id, query_embedding, language)
         sources = [item.id for item in knowledge_items]
 
-        intent = classify_intent(db, request.question, language)
-        instruction, render_mode = retrieve_instruction(db, intent, language)
-        render_mode = normalize_render_mode(render_mode, default="freeform")
-        logger.info(f"--- STREAM INTENT: {intent}, RENDER_MODE: {render_mode} ---")
-
         streaming_enabled = get_setting(db, "qa_streaming_enabled").lower() == "true"
-        model_name = get_setting(db, "openrouter_chat_model")
-        messages = assemble_qa_messages(
+        messages, instruction, render_mode, model_name = _prepare_llm_call(
             db,
+            kind=kind,
             current_user=current_user,
             target_user=target_user,
             active_org_id=active_org_id,
             question=request.question,
             knowledge_items=knowledge_items,
             language=language,
-            instruction_content=instruction,
             team_id=effective_team_id,
             history_messages=history_messages,
         )
@@ -632,6 +670,7 @@ def query_qa_stream(
                         language,
                         instruction_content=instruction,
                         messages_override=messages,
+                        model_name=model_name,
                     )
                 finally:
                     session.close()

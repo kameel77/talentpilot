@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from auth import check_org_access
 from models import KnowledgeItem, Talent, TalentTranslation, Team, User, UserRole, UserTalent
+from services.conversation_prompts import build_system_prompt
 from services.domains import get_domain_name
 from services.settings_service import get_setting
 from services.team_graph_service import compute_team_intelligence, dominant_domain
@@ -31,6 +32,11 @@ BUDGET_TEAM_GRAPH = 500
 BUDGET_RAG_KNOWLEDGE = 1200
 BUDGET_CONVERSATION_HISTORY = 1500
 MAX_HISTORY_TURNS = 6
+
+# Situation conversations: only the strongest talents, and a longer memory.
+CONVERSATION_TOP_RANK = 15
+BUDGET_CONVERSATION_LONG = 4000
+MAX_CONVERSATION_TURNS = 12
 
 try:
     _TOKEN_ENCODER = tiktoken.get_encoding("cl100k_base")
@@ -622,6 +628,110 @@ def assemble_qa_messages(
     return [
         {"role": "system", "content": system_message},
         *history_turns,
+        {"role": "user", "content": "\n\n".join(sections)},
+    ]
+
+
+def _conversation_profile(user: User, talents: Sequence[dict], language: str) -> str:
+    """One person's block: name, job title, User Manual and Top 15."""
+    en = language == "en"
+    lines = [f"{'Name' if en else 'Imię i nazwisko'}: {sanitize_inline(user.full_name or '')}"]
+    job_title = sanitize_inline(_localized_field(user, "job_title", language))
+    if job_title:
+        lines.append(f"{'Job title' if en else 'Stanowisko'}: {job_title}")
+    manual = build_user_manual_block(user, language)
+    if manual:
+        lines.append(manual)
+    lines.extend(
+        f"Rank {t['rank']}: {sanitize_inline(t['name'])} ({get_domain_name(t['domain'], language)})"
+        for t in talents
+    )
+    if not talents:
+        lines.append(
+            "No talent profile. Do not guess this person's talents."
+            if en
+            else "Brak profilu talentów. Nie zgaduj talentów tej osoby."
+        )
+    return "\n".join(lines)
+
+
+def _conversation_common_ground(
+    asker_talents: Sequence[dict], other_talents: Sequence[dict], language: str
+) -> str:
+    """Shared Top 10 talents and both dominant domains."""
+    other_top10 = {t["code"] for t in other_talents if t["rank"] <= 10}
+    shared = ", ".join(
+        sanitize_inline(t["name"])
+        for t in asker_talents
+        if t["rank"] <= 10 and t["code"] in other_top10
+    )
+    asker_domain, other_domain = (
+        get_domain_name(
+            dominant_domain(
+                [{"talent": t["code"], "rank": t["rank"], "domain": t["domain"]} for t in talents]
+            )["dominant_domain"],
+            language,
+        )
+        for talents in (asker_talents, other_talents)
+    )
+    if language == "en":
+        return (
+            f"Shared Top 10 talents: {shared or 'none'}.\n"
+            f"Dominant domains: asker={asker_domain}, other person={other_domain}."
+        )
+    return (
+        f"Wspólne talenty z Top 10: {shared or 'brak'}.\n"
+        f"Dominujące domeny: pytający={asker_domain}, druga osoba={other_domain}."
+    )
+
+
+def assemble_conversation_messages(
+    db: Session,
+    *,
+    kind: str,
+    current_user: User,
+    target_user: User,
+    question: str,
+    knowledge_items: Iterable[KnowledgeItem],
+    language: str,
+    history_messages: Iterable[object] | None = None,
+) -> list[dict]:
+    """Chat messages for a conversation with a `kind`.
+
+    Talents ranked below CONVERSATION_TOP_RANK are dropped right after loading,
+    so nothing built here can reveal them.
+    """
+    history = list(history_messages or [])
+
+    def top_talents(user: User) -> list[dict]:
+        ranked = get_user_ranked_talents(db, user.id, language)
+        return [t for t in ranked if t["rank"] <= CONVERSATION_TOP_RANK]
+
+    asker_talents = top_talents(current_user)
+    sections = [_wrap_xml("asker_profile", _conversation_profile(current_user, asker_talents, language))]
+    if kind != "self":
+        other_talents = top_talents(target_user)
+        sections.append(
+            _wrap_xml("other_person_profile", _conversation_profile(target_user, other_talents, language))
+        )
+        if asker_talents and other_talents:
+            sections.append(
+                _wrap_xml("common_ground", _conversation_common_ground(asker_talents, other_talents, language))
+            )
+    sections.append(
+        _wrap_xml("knowledge", escape_xml(build_knowledge_context(knowledge_items, language)))
+    )
+    sections.append(_wrap_xml("user_question", escape_xml(question)))
+
+    clarifying_turns = sum(1 for message in history if message["role"] == "assistant")
+    return [
+        {
+            "role": "system",
+            "content": build_system_prompt(kind, language, clarifying_turns=clarifying_turns),
+        },
+        *build_conversation_history(
+            history, budget=BUDGET_CONVERSATION_LONG, max_turns=MAX_CONVERSATION_TURNS
+        ),
         {"role": "user", "content": "\n\n".join(sections)},
     ]
 
