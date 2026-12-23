@@ -723,7 +723,9 @@ def assemble_conversation_messages(
     )
     sections.append(_wrap_xml("user_question", escape_xml(question)))
 
-    clarifying_turns = sum(1 for message in history if message["role"] == "assistant")
+    replies = [message["content"] for message in history if message["role"] == "assistant"]
+    # A bold heading means the situation was already summed up: questions are fine again.
+    clarifying_turns = 0 if any("**" in reply for reply in replies) else len(replies)
     return [
         {
             "role": "system",

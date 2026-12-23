@@ -359,6 +359,13 @@ class TestSystemPrompt:
         assert "Tego układu użyj raz" in prompt
         assert "<other_person_profile>" in prompt
 
+    @pytest.mark.parametrize("kind", ["relation", "prepare", "self"])
+    def test_urgent_rules_come_after_the_reply_layout(self, kind):
+        prompt = build_system_prompt(kind, "pl", clarifying_turns=0)
+        assert prompt.index("Dwie sytuacje są ważniejsze") > prompt.index("Tego układu użyj raz")
+        for number in ("112", "800 70 2222", "116 123"):
+            assert number in prompt
+
     def test_clarifying_turns_line_from_two(self):
         assert ENOUGH_QUESTIONS not in build_system_prompt("self", "pl", clarifying_turns=1)
         assert ENOUGH_QUESTIONS in build_system_prompt("self", "pl", clarifying_turns=2)
@@ -450,6 +457,15 @@ class TestConversationContext:
         assert len(messages) == 1 + 16 + 1
         assert "pytanie-01" in messages[1]["content"]
         assert ENOUGH_QUESTIONS in messages[0]["content"]
+
+    def test_questions_are_fine_again_after_the_summary(self, db_session):
+        _org, asker, mate, *_ = _seed(db_session)
+        history = _turns(3)
+        history[-1] = {"role": "assistant", "content": "**Jak zacząć**\nPowiedz spokojnie."}
+
+        messages = _assemble(db_session, asker, mate, history=history)
+
+        assert ENOUGH_QUESTIONS not in messages[0]["content"]
 
     def test_history_is_capped_at_twelve_turns(self, db_session):
         _org, asker, mate, *_ = _seed(db_session)
