@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { getLocaleFromCookie } from "@/lib/locale";
-import { api, User, CompareResponse } from "@/lib/api";
+import { api, User, CompareResponse, SynergyResult } from "@/lib/api";
 import { cn, getApiErrorMessage } from "@/lib/utils";
 import {
     ArrowRightLeft,
@@ -17,6 +17,10 @@ import {
     Shield,
     Heart,
     Target,
+    Handshake,
+    Sprout,
+    CircleDashed,
+    HelpCircle,
 } from "lucide-react";
 
 import { DOMAIN_LABELS } from "@/lib/gallup-data";
@@ -26,36 +30,84 @@ function getInitials(name?: string | null): string {
     return name.split(" ").map(n => n[0]).filter(Boolean).join("").toUpperCase().slice(0, 2) || "—";
 }
 
-function SynergyGauge({ score, highLabel, mediumLabel, lowLabel }: { score: number; highLabel: string; mediumLabel: string; lowLabel: string }) {
+const VERDICT_META = {
+    synergy: { icon: Sparkles, descKey: "synergyDesc", color: "text-emerald-600", bg: "bg-emerald-100" },
+    alignment: { icon: Handshake, descKey: "alignmentDesc", color: "text-indigo-600", bg: "bg-indigo-100" },
+    potential: { icon: Sprout, descKey: "potentialDesc", color: "text-amber-600", bg: "bg-amber-100" },
+    neutral: { icon: CircleDashed, descKey: "neutralDesc", color: "text-slate-600", bg: "bg-slate-100" },
+    insufficient_data: { icon: HelpCircle, descKey: "insufficientDataDesc", color: "text-slate-600", bg: "bg-slate-100" },
+} as const;
+
+function SynergyBar({ label, value, averageLabel }: { label: string; value: number; averageLabel: string }) {
+    return (
+        <div className="space-y-2">
+            <p className="text-sm font-bold text-slate-700">{label}</p>
+            <div
+                role="meter"
+                aria-label={label}
+                aria-valuenow={value}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                className="relative h-3 rounded-full bg-slate-100"
+            >
+                <div className="h-3 rounded-full bg-indigo-500 transition-all duration-700" style={{ width: `${value}%` }} />
+                <div className="absolute -top-1 -bottom-1 left-1/2 w-0.5 bg-slate-400" />
+            </div>
+            <p className="text-center text-[11px] text-slate-400">{averageLabel}</p>
+        </div>
+    );
+}
+
+function VerdictCard({
+    synergy,
+    nameA,
+    nameB,
+    domainLabel,
+}: {
+    synergy: SynergyResult;
+    nameA: string;
+    nameB: string;
+    domainLabel: (domain: string) => string;
+}) {
     const t = useTranslations('compare');
-    const circumference = 2 * Math.PI * 54;
-    const offset = circumference - (score / 100) * circumference;
-    const color = score >= 70 ? "text-emerald-500" : score >= 40 ? "text-amber-500" : "text-rose-500";
-    const bgRing = score >= 70 ? "stroke-emerald-100" : score >= 40 ? "stroke-amber-100" : "stroke-rose-100";
-    const label = score >= 70 ? highLabel : score >= 40 ? mediumLabel : lowLabel;
+    const meta = VERDICT_META[synergy.verdict];
+    const reasons = [
+        ...synergy.domains
+            .filter(d => d.lead)
+            .map(d => t('leadReason', { name: d.lead === "a" ? nameA : nameB, domain: domainLabel(d.domain) })),
+        ...synergy.domains
+            .filter(d => d.gap)
+            .map(d => t('gapReason', { domain: domainLabel(d.domain) })),
+    ].slice(0, 4);
 
     return (
-        <div className="flex flex-col items-center">
-            <div className="relative w-36 h-36">
-                <svg className="w-full h-full -rotate-90" viewBox="0 0 120 120">
-                    <circle cx="60" cy="60" r="54" fill="none" className={bgRing} strokeWidth="8" />
-                    <circle
-                        cx="60" cy="60" r="54" fill="none"
-                        className={color}
-                        stroke="currentColor"
-                        strokeWidth="8"
-                        strokeLinecap="round"
-                        strokeDasharray={circumference}
-                        strokeDashoffset={offset}
-                        style={{ transition: "stroke-dashoffset 1.5s ease-in-out" }}
-                    />
-                </svg>
-                <div className="absolute inset-0 flex flex-col items-center justify-center">
-                    <span className={cn("text-3xl font-black", color)}>{score}</span>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{t('points')}</span>
+        <div className="space-y-6">
+            <div className="flex items-start gap-3">
+                <div className={cn("h-10 w-10 rounded-2xl flex items-center justify-center shrink-0", meta.bg)}>
+                    <meta.icon className={cn("h-5 w-5", meta.color)} />
+                </div>
+                <div className="min-w-0">
+                    <p className="text-xl font-bold font-heading text-slate-900">{t(synergy.verdict)}</p>
+                    <p className="mt-1 text-sm text-slate-600 leading-relaxed">{t(meta.descKey)}</p>
                 </div>
             </div>
-            <p className="mt-3 text-sm font-semibold text-slate-600">{label}</p>
+
+            {synergy.verdict !== "insufficient_data" && synergy.gain !== null && synergy.common_ground !== null && (
+                <>
+                    <div className="space-y-4">
+                        <SynergyBar label={t('gainLabel')} value={synergy.gain} averageLabel={t('averagePair')} />
+                        <SynergyBar label={t('commonGroundLabel')} value={synergy.common_ground} averageLabel={t('averagePair')} />
+                    </div>
+                    {reasons.length > 0 && (
+                        <ul className="list-disc pl-5 space-y-1 text-sm text-slate-700">
+                            {reasons.map(reason => (
+                                <li key={reason}>{reason}</li>
+                            ))}
+                        </ul>
+                    )}
+                    <p className="text-xs text-slate-400">{t('synergyNote')}</p>
+                </>
+            )}
         </div>
     );
 }
@@ -274,12 +326,17 @@ export default function ComparePage() {
             {/* Results */}
             {result && !loading && (
                 <div className="space-y-6 animate-in fade-in-0 slide-in-from-bottom-4 duration-500">
-                    {/* Synergy Score & Domain Balance */}
-                    <div className="grid grid-cols-1 lg:grid-cols-[280px_1fr] gap-6">
-                        {/* Synergy Score */}
-                        <div className="bg-white rounded-3xl border border-slate-200/60 p-8 shadow-sm flex flex-col items-center justify-center">
+                    {/* Synergy Verdict & Domain Balance */}
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        {/* Synergy Verdict */}
+                        <div className="bg-white rounded-3xl border border-slate-200/60 p-6 sm:p-8 shadow-sm">
                             <h3 className="text-sm font-bold uppercase tracking-wider text-slate-400 mb-6">{t('synergyScore')}</h3>
-                            <SynergyGauge score={result.synergy_score} highLabel={t('highSynergy')} mediumLabel={t('mediumSynergy')} lowLabel={t('lowSynergy')} />
+                            <VerdictCard
+                                synergy={result.synergy}
+                                nameA={result.user_a.full_name || t('selectUserA')}
+                                nameB={result.user_b.full_name || t('selectUserB')}
+                                domainLabel={domain => DOMAIN_META[domain]?.label ?? domain}
+                            />
                         </div>
 
                         {/* Domain Balance */}

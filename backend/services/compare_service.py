@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from models import Talent, TalentTranslation, User, UserTalent
 from services.assistant_service import DOMAIN_LABELS
+from services.synergy_service import evaluate_synergy
 
 
 def get_user_talents_for_compare(
@@ -42,40 +43,6 @@ def _domain_counts(talents: list[dict]) -> dict[str, int]:
     return counts
 
 
-def _synergy_score(shared: list, talents_a: list, talents_b: list) -> int:
-    """Calculate a 0-100 synergy score.
-    
-    Factors:
-    - Shared talents (mosty) in Top 15 → strong signal of natural understanding
-    - Domain diversity (uzupełnianie się) → complementary strengths
-    - Rank proximity of shared talents → closer ranks = stronger bridge
-    """
-    if not talents_a or not talents_b:
-        return 0
-
-    # 1. Shared talent bonus (0-40 pts): more shared = better understanding
-    shared_score = min(len(shared) * 8, 40)
-
-    # 2. Domain diversity bonus (0-30 pts): team covers more domains
-    domains_a = set(t["domain"] for t in talents_a[:5])
-    domains_b = set(t["domain"] for t in talents_b[:5])
-    combined_domains = domains_a | domains_b
-    diversity_score = min(len(combined_domains) * 8, 30)
-
-    # 3. Rank proximity bonus for shared talents (0-30 pts)
-    if shared:
-        proximity_sum = sum(
-            max(0, 15 - abs(s["rank_a"] - s["rank_b"])) for s in shared
-        )
-        proximity_score = min(int(proximity_sum / len(shared) * 2), 30)
-    else:
-        # No shared talents → some base score from domain overlap
-        overlap = domains_a & domains_b
-        proximity_score = min(len(overlap) * 5, 15)
-
-    return min(shared_score + diversity_score + proximity_score, 100)
-
-
 # Collaboration tip templates based on talent patterns
 COLLABORATION_TIPS_PL = {
     "shared_executing": "Oboje silni w Wykonywaniu — ustalcie jasny podział zadań, by nie dublować pracy.",
@@ -87,7 +54,7 @@ COLLABORATION_TIPS_PL = {
     "complement_exec_rel": "Wykonawca + Relacyjny — jeden dowozi wyniki, drugi dba o ludzi. Idealne uzupełnienie w zespole.",
     "complement_infl_strat": "Wpływający + Strateg — Strateg planuje, Wpływający sprzedaje wizję. Razem porywają za sobą zespół.",
     "many_shared": "Wiele wspólnych talentów = naturalne porozumienie. Ryzyko: blind spots w brakujących domenach.",
-    "few_shared": "Mało wspólnych talentów = silne uzupełnianie. Inwestujcie czas w zrozumienie perspektywy partnera.",
+    "few_shared": "Mało wspólnych talentów: inwestujcie czas w zrozumienie perspektywy partnera.",
     "both_top5_same": "Te same talenty w Top 5 — rozmawiajcie o tym, jak je wykorzystać bez rywalizacji.",
     "balance_all_domains": "Razem pokrywacie wszystkie 4 domeny — to rzadkość! Wykorzystajcie tę kompletność w projekcie.",
 }
@@ -194,8 +161,8 @@ def compare_users(
         for d in all_domains
     ]
 
-    # Synergy score
-    score = _synergy_score(shared, talents_a, talents_b)
+    # Synergy verdict
+    synergy = evaluate_synergy(talents_a, talents_b)
 
     # Collaboration tips
     tips = _generate_tips(shared, talents_a, talents_b, domain_balance)
@@ -205,6 +172,6 @@ def compare_users(
         "unique_a": unique_a,
         "unique_b": unique_b,
         "domain_balance": domain_balance,
-        "synergy_score": score,
+        "synergy": synergy,
         "collaboration_tips": tips,
     }

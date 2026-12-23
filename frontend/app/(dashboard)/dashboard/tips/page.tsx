@@ -136,6 +136,7 @@ function TipContent({ content }: { content: string }) {
 
 export default function TipsPage() {
     const t = useTranslations("tips");
+    const tCompare = useTranslations("compare");
     const isCoach = tokenManager.getUser()?.role === 'coach';
 
     const CONTEXTS = [
@@ -237,7 +238,7 @@ export default function TipsPage() {
             content,
             target_user_name: metaBase?.target_user_name ?? null,
             shared_talents: metaBase?.shared_talents ?? [],
-            synergy_score: metaBase?.synergy_score ?? 0,
+            synergy: metaBase?.synergy ?? { verdict: "insufficient_data", common_ground: null, gain: null, domains: [] },
             collaboration_tips: metaBase?.collaboration_tips ?? [],
             domain_balance: metaBase?.domain_balance ?? [],
         });
@@ -471,7 +472,7 @@ export default function TipsPage() {
                                     <div>
                                         <h3 className="font-bold text-slate-900">{t("synergyGuideTitle")}</h3>
                                         <p className="text-xs text-slate-400">
-                                            {t("synergyGuideSubtitle", { name: synergyTip.target_user_name ?? "", score: synergyTip.synergy_score })}
+                                            {t("synergyGuideSubtitle", { name: synergyTip.target_user_name ?? "", verdict: tCompare(synergyTip.synergy.verdict) })}
                                         </p>
                                     </div>
                                 </div>

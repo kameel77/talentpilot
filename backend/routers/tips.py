@@ -13,6 +13,7 @@ from schemas import DailyTipResponse, SynergyTipResponse, TipFeedbackRequest
 from services.assistant_service import stream_answer_chunks
 from services.settings_service import get_setting
 from services.sse import sse_event
+from services.synergy_service import insufficient_data
 from services.tips_service import (
     generate_daily_tip,
     generate_synergy_tip,
@@ -211,7 +212,7 @@ def get_synergy_tip_stream(
 ):
     """SSE streaming variant of /synergy/{id}.
 
-    The deterministic compare payload (shared talents, synergy score, domain
+    The deterministic compare payload (shared talents, synergy verdict, domain
     balance, collaboration tips) is sent immediately in the `meta` event so the
     UI renders it before the AI guide finishes streaming.
 
@@ -248,7 +249,7 @@ def get_synergy_tip_stream(
     meta = prep.get("compare") or {
         "target_user_name": target_user.full_name,
         "shared_talents": [],
-        "synergy_score": 0,
+        "synergy": insufficient_data(),
         "collaboration_tips": [],
         "domain_balance": [],
     }

@@ -25,7 +25,7 @@ def compare_two_users(
     """Compare talents of two accessible users.
 
     Returns shared talents, unique strengths, domain balance,
-    synergy score, and collaboration tips.
+    synergy verdict, and collaboration tips.
     """
     language = language or current_user.language or "pl"
 
