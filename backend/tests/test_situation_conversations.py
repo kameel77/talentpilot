@@ -274,7 +274,7 @@ def test_alembic_thread_kind_migration_upgrade_and_downgrade(tmp_path, monkeypat
     def columns():
         return {column["name"]: column for column in sa.inspect(engine).get_columns("conversation_threads")}
 
-    command.upgrade(cfg, "head")
+    command.upgrade(cfg, "d0e1f2a3b4c5")
     assert columns()["kind"]["nullable"] is True
 
     command.downgrade(cfg, "c9d0e1f2a3b4")
