@@ -1146,6 +1146,7 @@
     "checkReportHint": "W pliku było inne imię i nazwisko niż w profilu. Upewnij się, że to raport tej osoby."
   },
   "situations": {
+    "readOnly": "Ten rodzaj rozmów jest teraz wyłączony. Możesz przeczytać tę rozmowę albo ją usunąć.",
     "heading": "Z czym dziś przychodzisz?",
     "relationTitle": "Coś między mną a inną osobą",
     "relationDesc": "Zrozum, co mogło się wydarzyć po obu stronach.",

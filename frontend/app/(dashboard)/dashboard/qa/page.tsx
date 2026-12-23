@@ -102,6 +102,8 @@ function QACopilot() {
     const kind = activeMode !== "general" ? activeMode : null;
     const isGeneral = activeMode === "general";
     const sendContext = kind ? (kind === "self" ? "self" : "team") : context;
+    // A saved conversation opened after the feature was switched off.
+    const readOnly = !flag.enabled && activeThreadId !== null && isKind(mode);
     const needsPerson = sendContext === "team" && !selectedMember;
 
     const refreshThreads = async () => {
@@ -354,7 +356,7 @@ function QACopilot() {
     }, [flag.enabled, peopleStatus]);
 
     const handleSend = async () => {
-        if (!question.trim() || isSending || isLoadingThread || needsPerson) return;
+        if (!question.trim() || isSending || isLoadingThread || needsPerson || readOnly) return;
 
         const currentMsg = question;
         setQuestion("");
@@ -801,7 +803,8 @@ function QACopilot() {
                                     ref={textareaRef}
                                     aria-label={kind ? ts("placeholder") : undefined}
                                     aria-describedby={flag.enabled ? "qa-privacy" : undefined}
-                                    placeholder={kind
+                                    disabled={readOnly}
+                                    placeholder={readOnly ? ts("readOnly") : kind
                                         ? ts("placeholder")
                                         : context === "self"
                                             ? t("placeholder")
@@ -820,7 +823,7 @@ function QACopilot() {
                                     size="icon"
                                     className="absolute bottom-3 right-3 h-8 w-8 rounded-full"
                                     aria-label={t("send")}
-                                    disabled={isSending || isLoadingThread || !question.trim() || needsPerson}
+                                    disabled={isSending || isLoadingThread || !question.trim() || needsPerson || readOnly}
                                     onClick={handleSend}
                                 >
                                     <Send className="h-4 w-4" />

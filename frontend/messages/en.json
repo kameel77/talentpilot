@@ -1146,6 +1146,7 @@
     "checkReportHint": "The name in the file differs from the name in the profile. Make sure the report belongs to this person."
   },
   "situations": {
+    "readOnly": "This kind of conversation is switched off right now. You can read this one or delete it.",
     "heading": "What's on your mind today?",
     "relationTitle": "Something between me and someone else",
     "relationDesc": "See what may have been going on for both of you.",
