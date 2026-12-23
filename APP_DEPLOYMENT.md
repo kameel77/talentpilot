@@ -170,7 +170,8 @@ Zielony workflow oznacza, ze Coolify przyjal zlecenie. Wynik deployu sprawdz w C
 
 ### Rollback
 Ustaw w Coolify `IMAGE_TAG=<pelny SHA commita>` i kliknij Redeploy. Zadziala dla commitow z `main` zbudowanych przez ten workflow.
-Rollback nie cofa migracji bazy. Po naprawie usun `IMAGE_TAG`, inaczej kolejne deploye zostana na starej wersji.
+Rollback nie cofa migracji bazy. Obraz starszy niz ostatnia migracja nie wystartuje (`Can't locate revision`): najpierw uruchom w nowym kontenerze backendu `alembic downgrade <rewizja starego obrazu>`.
+Funkcje z wlacznikiem (`SESSION_PREP_ENABLED`, `SITUATION_TALKS_ENABLED`) cofaj samym wlacznikiem, bez zmiany obrazu. Po naprawie usun `IMAGE_TAG`, inaczej kolejne deploye zostana na starej wersji.
 
 ### Zmiana adresu API
 `NEXT_PUBLIC_API_URL` jest wbudowane w obraz frontendu. Zmien je w workflow i w Coolify.
