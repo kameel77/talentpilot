@@ -17,6 +17,7 @@ from services.assistant_service import (
 from services.compare_service import compare_users, get_user_talents_for_compare
 from services.context_assembler import assemble_tip_context, sanitize_inline
 from services.settings_service import get_setting
+from services.synergy_service import insufficient_data
 
 logger = logging.getLogger(__name__)
 
@@ -263,7 +264,7 @@ def prepare_synergy_tip(
         "compare": {
             "target_user_name": target_user.full_name,
             "shared_talents": compare_result["shared_talents"],
-            "synergy_score": compare_result["synergy_score"],
+            "synergy": compare_result["synergy"],
             "collaboration_tips": compare_result["collaboration_tips"],
             "domain_balance": compare_result["domain_balance"],
         },
@@ -295,7 +296,7 @@ def generate_synergy_tip(
             "content": prep["content"],
             "talent_focus": "",
             "shared_talents": [],
-            "synergy_score": 0,
+            "synergy": insufficient_data(),
         }
 
     try:

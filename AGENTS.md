@@ -54,6 +54,7 @@ Zmiana jest “done”, gdy:
 - lint/format przechodzi,
 - zmiana jest opisana (co/why/how),
 - ryzyka i regresje są ocenione.
+- zmiana algorytmu wskaźnika (wzór, waga, próg, zakres danych, etykieta) lub nowy wskaźnik ma w tym samym PR zaktualizowany opis w `docs/algorithms/`.
 
 ---
 

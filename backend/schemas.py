@@ -824,6 +824,21 @@ class DomainBalance(BaseModel):
     count_b: int
 
 
+class SynergyDomain(BaseModel):
+    """Per-domain reason behind a synergy verdict."""
+    domain: str
+    lead: Optional[Literal["a", "b"]] = None
+    gap: bool = False
+
+
+class SynergyResult(BaseModel):
+    """Synergy verdict for a pair; percentiles are 0-100."""
+    verdict: Literal["synergy", "alignment", "potential", "neutral", "insufficient_data"]
+    common_ground: Optional[int] = None
+    gain: Optional[int] = None
+    domains: List[SynergyDomain] = []
+
+
 class CompareResponse(BaseModel):
     """Full comparison result between two users."""
     user_a: UserResponse
@@ -832,7 +847,7 @@ class CompareResponse(BaseModel):
     unique_a: List[TalentCompareItem]
     unique_b: List[TalentCompareItem]
     domain_balance: List[DomainBalance]
-    synergy_score: int
+    synergy: SynergyResult
     collaboration_tips: List[str]
 
 
@@ -852,7 +867,7 @@ class SynergyTipResponse(BaseModel):
     content: str
     target_user_name: Optional[str] = None
     shared_talents: List[SharedTalent] = []
-    synergy_score: int = 0
+    synergy: SynergyResult = SynergyResult(verdict="insufficient_data")
     collaboration_tips: List[str] = []
     domain_balance: List[DomainBalance] = []
 

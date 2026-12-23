@@ -371,6 +371,13 @@ export interface DomainBalanceItem {
     count_b: number;
 }
 
+export interface SynergyResult {
+    verdict: 'synergy' | 'alignment' | 'potential' | 'neutral' | 'insufficient_data';
+    common_ground: number | null;
+    gain: number | null;
+    domains: { domain: string; lead: 'a' | 'b' | null; gap: boolean }[];
+}
+
 export interface CompareResponse {
     user_a: User;
     user_b: User;
@@ -378,7 +385,7 @@ export interface CompareResponse {
     unique_a: TalentCompareItem[];
     unique_b: TalentCompareItem[];
     domain_balance: DomainBalanceItem[];
-    synergy_score: number;
+    synergy: SynergyResult;
     collaboration_tips: string[];
 }
 
@@ -395,7 +402,7 @@ export interface SynergyTipResponse {
     content: string;
     target_user_name: string | null;
     shared_talents: SharedTalent[];
-    synergy_score: number;
+    synergy: SynergyResult;
     collaboration_tips: string[];
     domain_balance: DomainBalanceItem[];
 }
