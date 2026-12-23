@@ -95,6 +95,7 @@ function QACopilot() {
     const threadSelectSeqRef = useRef(0);
     const loadingThreadIdRef = useRef<number | null>(null);
     const urlAppliedRef = useRef(false);
+    const lastUserRef = useRef<HTMLDivElement>(null);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
 
     const activeMode: Mode = flag.enabled ? mode : "general";
@@ -154,6 +155,14 @@ function QACopilot() {
         void refreshThreads();
     }, []);
 
+    // Keep the newest question, and the reply that follows it, in view.
+    const lastUserIndex = messages.findLastIndex((m) => m.role === "user");
+    useEffect(() => {
+        if (kind && !isLoadingThread && lastUserIndex >= 0) {
+            lastUserRef.current?.scrollIntoView({ block: "start" });
+        }
+    }, [kind, activeThreadId, isLoadingThread, lastUserIndex]);
+
     const resetConversation = () => {
         threadSelectSeqRef.current += 1;
         loadingThreadIdRef.current = null;
@@ -181,6 +190,12 @@ function QACopilot() {
         setMessages([]);
         setQuestion("");
         setLimitReached(false);
+        if (flag.enabled) {
+            // Back to choosing what to talk about.
+            setMode(null);
+            setSelectedMember(null);
+            setPickerOpen(false);
+        }
     };
 
     const handleContextSwitch = (nextContext: "self" | "team") => {
@@ -574,10 +589,14 @@ function QACopilot() {
         <div className="w-full space-y-8">
             <header className="flex flex-wrap items-center justify-between gap-4">
                 <div>
-                    <h1 className="text-3xl font-bold font-heading text-slate-900 tracking-tight">{t("title")}</h1>
-                    <p className="mt-1 text-slate-500 font-medium">
-                        {isCoach ? t("subtitleCoach") : t("subtitle")}
-                    </p>
+                    <h1 className="text-3xl font-bold font-heading text-slate-900 tracking-tight">
+                        {isGeneral ? t("title") : kind ? ts(`${kind}Title`) : ts("menu")}
+                    </h1>
+                    {isGeneral && (
+                        <p className="mt-1 text-slate-500 font-medium">
+                            {isCoach ? t("subtitleCoach") : t("subtitle")}
+                        </p>
+                    )}
                 </div>
                 {activeMode !== null && (
                     <Button variant="outline" onClick={handleNewThread} disabled={isSending} className="gap-2">
@@ -587,19 +606,14 @@ function QACopilot() {
                 )}
             </header>
 
-            {flag.enabled && (
+            {activeMode === null && (
                 <fieldset disabled={isSending} className="min-w-0 space-y-2">
-                    <SituationStart selected={kind} onSelect={handleSelectKind} />
+                    <SituationStart onSelect={handleSelectKind} />
                     <div className="flex justify-end">
                         <button
                             type="button"
-                            aria-pressed={isGeneral}
                             onClick={() => handleSelectKind("general")}
-                            className={cn(
-                                "rounded-md px-1 py-1 text-sm underline underline-offset-4 cursor-pointer hover:text-blue-700",
-                                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50",
-                                isGeneral ? "font-semibold text-blue-700" : "text-slate-500"
-                            )}
+                            className="rounded-md px-1 py-1 text-sm text-slate-500 underline underline-offset-4 cursor-pointer hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-50"
                         >
                             {ts("generalLink")}
                         </button>
@@ -685,7 +699,11 @@ function QACopilot() {
                             {!isLoadingThread && messages.map((msg, idx) => {
                                 const Renderer = getRenderer(msg.render_mode || "structured");
                                 return (
-                                    <div key={idx} className="space-y-4">
+                                    <div
+                                        key={idx}
+                                        ref={msg.role === "user" && idx === lastUserIndex ? lastUserRef : undefined}
+                                        className="scroll-mt-4 space-y-4"
+                                    >
                                         <ChatBubble
                                             variant={msg.role}
                                             title={msg.role === "user" ? t("you") : "Copilot"}
