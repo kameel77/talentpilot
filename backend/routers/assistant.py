@@ -1,10 +1,11 @@
 """Assistant routes for LLM-powered tips and answers."""
 from fastapi import APIRouter, Depends
+from sqlalchemy import exists
 from sqlalchemy.orm import Session
 
 from auth import get_current_active_org_id, get_current_user
 from database import get_db
-from models import AnswerReview, GeneratedAnswer, ReviewStatus, UserQuery
+from models import AnswerReview, ConversationMessage, GeneratedAnswer, ReviewStatus, UserQuery
 from schemas import AssistantQueryRequest, AssistantQueryResponse
 from services.assistant_service import (
     compute_question_hash,
@@ -23,13 +24,20 @@ router = APIRouter()
 
 
 def latest_answer_for(db: Session, query: UserQuery) -> GeneratedAnswer | None:
-    """Answer of a query row: its own, else the in-scope row it matched."""
+    """Answer of a query row: its own, else the in-scope row it matched.
+
+    Answers from Q&A threads are private to the thread and never reused here:
+    a copy of the question would outlive the deletion of the thread.
+    """
     for query_id in (query.id, matched_query_id_in_scope(db, query)):
         if query_id is None:
             continue
         answer = (
             db.query(GeneratedAnswer)
-            .filter(GeneratedAnswer.query_id == query_id)
+            .filter(
+                GeneratedAnswer.query_id == query_id,
+                ~exists().where(ConversationMessage.query_id == query_id),
+            )
             .order_by(GeneratedAnswer.created_at.desc())
             .first()
         )

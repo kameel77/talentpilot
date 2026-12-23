@@ -47,7 +47,7 @@ from services.assistant_service import (
     stream_answer_chunks,
 )
 from services.context_assembler import assemble_conversation_messages, assemble_qa_messages
-from services.conversation_service import delete_thread_content, lock_owned_thread, scrub_queries
+from services.conversation_service import delete_thread_content, lock_owned_thread, scrub_orphan_query
 from services.intent_service import classify_intent
 from services.settings_service import get_setting
 
@@ -526,9 +526,7 @@ def query_qa(
 
     if thread_deleted:
         # Outside the try: the question was paid for, so its row must survive.
-        db.rollback()
-        scrub_queries(db, [query_id])
-        db.commit()
+        scrub_orphan_query(db, query_id)
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Thread not found")
 
     # Conditional parsing: only parse into structured format for "structured" render mode
@@ -693,9 +691,7 @@ def query_qa_stream(
                 ):
                     # Set first: the paid question's row must not be discarded.
                     keep_query = True
-                    session.rollback()
-                    scrub_queries(session, [query_id])
-                    session.commit()
+                    scrub_orphan_query(session, query_id)
                     yield _sse_event("error", {"detail": THREAD_DELETED_DETAIL})
                     return
                 generated_answer = GeneratedAnswer(

@@ -23,7 +23,9 @@ from models import (
     UserQuery,
     UserRole,
 )
-from services.conversation_service import delete_thread_content, lock_owned_thread
+from routers.assistant import latest_answer_for
+from services import conversation_service
+from services.conversation_service import delete_thread_content, lock_owned_thread, scrub_orphan_query
 from tests.test_conversation_threads import _auth_headers, _patch_qa_mocks
 
 QUERY_URL = "/api/v1/qa/query"
@@ -211,6 +213,35 @@ class TestThreadDeletion:
         assert len(queries) == 2  # the paid question still counts towards the limit
         for query in queries:
             _assert_scrubbed(query)
+
+
+def test_orphan_query_scrub_is_retried(db_session, monkeypatch):
+    org, user = _seed_org_user(db_session)
+    query = _seed_answer(db_session, user, org.id, in_thread=False).query
+    real_scrub = conversation_service.scrub_queries
+    calls = []
+
+    def flaky_scrub(db, query_ids):
+        calls.append(query_ids)
+        if len(calls) == 1:
+            raise RuntimeError("connection dropped")
+        real_scrub(db, query_ids)
+
+    monkeypatch.setattr(conversation_service, "scrub_queries", flaky_scrub)
+    scrub_orphan_query(db_session, query.id)
+
+    assert len(calls) == 2
+    db_session.expire_all()
+    _assert_scrubbed(query)
+
+
+def test_thread_answers_are_not_reused_outside_the_thread(db_session):
+    org, user = _seed_org_user(db_session)
+    private = _seed_answer(db_session, user, org.id, in_thread=True)
+    ordinary = _seed_answer(db_session, user, org.id, in_thread=False)
+
+    assert latest_answer_for(db_session, private.query) is None
+    assert latest_answer_for(db_session, ordinary.query).id == ordinary.id
 
 
 def _seed_shared_team(db_session):

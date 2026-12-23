@@ -1,4 +1,5 @@
 """Row locking, content scrubbing and deletion of Q&A conversation threads."""
+import logging
 from collections.abc import Collection
 
 from sqlalchemy import or_
@@ -12,6 +13,8 @@ from models import (
     UserFeedback,
     UserQuery,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def lock_owned_thread(
@@ -56,6 +59,24 @@ def scrub_queries(db: Session, query_ids: Collection[int]) -> None:
         },
         synchronize_session=False,
     )
+
+
+def scrub_orphan_query(db: Session, query_id: int) -> None:
+    """Erase and commit a question whose thread was deleted before its answer.
+
+    Nothing owns the row any more, so the user could not delete it later:
+    a failed attempt is retried once. Rolls back the current transaction.
+    """
+    for last_attempt in (False, True):
+        try:
+            db.rollback()
+            scrub_queries(db, [query_id])
+            db.commit()
+            return
+        except Exception:
+            if last_attempt:
+                logger.error("Could not erase orphan query %s", query_id)
+                raise
 
 
 def delete_thread_content(db: Session, thread: ConversationThread) -> None:
