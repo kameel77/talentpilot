@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef, type MouseEvent } from "react";
 import Link from "next/link";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { isAxiosError } from "axios";
 import { MessageCircle, Sparkles, Users, Loader2, Send, Plus, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -29,6 +29,7 @@ interface ChatMessage {
 
 export default function QACopilotPage() {
     const t = useTranslations("qa");
+    const locale = useLocale();
     const isCoach = tokenManager.getUser()?.role === 'coach';
 
     const quickPrompts = [
@@ -538,30 +539,43 @@ export default function QACopilotPage() {
                                         <div
                                             key={thread.id}
                                             className={cn(
-                                                "group flex items-start justify-between gap-2 rounded-xl border p-3 transition-all hover:border-blue-300",
+                                                "group flex items-start justify-between gap-2 rounded-xl border p-3 transition-all",
+                                                !thread.is_locked && "hover:border-blue-300",
                                                 isActive
                                                     ? "border-blue-500 bg-blue-50/40 ring-1 ring-blue-500"
                                                     : "border-slate-200/70 bg-white"
                                             )}
                                         >
-                                            <button
-                                                type="button"
-                                                onClick={() => handleSelectThread(thread)}
-                                                disabled={isSending}
-                                                className="min-w-0 flex-1 text-left cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-                                            >
-                                                <p className="truncate text-sm font-medium text-slate-900">
-                                                    {thread.title}
-                                                </p>
-                                                <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
-                                                    <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
-                                                        {thread.context === "team"
-                                                            ? (thread.target_user_name ?? t("teamBadge"))
-                                                            : t("aboutMe")}
-                                                    </Badge>
-                                                    <span>{t("messagesCount", { count: thread.message_count })}</span>
+                                            {thread.is_locked ? (
+                                                <div className="min-w-0 flex-1">
+                                                    <p className="truncate text-sm font-medium text-slate-500">
+                                                        {t("lockedThread")}
+                                                    </p>
+                                                    <p className="mt-1 text-xs text-slate-500">{t("lockedThreadHint")}</p>
+                                                    <p className="mt-1 text-xs text-slate-500">
+                                                        {new Date(thread.updated_at ?? thread.created_at).toLocaleDateString(locale)}
+                                                    </p>
                                                 </div>
-                                            </button>
+                                            ) : (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleSelectThread(thread)}
+                                                    disabled={isSending}
+                                                    className="min-w-0 flex-1 text-left cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                                                >
+                                                    <p className="truncate text-sm font-medium text-slate-900">
+                                                        {thread.title}
+                                                    </p>
+                                                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                                                        <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
+                                                            {thread.context === "team"
+                                                                ? (thread.target_user_name ?? t("teamBadge"))
+                                                                : t("aboutMe")}
+                                                        </Badge>
+                                                        <span>{t("messagesCount", { count: thread.message_count })}</span>
+                                                    </div>
+                                                </button>
+                                            )}
                                             <Button
                                                 variant="ghost"
                                                 size="icon"

@@ -645,6 +645,8 @@
     "threadLoadError": "Failed to load conversation thread.",
     "threadDeleteError": "Failed to delete conversation thread.",
     "threadDeletedReset": "This conversation thread was deleted. Started a new conversation.",
+    "lockedThread": "Conversation unavailable",
+    "lockedThreadHint": "You no longer have access to this person. You can delete this conversation.",
     "activeThreadBadge": "Thread #{id}",
     "teamBadge": "Team"
   },

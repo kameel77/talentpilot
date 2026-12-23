@@ -645,6 +645,8 @@
     "threadLoadError": "Nie udało się wczytać wątku.",
     "threadDeleteError": "Nie udało się usunąć wątku.",
     "threadDeletedReset": "Ten wątek został usunięty. Rozpoczęto nową rozmowę.",
+    "lockedThread": "Rozmowa niedostępna",
+    "lockedThreadHint": "Nie masz już dostępu do tej osoby. Możesz usunąć tę rozmowę.",
     "activeThreadBadge": "Wątek #{id}",
     "teamBadge": "Zespół"
   },
