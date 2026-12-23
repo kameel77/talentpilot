@@ -19,6 +19,9 @@ import { api, tokenManager, DashboardOverview, User } from "@/lib/api";
 import { DOMAIN_LABELS } from "@/lib/gallup-data";
 import { getLocaleFromCookie } from "@/lib/locale";
 import CoachDashboard from "@/components/dashboard/CoachDashboard";
+import ParticipantHome from "@/components/dashboard/ParticipantHome";
+import { SituationStart } from "@/components/qa/SituationStart";
+import { useSituationTalks } from "@/hooks/useSituationTalks";
 
 interface DashboardData extends DashboardOverview {
     currentUser: User | null;
@@ -27,6 +30,7 @@ interface DashboardData extends DashboardOverview {
 export default function DashboardPage() {
     const [role, setRole] = useState<string | null>(null);
     const [ready, setReady] = useState(false);
+    const situationTalks = useSituationTalks();
 
     // Role comes from localStorage — read after mount to avoid hydration mismatch.
     useEffect(() => {
@@ -37,12 +41,21 @@ export default function DashboardPage() {
 
     if (!ready) return null;
     if (role === "coach") return <CoachDashboard />;
-    return <TeamDashboard />;
+    if (!situationTalks.ready) return null;
+    if (!situationTalks.enabled) return <TeamDashboard />;
+    if (role === "user") return <ParticipantHome />;
+    return (
+        <div className="space-y-8">
+            <SituationStart />
+            <TeamDashboard />
+        </div>
+    );
 }
 
 function TeamDashboard() {
     const t = useTranslations("dashboard");
     const tCommon = useTranslations("common");
+    const tCompare = useTranslations("compare");
     const locale = getLocaleFromCookie();
 
     const [data, setData] = useState<DashboardData | null>(null);
@@ -136,12 +149,18 @@ function TeamDashboard() {
                     icon={<Database className="h-5 w-5" />}
                     description={`${usersWithTalents} ${t("talentProfiles")}`}
                 />
-                <KPICard
-                    title={t("compare")}
-                    value="—"
-                    icon={<ArrowRightLeft className="h-5 w-5" />}
-                    description={t("comingSoon")}
-                />
+                <Link
+                    href="/dashboard/compare"
+                    className="block rounded-3xl transition-all hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                >
+                    <KPICard
+                        className="h-full"
+                        title={t("compare")}
+                        value="—"
+                        icon={<ArrowRightLeft className="h-5 w-5" />}
+                        description={tCompare("compare")}
+                    />
+                </Link>
                 <KPICard
                     title={t("talentCoverage")}
                     value={totalUsers > 0 ? `${Math.round((usersWithTalents / totalUsers) * 100)}%` : "0%"}

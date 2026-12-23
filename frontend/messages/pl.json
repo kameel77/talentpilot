@@ -250,7 +250,6 @@
     "activeUsers": "aktywnych użytkowników",
     "talentProfiles": "profili talentowych",
     "compare": "Porównań 1:1",
-    "comingSoon": "Wkrótce",
     "coverageOf": "z",
     "noTalentsEmpty": "Brak zaimportowanych talentów. Zacznij od dodania talentów dla członków zespołu.",
     "users": "użytkowników",
@@ -1174,6 +1173,14 @@
     "exPrepare1": "Chcę odmówić dodatkowego zadania",
     "exPrepare2": "Chcę dać trudny feedback",
     "exSelf1": "Odkładam ważne rzeczy na koniec",
-    "exSelf2": "Reaguję zbyt ostro pod presją"
+    "exSelf2": "Reaguję zbyt ostro pod presją",
+    "resume": "Wróć do rozmowy",
+    "people": "Ludzie, z którymi pracujesz",
+    "talkAbout": "Porozmawiaj o sytuacji",
+    "compareWith": "Porównaj",
+    "profile": "Profil",
+    "todayTip": "Na dziś: Mój Ruch",
+    "addTalentsHint": "Dodaj swoje talenty, a rozmowy będą lepiej dopasowane do Ciebie.",
+    "menu": "Rozmowa"
   }
 }

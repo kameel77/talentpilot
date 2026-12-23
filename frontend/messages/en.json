@@ -250,7 +250,6 @@
     "activeUsers": "active users",
     "talentProfiles": "talent profiles",
     "compare": "1:1 Comparisons",
-    "comingSoon": "Coming soon",
     "coverageOf": "of",
     "noTalentsEmpty": "No imported talents. Start by adding talents for team members.",
     "users": "users",
@@ -1174,6 +1173,14 @@
     "exPrepare1": "I want to say no to an extra task",
     "exPrepare2": "I need to give difficult feedback",
     "exSelf1": "I put off important things",
-    "exSelf2": "I react too sharply under pressure"
+    "exSelf2": "I react too sharply under pressure",
+    "resume": "Pick up where you left off",
+    "people": "People you work with",
+    "talkAbout": "Talk through a situation",
+    "compareWith": "Compare",
+    "profile": "Profile",
+    "todayTip": "For today: My Move",
+    "addTalentsHint": "Add your talents to make conversations fit you better.",
+    "menu": "Talk it through"
   }
 }
