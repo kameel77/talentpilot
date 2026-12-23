@@ -2,14 +2,14 @@
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import func
+from sqlalchemy import exists, func
 from sqlalchemy.orm import Session
 
 import uuid
 
 from auth import get_current_active_org_id, hash_password, require_superadmin
 from database import get_db
-from models import AnswerReview, GeneratedAnswer, KnowledgeItem, ReviewStatus, SubscriptionStatus, UserQuery, User, UserRole, Organization, OrganizationAccess, Talent, TalentTranslation
+from models import AnswerReview, ConversationMessage, GeneratedAnswer, KnowledgeItem, ReviewStatus, SubscriptionStatus, UserQuery, User, UserRole, Organization, OrganizationAccess, Talent, TalentTranslation
 from schemas import (
     AdminBillingOverride,
     AdminSettingUpdate,
@@ -36,6 +36,15 @@ from services.settings_service import get_all_settings, upsert_setting
 from utils import normalize_email
 
 router = APIRouter(dependencies=[Depends(require_superadmin)])
+
+
+def _belongs_to_thread():
+    """SQL condition: the answer is part of a user's private Q&A thread."""
+    return (
+        exists()
+        .where(ConversationMessage.query_id == GeneratedAnswer.query_id)
+        .correlate(GeneratedAnswer)
+    )
 
 
 # -------- User Management --------
@@ -386,6 +395,7 @@ def list_pending_queries(
         .filter(
             UserQuery.organization_id == active_org_id,
             AnswerReview.status == ReviewStatus.PENDING,
+            ~_belongs_to_thread(),
         )
         .order_by(UserQuery.created_at.desc())
         .all()
@@ -430,6 +440,11 @@ def review_answer(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Answer not found")
     
     answer, query = result
+    if db.query(GeneratedAnswer.id).filter(GeneratedAnswer.id == answer.id, _belongs_to_thread()).first():
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Answers from private conversations cannot be reviewed",
+        )
 
     review = (
         db.query(AnswerReview)

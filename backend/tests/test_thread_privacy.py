@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from sqlalchemy.orm import sessionmaker
 
+import database
 import routers.qa as qa_router
 from auth import hash_password
 from models import (
@@ -12,6 +13,7 @@ from models import (
     ConversationMessage,
     ConversationThread,
     GeneratedAnswer,
+    KnowledgeItem,
     Organization,
     OrganizationAccess,
     ReviewStatus,
@@ -336,3 +338,56 @@ class TestLockedThreads:
         res = client.get("/api/v1/qa/history", headers=_auth_headers(viewer, org.id))
         assert res.status_code == 200
         assert [item["question"] for item in res.json()] == ["dostępne starsze"]
+
+
+def _seed_answer(db_session, user, org_id, *, in_thread: bool) -> GeneratedAnswer:
+    query = UserQuery(
+        user_id=user.id,
+        target_user_id=user.id,
+        organization_id=org_id,
+        question="pytanie z wątku" if in_thread else "pytanie bez wątku",
+        question_hash="hash",
+        embedding=[0.1] * 1536,
+        language="pl",
+    )
+    db_session.add(query)
+    db_session.flush()
+    answer = GeneratedAnswer(query_id=query.id, answer_text="odpowiedź", model_name="m", sources=[])
+    db_session.add(answer)
+    if in_thread:
+        thread = ConversationThread(user_id=user.id, organization_id=org_id, title="Wątek")
+        thread.messages.append(ConversationMessage(role="user", content=query.question, query_id=query.id))
+        db_session.add(thread)
+    db_session.commit()
+    return answer
+
+
+class TestAdminAndLogs:
+    @pytest.mark.parametrize("review_status", ["pending", "approved", "rejected"])
+    def test_admin_cannot_review_thread_answer(
+        self, client, db_session, test_admin, auth_headers_admin, mock_openrouter, review_status
+    ):
+        answer = _seed_answer(db_session, test_admin, test_admin.organization_id, in_thread=True)
+
+        res = client.patch(
+            f"/api/admin/answers/{answer.id}", json={"status": review_status}, headers=auth_headers_admin
+        )
+
+        assert res.status_code == 409
+        db_session.expire_all()
+        assert db_session.query(AnswerReview).count() == 0
+        assert db_session.query(KnowledgeItem).count() == 0
+
+    def test_admin_queries_exclude_thread_answers(self, client, db_session, test_admin, auth_headers_admin):
+        for in_thread in (True, False):
+            answer = _seed_answer(db_session, test_admin, test_admin.organization_id, in_thread=in_thread)
+            db_session.add(AnswerReview(generated_answer_id=answer.id, status=ReviewStatus.PENDING))
+        db_session.commit()
+
+        res = client.get("/api/admin/queries", headers=auth_headers_admin)
+
+        assert res.status_code == 200
+        assert [item["question"] for item in res.json()] == ["pytanie bez wątku"]
+
+    def test_engine_hides_sql_parameters(self):
+        assert database.engine.hide_parameters is True
