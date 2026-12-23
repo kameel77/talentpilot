@@ -264,6 +264,7 @@ class TestLockedThreads:
             "team_id": None,
             "message_count": 0,
             "is_locked": True,
+            "kind": None,
         }
         assert "sekret" not in listed.text
         assert "Zenobia" not in listed.text

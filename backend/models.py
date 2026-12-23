@@ -551,6 +551,7 @@ class ConversationThread(Base):
     target_user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     team_id = Column(Integer, ForeignKey("teams.id", ondelete="SET NULL"), nullable=True)
     title = Column(String(255), nullable=False, default="")
+    kind = Column(String(20), nullable=True)  # NULL = ordinary Q&A
 
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())

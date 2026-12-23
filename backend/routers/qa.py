@@ -11,6 +11,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session, selectinload
 
 from auth import check_org_access, check_user_access, get_current_active_org_id, get_current_user
+from config import settings
 from database import SessionLocal, get_db
 from models import (
     ConversationMessage,
@@ -126,6 +127,20 @@ def _can_access_thread_target(
     return allowed
 
 
+def _require_situation_talks() -> None:
+    if not settings.situation_talks_enabled:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+
+
+def _reject_team_id(request: QAQueryRequest) -> None:
+    """A conversation with a kind is about people, never about a team."""
+    if request.team_id is not None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Team cannot be set for this conversation kind",
+        )
+
+
 def _resolve_thread_context(
     db: Session,
     *,
@@ -133,10 +148,21 @@ def _resolve_thread_context(
     current_user: User,
     active_org_id: int,
     request: QAQueryRequest,
-) -> tuple[int | None, int, int | None, list[dict[str, str]]]:
+) -> tuple[int | None, int, int | None, list[dict[str, str]], str | None]:
     """Validate optional thread_id ownership/org scope and materialize history before db.commit()."""
+    if request.kind is not None:
+        _require_situation_talks()
+
     if thread_id is None:
-        return None, request.target_user_id or current_user.id, request.team_id, []
+        target_user_id = request.target_user_id or current_user.id
+        if request.kind is not None:
+            _reject_team_id(request)
+            if (request.kind == "self") != (target_user_id == current_user.id):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Target user does not match the conversation kind",
+                )
+        return None, target_user_id, request.team_id, [], request.kind
 
     thread = (
         db.query(ConversationThread)
@@ -155,6 +181,16 @@ def _resolve_thread_context(
     ):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Thread not found")
 
+    if thread.kind is not None:
+        _require_situation_talks()
+    if request.kind is not None and request.kind != thread.kind:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Conversation kind does not match conversation thread",
+        )
+    if thread.kind is not None:
+        _reject_team_id(request)
+
     if thread.context == "self":
         if request.target_user_id is not None and request.target_user_id != current_user.id:
             raise HTTPException(
@@ -170,7 +206,7 @@ def _resolve_thread_context(
             )
         effective_target_user_id = request.target_user_id
     else:
-        if request.context == "self" and thread.target_user_id != current_user.id:
+        if thread.kind is None and request.context == "self" and thread.target_user_id != current_user.id:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Conversation thread belongs to a different target user",
@@ -184,7 +220,7 @@ def _resolve_thread_context(
         )
     effective_team_id = request.team_id if request.team_id is not None else thread.team_id
     history = [{"role": m.role, "content": m.content} for m in thread.messages]
-    return thread.id, effective_target_user_id, effective_team_id, history
+    return thread.id, effective_target_user_id, effective_team_id, history, thread.kind
 
 
 def _persist_thread_turn(
@@ -199,6 +235,7 @@ def _persist_thread_turn(
     answer_text: str,
     render_mode: str,
     query_id: int,
+    kind: str | None,
 ) -> int | None:
     """Create or append a (user, assistant) turn to ConversationThread."""
     if thread_id is None:
@@ -209,6 +246,7 @@ def _persist_thread_turn(
             target_user_id=target_user_id,
             team_id=team_id,
             title=_build_thread_title(question),
+            kind=kind,
         )
         db.add(thread)
         db.flush()
@@ -338,7 +376,7 @@ def query_qa(
     logger.info(f"--- QA QUERY START --- user_id={current_user.id}, question_len={len(request.question)}, context={safe_context}")
 
     language = request.language or current_user.language or "pl"
-    resolved_thread_id, target_user_id, effective_team_id, history_messages = _resolve_thread_context(
+    resolved_thread_id, target_user_id, effective_team_id, history_messages, kind = _resolve_thread_context(
         db,
         thread_id=request.thread_id,
         current_user=current_user,
@@ -435,6 +473,7 @@ def query_qa(
                 answer_text=answer_text,
                 render_mode=render_mode,
                 query_id=query_id,
+                kind=kind,
             )
             db.commit()
     except Exception:
@@ -496,7 +535,7 @@ def query_qa_stream(
     logger.info(f"--- QA STREAM START --- user_id={current_user.id}, question_len={len(request.question)}, context={safe_context}")
 
     language = request.language or current_user.language or "pl"
-    existing_thread_id, target_user_id, effective_team_id, history_messages = _resolve_thread_context(
+    existing_thread_id, target_user_id, effective_team_id, history_messages, kind = _resolve_thread_context(
         db,
         thread_id=request.thread_id,
         current_user=current_user,
@@ -639,6 +678,7 @@ def query_qa_stream(
                     answer_text=answer_text,
                     render_mode=render_mode,
                     query_id=query_id,
+                    kind=kind,
                 )
                 session.commit()
                 keep_query = True
@@ -724,6 +764,11 @@ def save_feedback(
     db.add(feedback)
     db.commit()
     return {"status": "ok"}
+
+
+@router.get("/config")
+def get_config(current_user=Depends(get_current_user)):
+    return {"situation_talks_enabled": settings.situation_talks_enabled}
 
 
 @router.get("/history", response_model=list[QAHistoryItem])
@@ -840,6 +885,7 @@ def list_threads(
                 target_user_id=thread.target_user_id,
                 target_user_name=target_name,
                 team_id=thread.team_id,
+                kind=thread.kind,
                 message_count=int(msg_count or 0),
                 created_at=thread.created_at,
                 updated_at=thread.updated_at,
@@ -933,6 +979,7 @@ def get_thread(
         target_user_id=thread.target_user_id,
         target_user_name=target_name,
         team_id=thread.team_id,
+        kind=thread.kind,
         created_at=thread.created_at,
         updated_at=thread.updated_at,
         messages=items,
