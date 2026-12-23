@@ -702,10 +702,11 @@ class TestConversationThreadsEndpoints:
         )
         assert append_stream_no_target.status_code == 404
 
-        # Team thread with deleted target is inaccessible (404 on detail, absent from list)
+        # Team thread with deleted target is inaccessible (404 on detail, locked in the list)
         # while owner can still delete it
         assert client.get(f"/api/v1/qa/threads/{tid}", headers=_auth_headers(coach, org.id)).status_code == 404
-        assert client.get("/api/v1/qa/threads", headers=_auth_headers(coach, org.id)).json() == []
+        listed = client.get("/api/v1/qa/threads", headers=_auth_headers(coach, org.id)).json()
+        assert [(t["id"], t["is_locked"]) for t in listed] == [(tid, True)]
         assert client.delete(f"/api/v1/qa/threads/{tid}", headers=_auth_headers(coach, org.id)).status_code == 204
 
     def test_thread_target_access_revocation_restoration_and_self_visibility(
@@ -789,9 +790,10 @@ class TestConversationThreadsEndpoints:
         team.members.remove(manager)
         db_session.commit()
 
-        # Team thread is hidden from list, returns 404 on detail and on sync/stream append
+        # Team thread is locked in the list, returns 404 on detail and on sync/stream append
         listed_after_revoke = client.get("/api/v1/qa/threads", headers=_auth_headers(manager, org.id)).json()
-        assert {t["id"] for t in listed_after_revoke} == {self_tid, legacy_self_tid}
+        assert {t["id"] for t in listed_after_revoke} == {team_tid, self_tid, legacy_self_tid}
+        assert {t["id"] for t in listed_after_revoke if t["is_locked"]} == {team_tid}
 
         detail_revoked = client.get(f"/api/v1/qa/threads/{team_tid}", headers=_auth_headers(manager, org.id))
         assert detail_revoked.status_code == 404
@@ -843,7 +845,7 @@ class TestConversationThreadsEndpoints:
             headers=_auth_headers(manager, org.id),
         ).status_code == 200
 
-    def test_list_threads_pagination_skips_inaccessible_targets(self, client, db_session, monkeypatch):
+    def test_list_threads_pagination_includes_locked_entries(self, client, db_session, monkeypatch):
         from datetime import datetime, timedelta, timezone
 
         org = Organization(name="Pagination Access Org")
@@ -880,7 +882,7 @@ class TestConversationThreadsEndpoints:
         db_session.flush()
 
         base_ts = datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc)
-        # Interleave inaccessible threads at the newest positions
+        # Interleave inaccessible (locked) threads with accessible ones
         t_vis_old = ConversationThread(
             user_id=viewer.id, organization_id=org.id, context="self", target_user_id=viewer.id,
             title="Visible 1", updated_at=base_ts + timedelta(minutes=1),
@@ -917,15 +919,23 @@ class TestConversationThreadsEndpoints:
 
         monkeypatch.setattr(qa_router, "check_user_access", tracked_check_user_access)
 
-        page_1 = client.get("/api/v1/qa/threads?limit=2&offset=0", headers=_auth_headers(viewer, org.id))
+        page_1 = client.get("/api/v1/qa/threads?limit=4&offset=0", headers=_auth_headers(viewer, org.id))
         assert page_1.status_code == 200
-        assert [item["id"] for item in page_1.json()] == [t_vis_new.id, t_vis_mid.id]
+        assert [(item["id"], item["is_locked"]) for item in page_1.json()] == [
+            (t_hid_top.id, True),
+            (t_vis_new.id, False),
+            (t_hid_stranger.id, True),
+            (t_vis_mid.id, False),
+        ]
         # Stranger appears in 2 threads and teammate in 1: check_user_access runs once per distinct target_user_id
         assert sorted(checked_target_ids) == sorted([stranger.id, teammate.id])
 
-        page_2 = client.get("/api/v1/qa/threads?limit=2&offset=2", headers=_auth_headers(viewer, org.id))
+        page_2 = client.get("/api/v1/qa/threads?limit=4&offset=4", headers=_auth_headers(viewer, org.id))
         assert page_2.status_code == 200
-        assert [item["id"] for item in page_2.json()] == [t_vis_old.id]
+        assert [(item["id"], item["is_locked"]) for item in page_2.json()] == [
+            (t_hid_deleted.id, True),
+            (t_vis_old.id, False),
+        ]
 
 
 def test_alembic_conversation_threads_migration_upgrade_and_downgrade(tmp_path, monkeypatch):

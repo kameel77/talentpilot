@@ -730,12 +730,23 @@ def save_feedback(
 def get_history(
     db: Session = Depends(get_db),
     current_user=Depends(get_current_user),
+    active_org_id: int = Depends(get_current_active_org_id),
 ):
+    # Same rules as a thread view: active organization and access to the person.
+    # Resolved before the LIMIT so hidden rows do not crowd out visible ones.
+    own_queries = (UserQuery.user_id == current_user.id, UserQuery.organization_id == active_org_id)
+    targets = (
+        db.query(User)
+        .filter(User.id.in_(db.query(UserQuery.target_user_id).filter(*own_queries)))
+        .all()
+    )
+    accessible_ids = [target.id for target in targets if check_user_access(db, current_user, target)]
+
     # Fetch user's queries joined with answers
     results = (
         db.query(UserQuery, GeneratedAnswer)
         .join(GeneratedAnswer, GeneratedAnswer.query_id == UserQuery.id)
-        .filter(UserQuery.user_id == current_user.id)
+        .filter(*own_queries, UserQuery.target_user_id.in_(accessible_ids))
         .order_by(UserQuery.created_at.desc())
         .limit(20)
         .all()
@@ -799,18 +810,27 @@ def list_threads(
             ConversationThread.organization_id == active_org_id,
         )
         .order_by(ConversationThread.updated_at.desc(), ConversationThread.id.desc())
+        .offset(offset)
+        .limit(limit)
         .all()
     )
 
     access_cache: dict[int, bool] = {}
-    visible_rows = [
-        (thread, msg_count)
-        for thread, msg_count in rows
-        if _can_access_thread_target(db, current_user, thread, access_cache=access_cache)
-    ]
-
     summaries: list[QAThreadSummary] = []
-    for thread, msg_count in visible_rows[offset : offset + limit]:
+    for thread, msg_count in rows:
+        if not _can_access_thread_target(db, current_user, thread, access_cache=access_cache):
+            # The owner can still delete it, but sees nothing about the person.
+            summaries.append(
+                QAThreadSummary(
+                    id=thread.id,
+                    title="",
+                    context="team",
+                    created_at=thread.created_at,
+                    updated_at=thread.updated_at,
+                    is_locked=True,
+                )
+            )
+            continue
         target_name = thread.target_user.full_name if thread.target_user is not None else None
         summaries.append(
             QAThreadSummary(

@@ -1,4 +1,6 @@
 """Privacy of Q&A conversation threads: complete deletion and author control."""
+from datetime import datetime, timedelta, timezone
+
 import pytest
 from sqlalchemy.orm import sessionmaker
 
@@ -13,6 +15,7 @@ from models import (
     Organization,
     OrganizationAccess,
     ReviewStatus,
+    Team,
     User,
     UserFeedback,
     UserQuery,
@@ -206,3 +209,130 @@ class TestThreadDeletion:
         assert len(queries) == 2  # the paid question still counts towards the limit
         for query in queries:
             _assert_scrubbed(query)
+
+
+def _seed_shared_team(db_session):
+    org, viewer = _seed_org_user(db_session, email="viewer@privacy.test")
+    mate = User(
+        email="mate@privacy.test",
+        hashed_password=hash_password("password123"),
+        full_name="Zenobia Teammate",
+        role=UserRole.USER,
+        organization_id=org.id,
+    )
+    db_session.add(mate)
+    db_session.flush()
+    team = Team(name="Shared", organization_id=org.id, manager_id=mate.id)
+    team.members.extend([viewer, mate])
+    db_session.add(team)
+    db_session.commit()
+    return org, viewer, mate, team
+
+
+class TestLockedThreads:
+    def _create_thread_about_mate(self, client, db_session, monkeypatch):
+        org, viewer, mate, team = _seed_shared_team(db_session)
+        _patch_qa_mocks(monkeypatch, db_session, responses=["sekret-odpowiedź"])
+        res = client.post(
+            QUERY_URL,
+            json={
+                "context": "team",
+                "target_user_id": mate.id,
+                "team_id": team.id,
+                "question": "sekret-pytanie o Zenobii",
+            },
+            headers=_auth_headers(viewer, org.id),
+        )
+        assert res.status_code == 200, res.text
+        return org, viewer, mate, team, res.json()["thread_id"]
+
+    def _assert_locked_but_deletable(self, client, viewer, org_id, thread_id):
+        headers = _auth_headers(viewer, org_id)
+        listed = client.get("/api/v1/qa/threads", headers=headers)
+        assert listed.status_code == 200
+        [item] = listed.json()
+        created_at, updated_at = item.pop("created_at"), item.pop("updated_at")
+        assert created_at and updated_at
+        assert item == {
+            "id": thread_id,
+            "title": "",
+            "context": "team",
+            "target_user_id": None,
+            "target_user_name": None,
+            "team_id": None,
+            "message_count": 0,
+            "is_locked": True,
+        }
+        assert "sekret" not in listed.text
+        assert "Zenobia" not in listed.text
+
+        assert client.get(f"/api/v1/qa/threads/{thread_id}", headers=headers).status_code == 404
+        for url in (QUERY_URL, STREAM_URL):
+            append = client.post(
+                url,
+                json={"context": "team", "thread_id": thread_id, "question": "Dalej?"},
+                headers=headers,
+            )
+            assert append.status_code == 404
+
+        assert client.delete(f"/api/v1/qa/threads/{thread_id}", headers=headers).status_code == 204
+        assert client.get("/api/v1/qa/threads", headers=headers).json() == []
+
+    def test_locked_thread_after_access_loss(self, client, db_session, monkeypatch):
+        org, viewer, _mate, team, thread_id = self._create_thread_about_mate(client, db_session, monkeypatch)
+        team.members.remove(viewer)
+        db_session.commit()
+
+        self._assert_locked_but_deletable(client, viewer, org.id, thread_id)
+
+    def test_locked_thread_after_person_deleted(self, client, db_session, monkeypatch):
+        org, viewer, _mate, _team, thread_id = self._create_thread_about_mate(client, db_session, monkeypatch)
+        # What ondelete=SET NULL leaves behind when the person's account is deleted.
+        thread = db_session.get(ConversationThread, thread_id)
+        thread.target_user_id = None
+        db_session.commit()
+        assert thread.context == "team"
+
+        self._assert_locked_but_deletable(client, viewer, org.id, thread_id)
+
+    def test_history_hides_inaccessible_and_other_org(self, client, db_session):
+        org, viewer, _mate, _team = _seed_shared_team(db_session)
+        other_org = Organization(name="Elsewhere")
+        db_session.add(other_org)
+        db_session.flush()
+        stranger = User(
+            email="stranger@privacy.test",
+            hashed_password=hash_password("password123"),
+            full_name="Stranger",
+            role=UserRole.USER,
+            organization_id=org.id,
+        )
+        db_session.add(stranger)
+        db_session.flush()
+        base = datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc)
+
+        def answered(question, target_user_id, organization_id, minutes):
+            query = UserQuery(
+                user_id=viewer.id,
+                target_user_id=target_user_id,
+                organization_id=organization_id,
+                question=question,
+                question_hash="hash",
+                embedding=[0.1] * 1536,
+                language="pl",
+                created_at=base + timedelta(minutes=minutes),
+            )
+            db_session.add(query)
+            db_session.flush()
+            db_session.add(GeneratedAnswer(query_id=query.id, answer_text="a", model_name="m", sources=[]))
+
+        answered("dostępne starsze", viewer.id, org.id, 0)
+        for i in range(20):
+            answered(f"o obcym {i}", stranger.id, org.id, 10 + i)
+        answered("o usuniętej osobie", None, org.id, 40)
+        answered("inna organizacja", viewer.id, other_org.id, 50)
+        db_session.commit()
+
+        res = client.get("/api/v1/qa/history", headers=_auth_headers(viewer, org.id))
+        assert res.status_code == 200
+        assert [item["question"] for item in res.json()] == ["dostępne starsze"]
