@@ -25,7 +25,7 @@ export function ChatBubble({ variant, title, message, children }: ChatBubbleProp
                 <p className={cn("text-xs font-semibold uppercase tracking-widest", isUser ? "text-blue-100" : "text-slate-400")}>
                     {title}
                 </p>
-                <p className="mt-2 leading-relaxed whitespace-pre-wrap">{message}</p>
+                {message && <p className="mt-2 leading-relaxed whitespace-pre-wrap">{message}</p>}
                 {children}
             </div>
         </div>
