@@ -587,6 +587,9 @@ class ReviewUpdate(BaseModel):
 
 
 # QA v1 Schemas
+ConversationKind = Literal["relation", "prepare", "self"]
+
+
 class QAQueryRequest(BaseModel):
     context: str = Field(..., description="'self' or 'team'")
     question: str = Field(..., min_length=1, max_length=2000)
@@ -594,6 +597,7 @@ class QAQueryRequest(BaseModel):
     team_id: Optional[int] = None
     language: str = Field(default="pl", min_length=2, max_length=10)
     thread_id: Optional[int] = None
+    kind: Optional[ConversationKind] = None
 
 
 class QAAction(BaseModel):
@@ -647,6 +651,8 @@ class QAThreadSummary(BaseModel):
     message_count: int = 0
     created_at: datetime
     updated_at: Optional[datetime] = None
+    is_locked: bool = False
+    kind: Optional[ConversationKind] = None
 
     model_config = {"from_attributes": True}
 
@@ -674,6 +680,7 @@ class QAThreadDetail(BaseModel):
     team_id: Optional[int] = None
     created_at: datetime
     updated_at: Optional[datetime] = None
+    kind: Optional[ConversationKind] = None
     messages: List[QAThreadMessageItem]
 
     model_config = {"from_attributes": True}

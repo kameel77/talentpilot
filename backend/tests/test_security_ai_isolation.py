@@ -138,6 +138,7 @@ def _patch_sqlite_ai_pipeline(monkeypatch, db_session, *, answer_prefix="Talent:
         _language,
         instruction_content=None,
         messages_override=None,
+        **_kwargs,
     ):
         captured["generate_calls"] += 1
         if messages_override is not None:

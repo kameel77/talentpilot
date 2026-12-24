@@ -87,7 +87,20 @@ export default function AdminSettingsPage() {
                         </div>
                     </CardHeader>
                     <CardContent className="p-6 space-y-6">
-                        <div className="grid gap-4 md:grid-cols-3">
+                        <div className="grid gap-4 md:grid-cols-2">
+                            <div className="space-y-2">
+                                <Label htmlFor="conversation-model" className="flex items-center gap-2">
+                                    <Cpu className="h-3 w-3 text-slate-400" />
+                                    Model Rozmowy
+                                </Label>
+                                <Input
+                                    id="conversation-model"
+                                    value={settings.conversation_chat_model || ""}
+                                    onChange={(e) => handleChange("conversation_chat_model", e.target.value)}
+                                    className="bg-white"
+                                />
+                                <p className="text-[10px] text-slate-400">Rozmowy o sytuacjach (puste = Model Czat)</p>
+                            </div>
                             <div className="space-y-2">
                                 <Label htmlFor="chat-model" className="flex items-center gap-2">
                                     <Cpu className="h-3 w-3 text-slate-400" />

@@ -28,6 +28,7 @@ services:
       # default so today's deploy (BILLING_PROVIDER unset -> "disabled")
       # keeps working unchanged until these are set from Coolify.
       SESSION_PREP_ENABLED: ${SESSION_PREP_ENABLED:-false}
+      SITUATION_TALKS_ENABLED: ${SITUATION_TALKS_ENABLED:-false}
       BILLING_PROVIDER: ${BILLING_PROVIDER:-disabled}
       BILLING_WEBHOOK_SECRET: ${BILLING_WEBHOOK_SECRET:-}
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}

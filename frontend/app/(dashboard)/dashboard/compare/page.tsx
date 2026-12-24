@@ -1,9 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { getLocaleFromCookie } from "@/lib/locale";
-import { api, User, CompareResponse } from "@/lib/api";
+import { api, tokenManager, User, CompareResponse } from "@/lib/api";
+import { Button } from "@/components/ui/button";
+import { useSituationTalks } from "@/hooks/useSituationTalks";
 import { cn, getApiErrorMessage } from "@/lib/utils";
 import {
     ArrowRightLeft,
@@ -17,6 +21,7 @@ import {
     Shield,
     Heart,
     Target,
+    MessageCircle,
 } from "lucide-react";
 
 import { DOMAIN_LABELS } from "@/lib/gallup-data";
@@ -141,7 +146,24 @@ function UserSelector({
 }
 
 export default function ComparePage() {
+    return (
+        <Suspense
+            fallback={
+                <div className="flex h-[400px] items-center justify-center">
+                    <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                </div>
+            }
+        >
+            <CompareContent />
+        </Suspense>
+    );
+}
+
+function CompareContent() {
     const t = useTranslations('compare');
+    const tSituations = useTranslations('situations');
+    const searchParams = useSearchParams();
+    const situationTalks = useSituationTalks();
     const locale = getLocaleFromCookie();
 
     const DOMAIN_META: Record<string, { label: string; color: string; bg: string; icon: typeof Target }> = {
@@ -162,8 +184,14 @@ export default function ComparePage() {
     useEffect(() => {
         const loadUsers = async () => {
             try {
-                const data = await api.users.list();
+                const data: User[] = await api.users.list();
                 setUsers(data);
+                // ?a=&b= preselects people, only ones from the loaded list.
+                const pick = (value: string | null) => data.find((u) => String(u.id) === value)?.id ?? null;
+                const a = pick(searchParams.get("a"));
+                const b = pick(searchParams.get("b"));
+                if (a) setUserAId(a);
+                if (b && b !== a) setUserBId(b);
             } catch {
                 setError(t('loadError'));
             } finally {
@@ -210,6 +238,11 @@ export default function ComparePage() {
         );
     }
 
+    const myId = tokenManager.getUser()?.id;
+    const otherId = userAId && userBId
+        ? userAId === myId ? userBId : userBId === myId ? userAId : null
+        : null;
+
     return (
         <div className="w-full space-y-8">
             {/* Header */}
@@ -253,6 +286,17 @@ export default function ComparePage() {
                     />
                 </div>
             </div>
+
+            {situationTalks.enabled && otherId && (
+                <div>
+                    <Button asChild>
+                        <Link href={`/dashboard/qa?start=relation&person=${otherId}`}>
+                            <MessageCircle className="h-4 w-4" />
+                            {tSituations('talkAbout')}
+                        </Link>
+                    </Button>
+                </div>
+            )}
 
             {/* Error */}
             {error && (

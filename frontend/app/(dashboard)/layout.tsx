@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { tokenManager, User, api } from "@/lib/api";
 import { BillingNotices } from "@/components/billing/BillingNotices";
+import { useSituationTalks } from "@/hooks/useSituationTalks";
 import { cn } from "@/lib/utils";
 
 export default function DashboardLayout({
@@ -36,6 +37,8 @@ export default function DashboardLayout({
     const router = useRouter();
     const pathname = usePathname();
     const t = useTranslations("nav");
+    const tSituations = useTranslations("situations");
+    const situationTalks = useSituationTalks();
     const [user, setUser] = useState<User | null>(null);
     const [loading, setLoading] = useState(true);
     const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -161,7 +164,7 @@ export default function DashboardLayout({
         // which is a selling asset for them (previously reachable only from the
         // old monolithic settings screen).
         { name: isCoach ? t("myProfileCoach") : t("myTalents"), href: "/dashboard/my-talents", icon: Sparkles },
-        { name: t("qa"), href: "/dashboard/qa", icon: MessageSquare },
+        { name: situationTalks.enabled ? tSituations("menu") : t("qa"), href: "/dashboard/qa", icon: MessageSquare },
         { name: isCoach ? t("coachTeams") : t("teams"), href: "/dashboard/teams", icon: Users },
         { name: t("compare"), href: "/dashboard/compare", icon: GitCompare },
         { name: t("tips"), href: "/dashboard/tips", icon: Zap },

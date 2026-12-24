@@ -45,6 +45,7 @@ import { GallupDomain } from '@/lib/gallup-data';
 import { UserTalent } from '@/types/talent';
 import { TalentImportDialog } from '@/components/talent-import/TalentImportDialog';
 import { SessionPrepCard } from '@/components/session-prep/SessionPrepCard';
+import { useSituationTalks } from '@/hooks/useSituationTalks';
 
 interface UserProfile {
     id: number;
@@ -213,6 +214,8 @@ export default function UserProfilePage() {
     const locale = getLocaleFromCookie();
     const params = useParams();
     const userId = parseInt(params.id as string);
+    const tSituations = useTranslations('situations');
+    const situationTalks = useSituationTalks();
 
     const [user, setUser] = useState<UserProfile | null>(null);
     const [loadError, setLoadError] = useState<'not_found' | 'no_access' | 'generic' | null>(null);
@@ -636,6 +639,17 @@ export default function UserProfilePage() {
                     </Button>
                 </div>
             </div>
+
+            {situationTalks.enabled && tokenManager.getUser()?.id !== userId && (
+                <div>
+                    <Button asChild>
+                        <Link href={`/dashboard/qa?start=relation&person=${userId}`}>
+                            <MessageCircle className="h-4 w-4" />
+                            {tSituations('talkAbout')}
+                        </Link>
+                    </Button>
+                </div>
+            )}
 
             <SessionPrepCard
                 key={user.id}

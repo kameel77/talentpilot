@@ -8,6 +8,8 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_SETTINGS = {
     "openrouter_chat_model": "openai/gpt-4o-mini",
+    # Model for situation conversations; empty = openrouter_chat_model
+    "conversation_chat_model": "",
     "openrouter_embedding_model": "text-embedding-3-small",
     "daily_query_limit": "20",
     "rag_top_k": "8",

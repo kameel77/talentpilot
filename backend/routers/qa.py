@@ -11,6 +11,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session, selectinload
 
 from auth import check_org_access, check_user_access, get_current_active_org_id, get_current_user
+from config import settings
 from database import SessionLocal, get_db
 from models import (
     ConversationMessage,
@@ -45,9 +46,12 @@ from services.assistant_service import (
     retrieve_knowledge,
     stream_answer_chunks,
 )
-from services.context_assembler import assemble_qa_messages
+from services.context_assembler import assemble_conversation_messages, assemble_qa_messages
+from services.conversation_service import delete_thread_content, lock_owned_thread, scrub_orphan_query
 from services.intent_service import classify_intent
 from services.settings_service import get_setting
+
+THREAD_DELETED_DETAIL = "Ta rozmowa została usunięta."
 
 
 def _validate_team_access(
@@ -123,6 +127,20 @@ def _can_access_thread_target(
     return allowed
 
 
+def _require_situation_talks() -> None:
+    if not settings.situation_talks_enabled:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+
+
+def _reject_team_id(request: QAQueryRequest) -> None:
+    """A conversation with a kind is about people, never about a team."""
+    if request.team_id is not None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Team cannot be set for this conversation kind",
+        )
+
+
 def _resolve_thread_context(
     db: Session,
     *,
@@ -130,10 +148,21 @@ def _resolve_thread_context(
     current_user: User,
     active_org_id: int,
     request: QAQueryRequest,
-) -> tuple[int | None, int, int | None, list[dict[str, str]]]:
+) -> tuple[int | None, int, int | None, list[dict[str, str]], str | None]:
     """Validate optional thread_id ownership/org scope and materialize history before db.commit()."""
+    if request.kind is not None:
+        _require_situation_talks()
+
     if thread_id is None:
-        return None, request.target_user_id or current_user.id, request.team_id, []
+        target_user_id = request.target_user_id or current_user.id
+        if request.kind is not None:
+            _reject_team_id(request)
+            if (request.kind == "self") != (target_user_id == current_user.id):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Target user does not match the conversation kind",
+                )
+        return None, target_user_id, request.team_id, [], request.kind
 
     thread = (
         db.query(ConversationThread)
@@ -152,6 +181,16 @@ def _resolve_thread_context(
     ):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Thread not found")
 
+    if thread.kind is not None:
+        _require_situation_talks()
+    if request.kind is not None and request.kind != thread.kind:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Conversation kind does not match conversation thread",
+        )
+    if thread.kind is not None:
+        _reject_team_id(request)
+
     if thread.context == "self":
         if request.target_user_id is not None and request.target_user_id != current_user.id:
             raise HTTPException(
@@ -167,7 +206,7 @@ def _resolve_thread_context(
             )
         effective_target_user_id = request.target_user_id
     else:
-        if request.context == "self" and thread.target_user_id != current_user.id:
+        if thread.kind is None and request.context == "self" and thread.target_user_id != current_user.id:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Conversation thread belongs to a different target user",
@@ -181,7 +220,7 @@ def _resolve_thread_context(
         )
     effective_team_id = request.team_id if request.team_id is not None else thread.team_id
     history = [{"role": m.role, "content": m.content} for m in thread.messages]
-    return thread.id, effective_target_user_id, effective_team_id, history
+    return thread.id, effective_target_user_id, effective_team_id, history, thread.kind
 
 
 def _persist_thread_turn(
@@ -196,6 +235,7 @@ def _persist_thread_turn(
     answer_text: str,
     render_mode: str,
     query_id: int,
+    kind: str | None = None,
 ) -> int | None:
     """Create or append a (user, assistant) turn to ConversationThread."""
     if thread_id is None:
@@ -206,18 +246,13 @@ def _persist_thread_turn(
             target_user_id=target_user_id,
             team_id=team_id,
             title=_build_thread_title(question),
+            kind=kind,
         )
         db.add(thread)
         db.flush()
     else:
-        thread = (
-            db.query(ConversationThread)
-            .filter(
-                ConversationThread.id == thread_id,
-                ConversationThread.user_id == user_id,
-                ConversationThread.organization_id == organization_id,
-            )
-            .first()
+        thread = lock_owned_thread(
+            db, thread_id=thread_id, user_id=user_id, organization_id=organization_id
         )
         if not thread:
             return None
@@ -242,6 +277,55 @@ def _persist_thread_turn(
         )
     )
     return thread.id
+
+
+def _prepare_llm_call(
+    db: Session,
+    *,
+    kind: str | None,
+    current_user: User,
+    target_user: User,
+    active_org_id: int,
+    question: str,
+    knowledge_items: list,
+    language: str,
+    team_id: int | None,
+    history_messages: list[dict[str, str]],
+) -> tuple[list[dict], str | None, str, str]:
+    """Messages, format instruction, render mode and model, shared by both endpoints."""
+    if kind is not None:
+        messages = assemble_conversation_messages(
+            db,
+            kind=kind,
+            current_user=current_user,
+            target_user=target_user,
+            question=question,
+            knowledge_items=knowledge_items,
+            language=language,
+            history_messages=history_messages,
+        )
+        model_name = get_setting(db, "conversation_chat_model") or get_setting(db, "openrouter_chat_model")
+        return messages, None, "freeform", model_name
+
+    # Intent classification: classify question → retrieve matching instruction
+    intent = classify_intent(db, question, language)
+    instruction, render_mode = retrieve_instruction(db, intent, language)
+    render_mode = normalize_render_mode(render_mode, default="freeform")
+    logger.info(f"--- INTENT: {intent}, RENDER_MODE: {render_mode}, INSTRUCTION: {'found' if instruction else 'none'} ---")
+
+    messages = assemble_qa_messages(
+        db,
+        current_user=current_user,
+        target_user=target_user,
+        active_org_id=active_org_id,
+        question=question,
+        knowledge_items=knowledge_items,
+        language=language,
+        instruction_content=instruction,
+        team_id=team_id,
+        history_messages=history_messages,
+    )
+    return messages, instruction, render_mode, get_setting(db, "openrouter_chat_model")
 
 
 def parse_structured_answer(text: str) -> QAAnswer:
@@ -341,7 +425,7 @@ def query_qa(
     logger.info(f"--- QA QUERY START --- user_id={current_user.id}, question_len={len(request.question)}, context={safe_context}")
 
     language = request.language or current_user.language or "pl"
-    resolved_thread_id, target_user_id, effective_team_id, history_messages = _resolve_thread_context(
+    resolved_thread_id, target_user_id, effective_team_id, history_messages, kind = _resolve_thread_context(
         db,
         thread_id=request.thread_id,
         current_user=current_user,
@@ -384,21 +468,15 @@ def query_qa(
     try:
         knowledge_items = retrieve_knowledge(db, active_org_id, query_embedding, language)
 
-        # Intent classification: classify question → retrieve matching instruction
-        intent = classify_intent(db, request.question, language)
-        instruction, render_mode = retrieve_instruction(db, intent, language)
-        render_mode = normalize_render_mode(render_mode, default="freeform")
-        logger.info(f"--- INTENT: {intent}, RENDER_MODE: {render_mode}, INSTRUCTION: {'found' if instruction else 'none'} ---")
-
-        messages = assemble_qa_messages(
+        messages, instruction, render_mode, model_name = _prepare_llm_call(
             db,
+            kind=kind,
             current_user=current_user,
             target_user=target_user,
             active_org_id=active_org_id,
             question=request.question,
             knowledge_items=knowledge_items,
             language=language,
-            instruction_content=instruction,
             team_id=effective_team_id,
             history_messages=history_messages,
         )
@@ -410,33 +488,46 @@ def query_qa(
             language,
             instruction_content=instruction,
             messages_override=messages,
+            model_name=model_name,
         )
 
         sources = [item.id for item in knowledge_items]
-        generated_answer = GeneratedAnswer(
-            query_id=query_id,
-            answer_text=answer_text,
-            model_name=model_name,
-            sources=sources,
-            render_mode=render_mode,
+        # Lock the thread before storing anything in it: it may have been
+        # deleted while the answer was being generated.
+        thread_deleted = resolved_thread_id is not None and not lock_owned_thread(
+            db, thread_id=resolved_thread_id, user_id=current_user.id, organization_id=active_org_id
         )
-        db.add(generated_answer)
-        persisted_thread_id = _persist_thread_turn(
-            db,
-            thread_id=resolved_thread_id,
-            user_id=current_user.id,
-            organization_id=active_org_id,
-            target_user_id=target_user.id,
-            team_id=effective_team_id,
-            question=request.question,
-            answer_text=answer_text,
-            render_mode=render_mode,
-            query_id=query_id,
-        )
-        db.commit()
+        if not thread_deleted:
+            generated_answer = GeneratedAnswer(
+                query_id=query_id,
+                answer_text=answer_text,
+                model_name=model_name,
+                sources=sources,
+                render_mode=render_mode,
+            )
+            db.add(generated_answer)
+            persisted_thread_id = _persist_thread_turn(
+                db,
+                thread_id=resolved_thread_id,
+                user_id=current_user.id,
+                organization_id=active_org_id,
+                target_user_id=target_user.id,
+                team_id=effective_team_id,
+                question=request.question,
+                answer_text=answer_text,
+                render_mode=render_mode,
+                query_id=query_id,
+                kind=kind,
+            )
+            db.commit()
     except Exception:
         discard_unanswered_query(db, query_id)
         raise
+
+    if thread_deleted:
+        # Outside the try: the question was paid for, so its row must survive.
+        scrub_orphan_query(db, query_id)
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Thread not found")
 
     # Conditional parsing: only parse into structured format for "structured" render mode
     if render_mode == "structured":
@@ -486,7 +577,7 @@ def query_qa_stream(
     logger.info(f"--- QA STREAM START --- user_id={current_user.id}, question_len={len(request.question)}, context={safe_context}")
 
     language = request.language or current_user.language or "pl"
-    existing_thread_id, target_user_id, effective_team_id, history_messages = _resolve_thread_context(
+    existing_thread_id, target_user_id, effective_team_id, history_messages, kind = _resolve_thread_context(
         db,
         thread_id=request.thread_id,
         current_user=current_user,
@@ -533,22 +624,16 @@ def query_qa_stream(
         knowledge_items = retrieve_knowledge(db, active_org_id, query_embedding, language)
         sources = [item.id for item in knowledge_items]
 
-        intent = classify_intent(db, request.question, language)
-        instruction, render_mode = retrieve_instruction(db, intent, language)
-        render_mode = normalize_render_mode(render_mode, default="freeform")
-        logger.info(f"--- STREAM INTENT: {intent}, RENDER_MODE: {render_mode} ---")
-
         streaming_enabled = get_setting(db, "qa_streaming_enabled").lower() == "true"
-        model_name = get_setting(db, "openrouter_chat_model")
-        messages = assemble_qa_messages(
+        messages, instruction, render_mode, model_name = _prepare_llm_call(
             db,
+            kind=kind,
             current_user=current_user,
             target_user=target_user,
             active_org_id=active_org_id,
             question=request.question,
             knowledge_items=knowledge_items,
             language=language,
-            instruction_content=instruction,
             team_id=effective_team_id,
             history_messages=history_messages,
         )
@@ -559,7 +644,7 @@ def query_qa_stream(
     # --- Generator runs after the request session may be closed: no `db` usage ---
     def event_generator():
         answer_text = ""
-        answered = False
+        keep_query = False
         try:
             yield _sse_event("meta", {
                 "query_id": query_id,
@@ -583,6 +668,7 @@ def query_qa_stream(
                         language,
                         instruction_content=instruction,
                         messages_override=messages,
+                        model_name=model_name,
                     )
                 finally:
                     session.close()
@@ -597,6 +683,17 @@ def query_qa_stream(
             # Persist the final answer and conversation turn using a fresh session
             session = SessionLocal()
             try:
+                if existing_thread_id is not None and not lock_owned_thread(
+                    session,
+                    thread_id=existing_thread_id,
+                    user_id=current_user_id,
+                    organization_id=active_org_id,
+                ):
+                    # Set first: the paid question's row must not be discarded.
+                    keep_query = True
+                    scrub_orphan_query(session, query_id)
+                    yield _sse_event("error", {"detail": THREAD_DELETED_DETAIL})
+                    return
                 generated_answer = GeneratedAnswer(
                     query_id=query_id,
                     answer_text=answer_text,
@@ -616,9 +713,10 @@ def query_qa_stream(
                     answer_text=answer_text,
                     render_mode=render_mode,
                     query_id=query_id,
+                    kind=kind,
                 )
                 session.commit()
-                answered = True
+                keep_query = True
                 session.refresh(generated_answer)
                 answer_id = generated_answer.id
             finally:
@@ -647,7 +745,7 @@ def query_qa_stream(
             # Errors, an empty answer or a client disconnect (GeneratorExit)
             # leave no answer: drop the query so it does not consume the
             # daily limit. The request session is closed by now.
-            if not answered:
+            if not keep_query:
                 session = SessionLocal()
                 try:
                     discard_unanswered_query(session, query_id)
@@ -703,16 +801,32 @@ def save_feedback(
     return {"status": "ok"}
 
 
+@router.get("/config")
+def get_config(current_user=Depends(get_current_user)):
+    return {"situation_talks_enabled": settings.situation_talks_enabled}
+
+
 @router.get("/history", response_model=list[QAHistoryItem])
 def get_history(
     db: Session = Depends(get_db),
     current_user=Depends(get_current_user),
+    active_org_id: int = Depends(get_current_active_org_id),
 ):
+    # Same rules as a thread view: active organization and access to the person.
+    # Resolved before the LIMIT so hidden rows do not crowd out visible ones.
+    own_queries = (UserQuery.user_id == current_user.id, UserQuery.organization_id == active_org_id)
+    targets = (
+        db.query(User)
+        .filter(User.id.in_(db.query(UserQuery.target_user_id).filter(*own_queries)))
+        .all()
+    )
+    accessible_ids = [target.id for target in targets if check_user_access(db, current_user, target)]
+
     # Fetch user's queries joined with answers
     results = (
         db.query(UserQuery, GeneratedAnswer)
         .join(GeneratedAnswer, GeneratedAnswer.query_id == UserQuery.id)
-        .filter(UserQuery.user_id == current_user.id)
+        .filter(*own_queries, UserQuery.target_user_id.in_(accessible_ids))
         .order_by(UserQuery.created_at.desc())
         .limit(20)
         .all()
@@ -776,18 +890,27 @@ def list_threads(
             ConversationThread.organization_id == active_org_id,
         )
         .order_by(ConversationThread.updated_at.desc(), ConversationThread.id.desc())
+        .offset(offset)
+        .limit(limit)
         .all()
     )
 
     access_cache: dict[int, bool] = {}
-    visible_rows = [
-        (thread, msg_count)
-        for thread, msg_count in rows
-        if _can_access_thread_target(db, current_user, thread, access_cache=access_cache)
-    ]
-
     summaries: list[QAThreadSummary] = []
-    for thread, msg_count in visible_rows[offset : offset + limit]:
+    for thread, msg_count in rows:
+        if not _can_access_thread_target(db, current_user, thread, access_cache=access_cache):
+            # The owner can still delete it, but sees nothing about the person.
+            summaries.append(
+                QAThreadSummary(
+                    id=thread.id,
+                    title="",
+                    context="team",
+                    created_at=thread.created_at,
+                    updated_at=thread.updated_at,
+                    is_locked=True,
+                )
+            )
+            continue
         target_name = thread.target_user.full_name if thread.target_user is not None else None
         summaries.append(
             QAThreadSummary(
@@ -797,6 +920,7 @@ def list_threads(
                 target_user_id=thread.target_user_id,
                 target_user_name=target_name,
                 team_id=thread.team_id,
+                kind=thread.kind,
                 message_count=int(msg_count or 0),
                 created_at=thread.created_at,
                 updated_at=thread.updated_at,
@@ -890,6 +1014,7 @@ def get_thread(
         target_user_id=thread.target_user_id,
         target_user_name=target_name,
         team_id=thread.team_id,
+        kind=thread.kind,
         created_at=thread.created_at,
         updated_at=thread.updated_at,
         messages=items,
@@ -904,9 +1029,11 @@ def delete_thread(
     active_org_id: int = Depends(get_current_active_org_id),
 ):
     """Delete a conversation thread owned by the current user in the active organization."""
-    thread = db.query(ConversationThread).filter(ConversationThread.id == thread_id).first()
-    if not thread or thread.user_id != current_user.id or thread.organization_id != active_org_id:
+    thread = lock_owned_thread(
+        db, thread_id=thread_id, user_id=current_user.id, organization_id=active_org_id
+    )
+    if not thread:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Thread not found")
-    db.delete(thread)
+    delete_thread_content(db, thread)
     db.commit()
     return None

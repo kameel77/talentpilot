@@ -260,6 +260,8 @@ export interface KnowledgeItem {
 }
 
 // QA v1 Types
+export type ConversationKind = 'relation' | 'prepare' | 'self';
+
 export interface QAAnswer {
     talent: string;
     competency: string;
@@ -294,9 +296,11 @@ export interface QAThreadSummary {
     target_user_id?: number | null;
     target_user_name?: string | null;
     team_id?: number | null;
+    kind?: ConversationKind | null;
     message_count: number;
     created_at: string;
     updated_at?: string | null;
+    is_locked: boolean;
 }
 
 export interface QAThreadMessageItem {
@@ -318,6 +322,7 @@ export interface QAThreadDetail {
     target_user_id?: number | null;
     target_user_name?: string | null;
     team_id?: number | null;
+    kind?: ConversationKind | null;
     created_at: string;
     updated_at?: string | null;
     messages: QAThreadMessageItem[];
@@ -501,7 +506,7 @@ async function sseRequest(
     }
 
     if (!response.ok || !response.body) {
-        throw new Error(`Stream request failed: ${response.status}`);
+        throw Object.assign(new Error(`Stream request failed: ${response.status}`), { status: response.status });
     }
 
     const reader = response.body.getReader();
@@ -1308,6 +1313,11 @@ export const api = {
 
     // QA v1
     qa: {
+        getConfig: async (): Promise<{ situation_talks_enabled: boolean }> => {
+            const response = await apiClient.get<{ situation_talks_enabled: boolean }>('/api/v1/qa/config');
+            return response.data;
+        },
+
         query: async (data: {
             context: string;
             question: string;
@@ -1315,6 +1325,7 @@ export const api = {
             team_id?: number;
             language?: string;
             thread_id?: number;
+            kind?: ConversationKind;
         }): Promise<QAQueryResponse> => {
             const response = await apiClient.post<QAQueryResponse>('/api/v1/qa/query', data);
             return response.data;
@@ -1333,6 +1344,7 @@ export const api = {
                 team_id?: number;
                 language?: string;
                 thread_id?: number;
+                kind?: ConversationKind;
             },
             callbacks: {
                 onMeta?: (meta: { query_id: number; render_mode: string; thread_id?: number | null }) => void;

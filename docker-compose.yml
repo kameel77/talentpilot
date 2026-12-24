@@ -47,6 +47,7 @@ services:
       SUPERADMIN_EMAILS: ${SUPERADMIN_EMAILS:-}
       REDIS_URL: redis://redis:6379/0
       SESSION_PREP_ENABLED: ${SESSION_PREP_ENABLED:-false}
+      SITUATION_TALKS_ENABLED: ${SITUATION_TALKS_ENABLED:-false}
     ports:
       - "${BACKEND_PORT:-8000}:8000"
     volumes:

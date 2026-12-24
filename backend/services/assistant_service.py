@@ -366,19 +366,21 @@ def generate_answer(
     language: str,
     instruction_content: str | None = None,
     messages_override: list[dict] | None = None,
+    model_name: str | None = None,
 ) -> tuple[str, str]:
     """Generate answer using LLM.
     
     Args:
         instruction_content: Optional format instruction from KB.
         messages_override: Optional pre-built chat messages (e.g. from ContextAssembler).
+        model_name: Optional model; defaults to the openrouter_chat_model setting.
     
     Raises:
         HTTPException: If LLM API call fails.
     """
     try:
         client = get_openrouter_client()
-        model_name = get_setting(db, "openrouter_chat_model")
+        model_name = model_name or get_setting(db, "openrouter_chat_model")
         messages = (
             messages_override
             if messages_override is not None

@@ -79,6 +79,10 @@ class Settings(BaseSettings):
     session_prep_daily_limit_recipient: int = 3
     session_prep_daily_limit_global: int = 300
 
+    # Situation conversations in Q&A
+    # (docs/superpowers/specs/2026-12-23-situation-conversations-design.md).
+    situation_talks_enabled: bool = False
+
     @property
     def session_prep_active(self) -> bool:
         """The flag alone is not enough: an empty FRONTEND_URL would mail dead links."""
